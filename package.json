@@ -1,0 +1,32 @@
+{
+  "name": "dream-byte-solutions-crm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Enterprise CRM Management System for Dream Byte Solutions",
+  "workspaces": [
+    "frontend",
+    "backend",
+    "shared"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspaces",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "dev:backend": "npm run dev --workspace=backend",
+    "build": "npm run build:backend && npm run build:frontend",
+    "build:frontend": "npm run build --workspace=frontend",
+    "build:backend": "npm run build --workspace=backend",
+    "type-check": "npm run type-check --workspaces",
+    "type-check:frontend": "npm run type-check --workspace=frontend",
+    "type-check:backend": "npm run type-check --workspace=backend",
+    "type-check:shared": "npm run type-check --workspace=shared"
+  },
+  "keywords": [
+    "crm",
+    "dream-byte-solutions",
+    "nextjs",
+    "express",
+    "typescript"
+  ],
+  "author": "Dream Byte Solutions",
+  "license": "UNLICENSED"
+}
