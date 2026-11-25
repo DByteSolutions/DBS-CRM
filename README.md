@@ -6,7 +6,7 @@ A professional, scalable, secure, and production-oriented CRM Management System 
 
 ---
 
-## Technology Stack
+## Technology Stack 
 
 - **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS, Lucide React
 - **Backend:** Node.js, Express.js, TypeScript
