@@ -14,7 +14,7 @@
     "dev:backend": "npm run dev --workspace=backend",
     "build": "npm run build:backend && npm run build:frontend",
     "build:frontend": "npm run build --workspace=frontend",
-    "build:backend": "npm run build --workspace=backend",
+    "build:backend": "npm run build --workspace=shared && npm run build --workspace=backend",
     "type-check": "npm run type-check --workspaces",
     "type-check:frontend": "npm run type-check --workspace=frontend",
     "type-check:backend": "npm run type-check --workspace=backend",

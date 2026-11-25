@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ChevronLeft,
   ChevronRight,
@@ -12,7 +13,7 @@ import {
 } from 'lucide-react';
 import { SidebarNavigation } from './SidebarNavigation';
 import { cn } from '@/lib/utils';
-import { useRolePreview } from '@/context/RolePreviewContext';
+import { useAuth } from '@/context/AuthContext';
 
 interface AppSidebarProps {
   isCollapsed: boolean;
@@ -27,7 +28,23 @@ export function AppSidebar({
   isMobileOpen,
   onCloseMobile,
 }: AppSidebarProps) {
-  const { mockUser } = useRolePreview();
+  const { user, logout } = useAuth();
+  const router = useRouter();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const displayName = user?.employee.fullName ?? 'Authenticated User';
+  const displayRole = user?.primaryRole ?? 'EMPLOYEE';
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      router.replace('/login');
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
   return (
     <>
@@ -97,13 +114,13 @@ export function AppSidebar({
             <div className="space-y-3">
               <div className="flex items-center gap-3 p-2 rounded-lg bg-navy-800/50 border border-navy-700/50">
                 <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center font-bold text-xs text-white flex-shrink-0">
-                  {mockUser.name.charAt(0)}
+                  {displayName.charAt(0)}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-xs font-semibold text-white truncate">{mockUser.name}</div>
+                  <div className="text-xs font-semibold text-white truncate">{displayName}</div>
                   <div className="text-[10px] text-slate-400 truncate flex items-center gap-1">
                     <ShieldCheck className="w-3 h-3 text-indigo-400 inline" />
-                    {mockUser.role}
+                    {displayRole}
                   </div>
                 </div>
               </div>
@@ -111,12 +128,12 @@ export function AppSidebar({
               <div className="flex items-center justify-between text-xs text-slate-400 px-1">
                 <button
                   type="button"
-                  disabled
-                  title="Authentication logout will be wired in Phase 2"
-                  className="flex items-center gap-1.5 text-slate-400 hover:text-slate-300 disabled:opacity-50 cursor-not-allowed"
+                  onClick={handleLogout}
+                  disabled={isLoggingOut}
+                  className="flex items-center gap-1.5 text-slate-300 hover:text-white disabled:opacity-50 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded px-1 py-0.5"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Log out (Auth)</span>
+                  <span>{isLoggingOut ? 'Signing out...' : 'Log out'}</span>
                 </button>
 
                 <button
@@ -133,9 +150,9 @@ export function AppSidebar({
             <div className="flex flex-col items-center gap-3">
               <div
                 className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center font-bold text-xs text-white"
-                title={`${mockUser.name} (${mockUser.role})`}
+                title={`${displayName} (${displayRole})`}
               >
-                {mockUser.name.charAt(0)}
+                {displayName.charAt(0)}
               </div>
               <button
                 onClick={onToggleCollapse}

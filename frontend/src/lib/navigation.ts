@@ -117,6 +117,15 @@ export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
     allowedRoles: ['SUPER_ADMIN'],
   },
   {
+    id: 'admin-accounts',
+    label: 'CRM User Accounts',
+    href: '/admin/accounts',
+    iconName: 'UserCheck',
+    description: 'Employee login account provisioning, suspension, session revocation, and audit history',
+    section: 'admin',
+    allowedRoles: ['SUPER_ADMIN'],
+  },
+  {
     id: 'admin-employees',
     label: 'Employee Management',
     href: '/admin/employees',

@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppShell } from '@/components/layout/AppShell';
+import { ProtectedRouteGuard } from '@/components/auth/ProtectedRouteGuard';
 import { LeadProvider } from '@/context/LeadContext';
 import { ProspectProvider } from '@/context/ProspectContext';
 import { ClientProvider } from '@/context/ClientContext';
@@ -22,36 +23,38 @@ export default function WorkspaceLayout({
   children: React.ReactNode;
 }) {
   return (
-    <AppShell>
-      <LeadProvider>
-        <ProspectProvider>
-          <ClientProvider>
-            <DealProvider>
-              <TeamProvider>
-                <ProjectProvider>
-                  <TaskProvider>
-                    <CalendarProvider>
-                      <ChatProvider>
-                        <HRProvider>
-                          <CandidateProvider>
-                            <FinanceProvider>
-                              <PermissionProvider>
-                                <SettingsProvider>
-                                  <AttendanceProvider>{children}</AttendanceProvider>
-                                </SettingsProvider>
-                              </PermissionProvider>
-                            </FinanceProvider>
-                          </CandidateProvider>
-                        </HRProvider>
-                      </ChatProvider>
-                    </CalendarProvider>
-                  </TaskProvider>
-                </ProjectProvider>
-              </TeamProvider>
-            </DealProvider>
-          </ClientProvider>
-        </ProspectProvider>
-      </LeadProvider>
-    </AppShell>
+    <ProtectedRouteGuard>
+      <AppShell>
+        <LeadProvider>
+          <ProspectProvider>
+            <ClientProvider>
+              <DealProvider>
+                <TeamProvider>
+                  <ProjectProvider>
+                    <TaskProvider>
+                      <CalendarProvider>
+                        <ChatProvider>
+                          <HRProvider>
+                            <CandidateProvider>
+                              <FinanceProvider>
+                                <PermissionProvider>
+                                  <SettingsProvider>
+                                    <AttendanceProvider>{children}</AttendanceProvider>
+                                  </SettingsProvider>
+                                </PermissionProvider>
+                              </FinanceProvider>
+                            </CandidateProvider>
+                          </HRProvider>
+                        </ChatProvider>
+                      </CalendarProvider>
+                    </TaskProvider>
+                  </ProjectProvider>
+                </TeamProvider>
+              </DealProvider>
+            </ClientProvider>
+          </ProspectProvider>
+        </LeadProvider>
+      </AppShell>
+    </ProtectedRouteGuard>
   );
 }

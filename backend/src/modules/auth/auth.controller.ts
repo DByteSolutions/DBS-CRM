@@ -1,0 +1,225 @@
+import { Request, Response } from 'express';
+import { env } from '../../config/env.js';
+import { sendSuccess } from '../../api/contracts/response.js';
+import { asyncHandler, getTrustedActor } from '../../api/controllers/controllerTypes.js';
+import { toAuthMeDto } from './auth.dto.js';
+import {
+  activateAccountWithSetupToken,
+  initiateMfaEnrollment,
+  loginWithCredentials,
+  logoutAllUserSessions,
+  logoutSingleSession,
+  validateSetupToken,
+  verifyMfaEnrollment,
+} from './auth.service.js';
+import {
+  attachAuthCookies,
+  buildCsrfCookieOptions,
+  clearAuthCookies,
+  generateOpaqueToken,
+  getAbsoluteLifetimeMs,
+  listActiveUserSessions,
+} from './session.service.js';
+import {
+  LoginBody,
+  SetupAccountBody,
+  ValidateSetupTokenBody,
+} from './auth.validation.js';
+
+export const getCsrfTokenController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+
+    // If the request already carries a valid authenticated session the
+    // session.csrfTokenHash already exists in the database and the matching
+    // raw token was set in the dbs_csrf cookie when that session was created.
+    // Re-generating a new anonymous token here would overwrite that cookie and
+    // cause every subsequent state-changing request to fail with
+    // "CSRF token mismatch for active session." (csrfGuard compares the
+    // submitted header against the session's stored hash, not the cookie).
+    //
+    // When a session is active: read the existing cookie value and return it.
+    // When no session exists: generate a fresh double-submit token as before.
+    const existingCookieToken = req.cookies?.[env.CSRF_COOKIE_NAME] as string | undefined;
+    if (req.authSession && existingCookieToken && existingCookieToken.length >= 16) {
+      // Return the session-bound token already in the cookie without touching it.
+      sendSuccess(req, res, { csrfToken: existingCookieToken });
+      return;
+    }
+
+    const token = generateOpaqueToken();
+    const maxAgeMs = env.SESSION_ABSOLUTE_LIFETIME_HOURS * 60 * 60 * 1000;
+    res.cookie(env.CSRF_COOKIE_NAME, token, buildCsrfCookieOptions(maxAgeMs));
+    sendSuccess(req, res, { csrfToken: token });
+  }
+);
+
+export const loginController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const body = req.body as LoginBody;
+    const existingSessionToken = req.cookies?.[env.SESSION_COOKIE_NAME] as
+      | string
+      | undefined;
+
+    const { actor, session } = await loginWithCredentials(body, {
+      requestId: req.requestId,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+      existingSessionToken,
+    });
+
+    const cookieMaxAgeMs =
+      session.assuranceLevel === 'MFA_ENROLLMENT_ONLY'
+        ? 15 * 60 * 1000
+        : getAbsoluteLifetimeMs(actor.user.primaryRole, body.rememberMe);
+    attachAuthCookies(
+      res,
+      session.rawSessionToken,
+      session.rawCsrfToken,
+      cookieMaxAgeMs
+    );
+
+    sendSuccess(
+      req,
+      res,
+      {
+        ...toAuthMeDto(actor),
+        mfaEnrollmentRequired: session.assuranceLevel === 'MFA_ENROLLMENT_ONLY',
+      },
+      {
+        message:
+          session.assuranceLevel === 'MFA_ENROLLMENT_ONLY'
+            ? 'MFA enrollment is required before accessing CRM resources.'
+            : 'Login successful.',
+      }
+    );
+  }
+);
+
+export const logoutController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const actor = getTrustedActor(req);
+
+    await logoutSingleSession(actor, {
+      requestId: req.requestId,
+      ipAddress: req.ip,
+    });
+
+    clearAuthCookies(res);
+    sendSuccess(req, res, { loggedOut: true }, { message: 'Successfully logged out.' });
+  }
+);
+
+export const logoutAllController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const actor = getTrustedActor(req);
+
+    const revokedCount = await logoutAllUserSessions(actor, {
+      requestId: req.requestId,
+      ipAddress: req.ip,
+    });
+
+    clearAuthCookies(res);
+    sendSuccess(
+      req,
+      res,
+      { revokedCount },
+      { message: 'All active sessions have been revoked.' }
+    );
+  }
+);
+
+export const getMeController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const actor = getTrustedActor(req);
+    sendSuccess(req, res, toAuthMeDto(actor));
+  }
+);
+
+export const getSessionsController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const actor = getTrustedActor(req);
+    const sessions = await listActiveUserSessions(
+      actor.user.id,
+      actor.session.sessionId
+    );
+    sendSuccess(req, res, { sessions });
+  }
+);
+
+export const validateSetupTokenController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const { token } = req.body as ValidateSetupTokenBody;
+    const result = await validateSetupToken(token);
+    sendSuccess(req, res, result);
+  }
+);
+
+export const setupAccountController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const { token, newPassword } = req.body as SetupAccountBody;
+    await activateAccountWithSetupToken({
+      rawSetupToken: token,
+      newPassword,
+      requestId: req.requestId,
+    });
+    sendSuccess(
+      req,
+      res,
+      { activated: true },
+      { message: 'Account activated successfully. You may now sign in.' }
+    );
+  }
+);
+
+export const mfaEnrollController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const actor = getTrustedActor(req);
+    const enrollment = await initiateMfaEnrollment(actor, {
+      requestId: req.requestId,
+      ipAddress: req.ip,
+    });
+    sendSuccess(req, res, enrollment, {
+      message: 'MFA enrollment initiated. Scan the URI and verify a 6-digit code.',
+    });
+  }
+);
+
+export const mfaVerifyEnrollmentController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const actor = getTrustedActor(req);
+    const { totpCode } = req.body as { totpCode: string };
+    const rotated = await verifyMfaEnrollment(actor, totpCode, {
+      requestId: req.requestId,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+
+    const cookieMaxAgeMs = getAbsoluteLifetimeMs(actor.user.primaryRole, false);
+    attachAuthCookies(
+      res,
+      rotated.rawSessionToken,
+      rotated.rawCsrfToken,
+      cookieMaxAgeMs
+    );
+
+    sendSuccess(
+      req,
+      res,
+      {
+        mfaEnabled: true,
+        assuranceLevel: rotated.assuranceLevel,
+      },
+      { message: 'MFA enrollment verified and session elevated.' }
+    );
+  }
+);

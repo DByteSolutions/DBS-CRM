@@ -53,14 +53,14 @@ export function AssignRoleModal({ isOpen, onClose, employeeId }: AssignRoleModal
 
   if (!isOpen || !employeeAssignment) return null;
 
-  const handleAddRole = () => {
+  const handleAddRole = async () => {
     setErrorMsg(null);
     setSuccessMsg(null);
     if (!selectedNewRoleId) {
       setErrorMsg('Please select a role to assign.');
       return;
     }
-    const res = assignRoleToEmployee(employeeId, selectedNewRoleId, false);
+    const res = await assignRoleToEmployee(employeeId, selectedNewRoleId, false);
     if (!res.success) {
       setErrorMsg(res.error || 'Failed to assign role.');
     } else {
@@ -70,10 +70,10 @@ export function AssignRoleModal({ isOpen, onClose, employeeId }: AssignRoleModal
     }
   };
 
-  const handleRemoveRole = (roleId: string) => {
+  const handleRemoveRole = async (roleId: string) => {
     setErrorMsg(null);
     setSuccessMsg(null);
-    const res = removeEmployeeRole(employeeId, roleId);
+    const res = await removeEmployeeRole(employeeId, roleId);
     if (!res.success) {
       setErrorMsg(res.error || 'Failed to remove role.');
     } else {
@@ -82,10 +82,10 @@ export function AssignRoleModal({ isOpen, onClose, employeeId }: AssignRoleModal
     }
   };
 
-  const handleSetPrimary = (roleId: string) => {
+  const handleSetPrimary = async (roleId: string) => {
     setErrorMsg(null);
     setSuccessMsg(null);
-    const res = changePrimaryRole(employeeId, roleId);
+    const res = await changePrimaryRole(employeeId, roleId);
     if (!res.success) {
       setErrorMsg(res.error || 'Failed to update primary role.');
     } else {

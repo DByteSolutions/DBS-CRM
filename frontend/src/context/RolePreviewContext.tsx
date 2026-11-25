@@ -57,10 +57,15 @@ interface RolePreviewContextType {
 
 const RolePreviewContext = createContext<RolePreviewContextType | undefined>(undefined);
 
+const isDevelopmentEnv = process.env.NODE_ENV === 'development';
+
 export function RolePreviewProvider({ children }: { children: React.ReactNode }) {
-  const [role, setRoleState] = useState<UserRole>('SUPER_ADMIN');
+  const [role, setRoleState] = useState<UserRole>('EMPLOYEE');
 
   useEffect(() => {
+    if (!isDevelopmentEnv) {
+      return;
+    }
     const saved = localStorage.getItem('dbs_crm_simulated_role') as UserRole | null;
     if (saved && MOCK_PROFILES[saved]) {
       setRoleState(saved);
@@ -68,6 +73,9 @@ export function RolePreviewProvider({ children }: { children: React.ReactNode })
   }, []);
 
   const setRole = (newRole: UserRole) => {
+    if (!isDevelopmentEnv) {
+      return;
+    }
     setRoleState(newRole);
     try {
       localStorage.setItem('dbs_crm_simulated_role', newRole);

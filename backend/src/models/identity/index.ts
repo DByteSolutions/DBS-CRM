@@ -1,0 +1,258 @@
+import mongoose, { Schema, Types } from 'mongoose';
+import { USER_ROLES, UserRole } from '@dream-byte/shared';
+
+export interface IUser {
+  email: string;
+  passwordHash?: string;
+  primaryRole: UserRole;
+  status: 'ACTIVE' | 'INVITED' | 'SUSPENDED' | 'DEACTIVATED';
+  isEmailVerified: boolean;
+  failedLoginAttempts: number;
+  lockoutUntil?: Date | null;
+  totpEnabled: boolean;
+  totpSecretEncrypted?: string;
+  pendingTotpSecretEncrypted?: string;
+  lastTotpStep?: number | null;
+  backupCodesHash?: string[];
+  inviteTokenHash?: string;
+  inviteExpiresAt?: Date | null;
+  resetPasswordTokenHash?: string;
+  resetPasswordExpiresAt?: Date | null;
+  lastLoginAt?: Date | null;
+  lastLoginIp?: string;
+  isDeleted: boolean;
+  deletedAt?: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const UserSchema = new Schema<IUser>(
+  {
+    email: {
+      type: String,
+      required: true,
+      trim: true,
+      lowercase: true,
+      maxlength: 254,
+    },
+    passwordHash: { type: String, select: false },
+    primaryRole: {
+      type: String,
+      enum: USER_ROLES,
+      required: true,
+      default: 'EMPLOYEE',
+    },
+    status: {
+      type: String,
+      enum: ['ACTIVE', 'INVITED', 'SUSPENDED', 'DEACTIVATED'],
+      required: true,
+      default: 'INVITED',
+    },
+    isEmailVerified: { type: Boolean, default: false },
+    failedLoginAttempts: { type: Number, default: 0, min: 0 },
+    lockoutUntil: { type: Date, default: null },
+    totpEnabled: { type: Boolean, default: false },
+    totpSecretEncrypted: { type: String, select: false },
+    pendingTotpSecretEncrypted: { type: String, select: false },
+    lastTotpStep: { type: Number, default: null, select: false },
+    backupCodesHash: { type: [String], select: false, default: undefined },
+    inviteTokenHash: { type: String, select: false },
+    inviteExpiresAt: { type: Date, default: null },
+    resetPasswordTokenHash: { type: String, select: false },
+    resetPasswordExpiresAt: { type: Date, default: null },
+    lastLoginAt: { type: Date, default: null },
+    lastLoginIp: { type: String, select: false },
+    isDeleted: { type: Boolean, default: false },
+    deletedAt: { type: Date, default: null },
+  },
+  {
+    timestamps: true,
+    collection: 'users',
+    toJSON: {
+      transform: (_doc, ret: Record<string, unknown>) => {
+        delete ret.passwordHash;
+        delete ret.totpSecretEncrypted;
+        delete ret.pendingTotpSecretEncrypted;
+        delete ret.lastTotpStep;
+        delete ret.backupCodesHash;
+        delete ret.inviteTokenHash;
+        delete ret.resetPasswordTokenHash;
+        delete ret.lastLoginIp;
+        return ret;
+      },
+    },
+  }
+);
+
+UserSchema.index(
+  { email: 1 },
+  {
+    name: 'uniq_active_user_email',
+    unique: true,
+    partialFilterExpression: { isDeleted: false },
+  }
+);
+
+export interface IEmployee {
+  legacyMockId?: string;
+  employeeCode: string;
+  userId?: Types.ObjectId | null;
+  fullName: string;
+  workEmail: string;
+  workPhone?: string;
+  department:
+    | 'Development'
+    | 'Sales & Business Development'
+    | 'Design'
+    | 'Project Operations'
+    | 'Human Resources'
+    | 'Finance';
+  designation: string;
+  employmentStatus: 'Active' | 'Probation' | 'Notice Period' | 'Inactive' | 'Exited';
+  reportingManagerId?: Types.ObjectId | null;
+  skills: string[];
+  location: string;
+  joinDate: string;
+  initials: string;
+  avatarUrl?: string;
+  isDeleted: boolean;
+  deletedAt?: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const EmployeeSchema = new Schema<IEmployee>(
+  {
+    legacyMockId: { type: String, trim: true },
+    employeeCode: { type: String, required: true, trim: true, uppercase: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    fullName: { type: String, required: true, trim: true, minlength: 2, maxlength: 120 },
+    workEmail: { type: String, required: true, trim: true, lowercase: true, maxlength: 254 },
+    workPhone: { type: String, trim: true, maxlength: 32 },
+    department: {
+      type: String,
+      required: true,
+      enum: [
+        'Development',
+        'Sales & Business Development',
+        'Design',
+        'Project Operations',
+        'Human Resources',
+        'Finance',
+      ],
+    },
+    designation: { type: String, required: true, trim: true, maxlength: 120 },
+    employmentStatus: {
+      type: String,
+      required: true,
+      enum: ['Active', 'Probation', 'Notice Period', 'Inactive', 'Exited'],
+      default: 'Active',
+    },
+    reportingManagerId: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
+    skills: { type: [String], default: [] },
+    location: { type: String, required: true, trim: true, maxlength: 120 },
+    joinDate: { type: String, required: true, trim: true },
+    initials: { type: String, required: true, trim: true, maxlength: 4 },
+    avatarUrl: { type: String, trim: true },
+    isDeleted: { type: Boolean, default: false },
+    deletedAt: { type: Date, default: null },
+  },
+  {
+    timestamps: true,
+    collection: 'employees',
+  }
+);
+
+EmployeeSchema.index(
+  { employeeCode: 1 },
+  {
+    name: 'uniq_active_employee_code',
+    unique: true,
+    partialFilterExpression: { isDeleted: false },
+  }
+);
+EmployeeSchema.index(
+  { legacyMockId: 1 },
+  {
+    name: 'uniq_employee_legacy_mock_id',
+    unique: true,
+    partialFilterExpression: { legacyMockId: { $exists: true, $type: 'string' } },
+  }
+);
+EmployeeSchema.index(
+  { userId: 1 },
+  {
+    name: 'uniq_employee_user_id',
+    unique: true,
+    partialFilterExpression: { userId: { $exists: true, $type: 'objectId' } },
+  }
+);
+EmployeeSchema.index({ department: 1, employmentStatus: 1 }, { name: 'idx_employee_dept_status' });
+
+export interface ITeam {
+  code: string;
+  name: string;
+  department: string;
+  leadEmployeeId?: Types.ObjectId | null;
+  description?: string;
+  isActive: boolean;
+  isDeleted: boolean;
+  deletedAt?: Date | null;
+}
+
+const TeamSchema = new Schema<ITeam>(
+  {
+    code: { type: String, required: true, trim: true, lowercase: true },
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    department: { type: String, required: true, trim: true },
+    leadEmployeeId: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
+    description: { type: String, trim: true, maxlength: 500 },
+    isActive: { type: Boolean, default: true },
+    isDeleted: { type: Boolean, default: false },
+    deletedAt: { type: Date, default: null },
+  },
+  { timestamps: true, collection: 'teams' }
+);
+
+TeamSchema.index(
+  { code: 1 },
+  {
+    name: 'uniq_active_team_code',
+    unique: true,
+    partialFilterExpression: { isDeleted: false },
+  }
+);
+
+export interface ITeamMembership {
+  teamId: Types.ObjectId;
+  employeeId: Types.ObjectId;
+  roleInTeam: 'Lead' | 'Senior Member' | 'Member' | 'Contributor';
+  joinedAt: Date;
+}
+
+const TeamMembershipSchema = new Schema<ITeamMembership>(
+  {
+    teamId: { type: Schema.Types.ObjectId, ref: 'Team', required: true },
+    employeeId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+    roleInTeam: {
+      type: String,
+      enum: ['Lead', 'Senior Member', 'Member', 'Contributor'],
+      default: 'Member',
+    },
+    joinedAt: { type: Date, default: Date.now },
+  },
+  { timestamps: true, collection: 'team_memberships' }
+);
+
+TeamMembershipSchema.index(
+  { teamId: 1, employeeId: 1 },
+  { name: 'uniq_team_employee_membership', unique: true }
+);
+
+export const UserModel = mongoose.models.User || mongoose.model<IUser>('User', UserSchema);
+export const EmployeeModel =
+  mongoose.models.Employee || mongoose.model<IEmployee>('Employee', EmployeeSchema);
+export const TeamModel = mongoose.models.Team || mongoose.model<ITeam>('Team', TeamSchema);
+export const TeamMembershipModel =
+  mongoose.models.TeamMembership ||
+  mongoose.model<ITeamMembership>('TeamMembership', TeamMembershipSchema);

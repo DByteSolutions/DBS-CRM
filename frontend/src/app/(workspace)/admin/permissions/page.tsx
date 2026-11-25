@@ -6,7 +6,7 @@
 
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { usePermissions } from '@/context/PermissionContext';
 import { PermissionsAccessRestricted } from '@/components/modules/permissions/PermissionsAccessRestricted';
@@ -26,7 +26,7 @@ export default function AdminPermissionsPage() {
 
   const [activeTab, setActiveTab] = useState<PermissionsTab>('roles');
   const [selectedRoleIdForMatrix, setSelectedRoleIdForMatrix] = useState<string>('SUPER_ADMIN');
-  const [selectedEmployeeIdForPreview, setSelectedEmployeeIdForPreview] = useState<string>('emp-aditya');
+  const [selectedEmployeeIdForPreview, setSelectedEmployeeIdForPreview] = useState<string>('');
 
   // Role Form Modal State (Create, Edit, Duplicate)
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
@@ -35,7 +35,24 @@ export default function AdminPermissionsPage() {
 
   // Assign Role Modal State
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
-  const [targetEmployeeIdForAssign, setTargetEmployeeIdForAssign] = useState<string>('emp-priya');
+  const [targetEmployeeIdForAssign, setTargetEmployeeIdForAssign] = useState<string>('');
+
+  useEffect(() => {
+    if (assignments.length > 0) {
+      if (
+        !selectedEmployeeIdForPreview ||
+        !assignments.some((a) => a.employeeId === selectedEmployeeIdForPreview)
+      ) {
+        setSelectedEmployeeIdForPreview(assignments[0].employeeId);
+      }
+      if (
+        !targetEmployeeIdForAssign ||
+        !assignments.some((a) => a.employeeId === targetEmployeeIdForAssign)
+      ) {
+        setTargetEmployeeIdForAssign(assignments[0].employeeId);
+      }
+    }
+  }, [assignments, selectedEmployeeIdForPreview, targetEmployeeIdForAssign]);
 
   // If user role preview is not SUPER_ADMIN, show restricted access gate
   if (!canManagePermissions) {

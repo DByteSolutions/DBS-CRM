@@ -59,10 +59,11 @@ export function RolesDirectory({
     );
     if (!confirmed) return;
 
-    const res = deleteCustomRole(role.id);
-    if (!res.success) {
-      setDeleteError(res.error || 'Failed to delete role.');
-    }
+    void deleteCustomRole(role.id).then((res) => {
+      if (!res.success) {
+        setDeleteError(res.error || 'Failed to delete role.');
+      }
+    });
   };
 
   return (
@@ -297,7 +298,7 @@ export function RolesDirectory({
                             <>
                               <button
                                 type="button"
-                                onClick={() => toggleRoleStatus(role.id)}
+                                onClick={() => void toggleRoleStatus(role.id)}
                                 className={`p-1.5 rounded-lg transition-colors ${
                                   role.status === 'Active'
                                     ? 'text-slate-400 hover:text-amber-600 hover:bg-amber-50'

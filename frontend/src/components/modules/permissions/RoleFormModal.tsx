@@ -73,7 +73,7 @@ export function RoleFormModal({
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
@@ -83,7 +83,7 @@ export function RoleFormModal({
     }
 
     if (mode === 'edit' && targetRole) {
-      const res = updateRole(targetRole.id, {
+      const res = await updateRole(targetRole.id, {
         name: name.trim(),
         description: description.trim(),
         category,
@@ -95,7 +95,7 @@ export function RoleFormModal({
       onSuccess?.(targetRole.id);
       onClose();
     } else if (mode === 'duplicate' && targetRole) {
-      const res = duplicateRole(targetRole.id, name.trim());
+      const res = await duplicateRole(targetRole.id, name.trim());
       if (!res.success || !res.newRoleId) {
         setError(res.error || 'Failed to duplicate role.');
         return;
@@ -103,7 +103,7 @@ export function RoleFormModal({
       onSuccess?.(res.newRoleId);
       onClose();
     } else {
-      const res = createRole({
+      const res = await createRole({
         name: name.trim(),
         description: description.trim(),
         category,

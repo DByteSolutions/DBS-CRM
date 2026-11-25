@@ -238,9 +238,9 @@ export function PermissionMatrix({ initialRoleId }: PermissionMatrixProps) {
   };
 
   // Save handler
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
     if (!selectedRole) return;
-    const res = updateRolePermissions(
+    const res = await updateRolePermissions(
       selectedRole.id,
       draftPermissions,
       draftSensitive,
@@ -251,6 +251,9 @@ export function PermissionMatrix({ initialRoleId }: PermissionMatrixProps) {
       setShowConfirmModal(false);
       setSaveSuccessMessage(`Successfully updated permissions for ${selectedRole.name}.`);
       setTimeout(() => setSaveSuccessMessage(null), 4000);
+    } else {
+      setShowConfirmModal(false);
+      setSaveSuccessMessage(res.error || 'Failed to update role permissions.');
     }
   };
 

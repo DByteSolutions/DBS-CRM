@@ -1,65 +1,69 @@
 /**
  * Dream Byte Solutions — CRM System Shared Types
- * Phase 1 — Step 1.1 Architecture & Core Enums/Contracts
+ * Phase 1 & Phase 3 Step 3.2 Shared Contracts
  */
 
-// User Roles
-export type UserRole =
-  | 'SUPER_ADMIN'
-  | 'SALES_MANAGER'
-  | 'PROJECT_MANAGER'
-  | 'EMPLOYEE'
-  | 'HR'
-  | 'FINANCE';
+import { PermissionModuleId, UserRole } from './permissions';
 
-export const USER_ROLES: readonly UserRole[] = [
-  'SUPER_ADMIN',
-  'SALES_MANAGER',
-  'PROJECT_MANAGER',
-  'EMPLOYEE',
-  'HR',
-  'FINANCE',
-] as const;
+export * from './permissions';
+export * from './auth';
+export * from './audit';
+export * from './currency';
 
-// Module Registry (13 Mandatory Functional Areas)
-export type CRMModule =
-  | 'dashboard'
-  | 'leads'
-  | 'clients'
-  | 'deals'
-  | 'employees'
-  | 'projects'
-  | 'tasks'
-  | 'finance'
-  | 'reports'
-  | 'super_admin'
-  | 'chat'
-  | 'data_collection'
-  | 'resume_database';
+export type CRMModule = PermissionModuleId;
 
-// Generic API Response Contract
+export type SortOrder = 'asc' | 'desc';
+
+export interface PaginationQuery {
+  page: number;
+  limit: number;
+  sortBy?: string;
+  sortOrder?: SortOrder;
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  totalCount: number;
+  totalPages: number;
+}
+
+export type ApiErrorCode =
+  | 'VALIDATION_ERROR'
+  | 'AUTHENTICATION_REQUIRED'
+  | 'PERMISSION_DENIED'
+  | 'MFA_REQUIRED'
+  | 'CSRF_INVALID'
+  | 'ACCOUNT_LOCKED'
+  | 'NOT_FOUND'
+  | 'DUPLICATE_RESOURCE'
+  | 'CONFLICT'
+  | 'INVALID_STATE_TRANSITION'
+  | 'UNSUPPORTED_MEDIA_TYPE'
+  | 'RATE_LIMIT_EXCEEDED'
+  | 'UNSUPPORTED_OPERATION'
+  | 'INTERNAL_SERVER_ERROR'
+  | 'SERVICE_UNAVAILABLE'
+  | 'DATABASE_UNAVAILABLE'
+  | 'DATABASE_TRANSACTIONS_UNAVAILABLE';
+
+export interface ApiError {
+  code: ApiErrorCode;
+  details?: unknown;
+}
+
 export interface ApiResponse<T = unknown> {
   success: boolean;
   message?: string;
   data?: T;
-  error?: {
-    code: string;
-    message: string;
-    details?: unknown;
-  };
+  error?: ApiError;
   meta?: {
     timestamp: string;
     requestId?: string;
-    pagination?: {
-      page: number;
-      limit: number;
-      totalCount: number;
-      totalPages: number;
-    };
+    pagination?: PaginationMeta;
   };
 }
 
-// User Profile Summary Type
 export interface UserSummary {
   id: string;
   email: string;
@@ -70,7 +74,3 @@ export interface UserSummary {
   avatarUrl?: string;
   isActive: boolean;
 }
-
-// Currency & Financial Architecture Standards
-export * from './currency';
-

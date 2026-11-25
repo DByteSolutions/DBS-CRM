@@ -1,0 +1,32 @@
+import { Router } from 'express';
+import { healthRouter } from './health.js';
+import { readinessRouter } from './readiness.js';
+import { docsRouter } from './docs.js';
+import { authRouter } from '../modules/auth/auth.routes.js';
+import { employeesRouter } from '../modules/employees/employees.routes.js';
+import { adminAccountsRouter } from '../modules/accounts/accounts.routes.js';
+import {
+  adminPermissionsRouter,
+  adminRoleAssignmentsRouter,
+  adminRolesRouter,
+} from '../modules/roles/roles.routes.js';
+import { settingsRouter } from '../modules/settings/settings.routes.js';
+
+export const apiRouter = Router();
+export const apiV1Router = Router();
+
+// Preserve top-level /api/health compatibility
+apiRouter.use(healthRouter);
+
+// Versioned /api/v1 foundation
+apiV1Router.use(healthRouter);
+apiV1Router.use(readinessRouter);
+apiV1Router.use(docsRouter);
+apiV1Router.use('/auth', authRouter);
+apiV1Router.use('/employees', employeesRouter);
+apiV1Router.use('/admin/accounts', adminAccountsRouter);
+apiV1Router.use('/admin/roles', adminRolesRouter);
+apiV1Router.use('/admin/permissions', adminPermissionsRouter);
+apiV1Router.use('/admin/role-assignments', adminRoleAssignmentsRouter);
+apiV1Router.use('/settings', settingsRouter);
+apiRouter.use('/v1', apiV1Router);

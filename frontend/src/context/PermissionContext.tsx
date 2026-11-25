@@ -5,7 +5,7 @@
 
 'use client';
 
-import React, { createContext, useContext, useState, useMemo } from 'react';
+import React, { createContext, useCallback, useContext, useState, useMemo, useEffect } from 'react';
 import {
   CRMRole,
   EmployeeRoleAssignment,
@@ -30,7 +30,20 @@ import {
   getEffectivePermissions,
   getPermissionScope,
 } from '@/lib/permissionSelectors';
-import { useRolePreview } from '@/context/RolePreviewContext';
+import { useAuth } from '@/context/AuthContext';
+import { ApiClientError } from '@/lib/apiClient';
+import { fetchEmployeeDirectory } from '@/lib/accountsApi';
+import {
+  assignBackendRole,
+  createBackendRole,
+  duplicateBackendRole,
+  fetchRoleAssignments,
+  fetchRoleHistory,
+  fetchRolesDirectory,
+  revokeBackendRoleAssignment,
+  updateBackendRole,
+  updateBackendRoleStatus,
+} from '@/lib/rolesApi';
 
 interface CreateRolePayload {
   name: string;
@@ -45,24 +58,26 @@ interface PermissionContextValue {
   assignments: EmployeeRoleAssignment[];
   history: PermissionChangeEvent[];
   kpis: PermissionsKpiSummary;
+  isLoading: boolean;
+  backendError: string | null;
 
   // Role Management
-  createRole: (payload: CreateRolePayload) => { success: boolean; roleId?: string; error?: string };
-  updateRole: (roleId: string, updates: { name?: string; description?: string; category?: string }) => { success: boolean; error?: string };
-  toggleRoleStatus: (roleId: string) => { success: boolean; error?: string };
-  deleteCustomRole: (roleId: string) => { success: boolean; error?: string };
-  duplicateRole: (roleId: string, newRoleName: string) => { success: boolean; newRoleId?: string; error?: string };
+  createRole: (payload: CreateRolePayload) => Promise<{ success: boolean; roleId?: string; error?: string }>;
+  updateRole: (roleId: string, updates: { name?: string; description?: string; category?: string }) => Promise<{ success: boolean; error?: string }>;
+  toggleRoleStatus: (roleId: string) => Promise<{ success: boolean; error?: string }>;
+  deleteCustomRole: (roleId: string) => Promise<{ success: boolean; error?: string }>;
+  duplicateRole: (roleId: string, newRoleName: string) => Promise<{ success: boolean; newRoleId?: string; error?: string }>;
   updateRolePermissions: (
     roleId: string,
     permissions: Record<string, { actions: PermissionAction[]; scope: DataAccessScope }>,
     sensitiveGrants: SensitivePermission[],
     reason?: string
-  ) => { success: boolean; error?: string };
+  ) => Promise<{ success: boolean; error?: string }>;
 
   // Employee Assignment Management
-  assignRoleToEmployee: (employeeId: string, roleId: string, isPrimary?: boolean) => { success: boolean; error?: string };
-  removeEmployeeRole: (employeeId: string, roleId: string) => { success: boolean; error?: string };
-  changePrimaryRole: (employeeId: string, roleId: string) => { success: boolean; error?: string };
+  assignRoleToEmployee: (employeeId: string, roleId: string, isPrimary?: boolean) => Promise<{ success: boolean; error?: string }>;
+  removeEmployeeRole: (employeeId: string, roleId: string) => Promise<{ success: boolean; error?: string }>;
+  changePrimaryRole: (employeeId: string, roleId: string) => Promise<{ success: boolean; error?: string }>;
 
   // Live Permission Evaluations
   checkPermission: (employeeId: string, moduleId: string, action: PermissionAction) => boolean;
@@ -86,32 +101,195 @@ function getNowInKolkata(): string {
 }
 
 export function PermissionProvider({ children }: { children: React.ReactNode }) {
-  const { role: activePreviewRole } = useRolePreview();
+  const { user, effectiveGrants, isAuthenticated, refreshSession } = useAuth();
   const [roles, setRoles] = useState<CRMRole[]>(INITIAL_ROLES);
   const [assignments, setAssignments] = useState<EmployeeRoleAssignment[]>(INITIAL_EMPLOYEE_ASSIGNMENTS);
   const [history, setHistory] = useState<PermissionChangeEvent[]>(INITIAL_PERMISSION_HISTORY);
+  const [backendRoleIdMap, setBackendRoleIdMap] = useState<Record<string, string>>({});
+  const [backendAssignmentIdMap, setBackendAssignmentIdMap] = useState<Record<string, string>>({});
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [backendError, setBackendError] = useState<string | null>(null);
 
-  // Map preview role to canonical employee ID
-  const currentUserEmployeeId = useMemo(() => {
-    switch (activePreviewRole) {
-      case 'SUPER_ADMIN':
-        return 'emp-aditya';
-      case 'SALES_MANAGER':
-        return 'emp-priya';
-      case 'PROJECT_MANAGER':
-        return 'emp-rohan';
-      case 'EMPLOYEE':
-        return 'emp-ananya';
-      case 'HR':
-        return 'emp-neha';
-      case 'FINANCE':
-        return 'emp-vikram';
-      default:
-        return 'emp-aditya';
+  const currentUserEmployeeId = user?.employee.id ?? '';
+  const currentActorName = user?.employee.fullName ?? 'Administrator';
+  const canManagePermissions = Boolean(
+    isAuthenticated &&
+      effectiveGrants?.modules.permissions?.actions.includes('view')
+  );
+  const canViewHistory = Boolean(
+    isAuthenticated &&
+      effectiveGrants?.sensitiveGrants.includes('admin:view_history')
+  );
+
+  const formatApiError = (err: unknown, fallback: string): string => {
+    if (err instanceof ApiClientError) {
+      if (err.code === 'MFA_REQUIRED') {
+        return 'MFA verification is required for this security operation. Please sign in with MFA.';
+      }
+      return err.message || fallback;
     }
-  }, [activePreviewRole]);
+    if (err instanceof Error && err.message) {
+      return err.message;
+    }
+    return fallback;
+  };
 
-  const canManagePermissions = activePreviewRole === 'SUPER_ADMIN';
+  const reloadFromBackend = useCallback(async () => {
+    if (!isAuthenticated || !canManagePermissions) {
+      return;
+    }
+
+    setIsLoading(true);
+    setBackendError(null);
+    try {
+      const [backendRoles, backendAssignments, directoryEmployees] = await Promise.all([
+        fetchRolesDirectory(),
+        fetchRoleAssignments(),
+        fetchEmployeeDirectory({ limit: 100 })
+          .then((res) => res.items)
+          .catch(() => []),
+      ]);
+
+      const roleIdLookup: Record<string, string> = {};
+      const mappedRoles: CRMRole[] = backendRoles.map((r) => {
+        const uiId = r.isSystem ? r.code : r.id;
+        roleIdLookup[uiId] = r.id;
+        return {
+          id: uiId,
+          name: r.name,
+          description: r.description,
+          type: r.type,
+          category: r.category,
+          status: r.status,
+          isProtected: r.isProtected,
+          permissions: r.permissions as CRMRole['permissions'],
+          sensitiveGrants: r.sensitiveGrants as SensitivePermission[],
+          assignedEmployeeCount: r.assignedCount,
+          createdAt: r.createdAt ?? new Date().toISOString(),
+          updatedAt: r.updatedAt ?? new Date().toISOString(),
+        };
+      });
+
+      const assignIdLookup: Record<string, string> = {};
+      const grouped = new Map<string, EmployeeRoleAssignment>();
+      for (const a of backendAssignments) {
+        const roleUiId = a.isSystem ? a.roleCode : a.roleId;
+        assignIdLookup[`${a.employeeId}::${roleUiId}`] = a.id;
+        const existing = grouped.get(a.employeeId);
+        if (!existing) {
+          grouped.set(a.employeeId, {
+            employeeId: a.employeeId,
+            employeeName: a.employeeName,
+            department: a.department,
+            designation: '',
+            primaryRoleId: roleUiId,
+            status: 'Active',
+            assignedAt: a.assignedAt,
+            lastModifiedAt: a.assignedAt,
+            assignedRoleIds: [roleUiId],
+            assignedRoles: [
+              {
+                roleId: roleUiId,
+                roleName: a.roleName,
+                assignedBy: 'Administrator',
+                assignedAt: a.assignedAt,
+              },
+            ],
+          });
+        } else {
+          if (a.isPrimary) {
+            existing.primaryRoleId = roleUiId;
+          }
+          existing.assignedRoleIds.push(roleUiId);
+          existing.assignedRoles.push({
+            roleId: roleUiId,
+            roleName: a.roleName,
+            assignedBy: 'Administrator',
+            assignedAt: a.assignedAt,
+          });
+        }
+      }
+
+      // Include employees without active role assignments so they can be assigned roles in UI
+      for (const emp of directoryEmployees) {
+        const existing = grouped.get(emp.id);
+        if (!existing) {
+          grouped.set(emp.id, {
+            employeeId: emp.id,
+            employeeName: emp.fullName,
+            department: emp.department,
+            designation: emp.designation,
+            primaryRoleId: '',
+            status: emp.employmentStatus === 'Active' ? 'Active' : 'Inactive',
+            assignedAt: new Date().toISOString(),
+            lastModifiedAt: new Date().toISOString(),
+            assignedRoleIds: [],
+            assignedRoles: [],
+          });
+        } else if (!existing.designation) {
+          existing.designation = emp.designation;
+        }
+      }
+
+      if (mappedRoles.length > 0) {
+        setBackendRoleIdMap(roleIdLookup);
+        setBackendAssignmentIdMap(assignIdLookup);
+        setRoles(mappedRoles);
+        setAssignments([...grouped.values()]);
+      }
+
+      if (canViewHistory && backendRoles.length > 0) {
+        const historyLists = await Promise.all(
+          backendRoles.slice(0, 12).map((r) =>
+            fetchRoleHistory(r.id)
+              .then((res) =>
+                res.history.map((h): PermissionChangeEvent => ({
+                  id: h.id,
+                  actorId: h.actorRole,
+                  actorName: h.actorRole,
+                  targetType: 'Role',
+                  targetId: r.isSystem ? r.code : r.id,
+                  targetName: r.name,
+                  action:
+                    h.action === 'ROLE_CREATED'
+                      ? 'Role Created'
+                      : h.action === 'ROLE_DUPLICATED'
+                      ? 'Role Duplicated'
+                      : h.action === 'ROLE_PERMISSIONS_UPDATED'
+                      ? 'Permissions Modified'
+                      : h.action === 'ROLE_STATUS_CHANGED'
+                      ? 'Role Updated'
+                      : 'Role Updated',
+                  description: `${h.action} on ${r.name} (req: ${h.requestId})`,
+                  timestamp: h.timestamp,
+                }))
+              )
+              .catch(() => [] as PermissionChangeEvent[])
+          )
+        );
+        const mergedHistory = historyLists
+          .flat()
+          .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+        if (mergedHistory.length > 0) {
+          setHistory(mergedHistory);
+        } else {
+          setHistory([]);
+        }
+      }
+    } catch (err) {
+      setBackendError(formatApiError(err, 'Failed to load roles and permissions from server.'));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isAuthenticated, canManagePermissions, canViewHistory]);
+
+  useEffect(() => {
+    void reloadFromBackend();
+  }, [reloadFromBackend]);
+
+  const resolveBackendRoleId = (uiRoleId: string): string => {
+    return backendRoleIdMap[uiRoleId] || uiRoleId;
+  };
 
   // Recalculate KPIs
   const kpis = useMemo(() => {
@@ -133,10 +311,44 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   };
 
   // 1. Create Custom Role
-  const createRole = (payload: CreateRolePayload): { success: boolean; roleId?: string; error?: string } => {
+  const createRole = async (
+    payload: CreateRolePayload
+  ): Promise<{ success: boolean; roleId?: string; error?: string }> => {
     const trimmedName = payload.name.trim();
     if (!trimmedName) {
       return { success: false, error: 'Role name cannot be empty.' };
+    }
+
+    if (isAuthenticated && canManagePermissions) {
+      try {
+        const templateBackendId = payload.templateRoleId
+          ? resolveBackendRoleId(payload.templateRoleId)
+          : undefined;
+        const created = await createBackendRole({
+          name: trimmedName,
+          description:
+            payload.description.trim() || 'Custom organizational permission role.',
+          category: payload.category || 'Custom',
+          templateRoleId: templateBackendId,
+        });
+        if (payload.initialEmployeeIds && payload.initialEmployeeIds.length > 0) {
+          for (const empId of payload.initialEmployeeIds) {
+            await assignBackendRole({
+              employeeId: empId,
+              roleId: created.role.id,
+              isPrimary: false,
+            });
+          }
+        }
+        await reloadFromBackend();
+        await refreshSession();
+        return { success: true, roleId: created.role.id };
+      } catch (err) {
+        return {
+          success: false,
+          error: formatApiError(err, 'Failed to create custom role.'),
+        };
+      }
     }
 
     const existingName = roles.some(
@@ -152,7 +364,6 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     let initialPermissions: Record<string, { actions: PermissionAction[]; scope: DataAccessScope }> = {};
     let initialSensitive: SensitivePermission[] = [];
 
-    // Optional copy-from template
     if (payload.templateRoleId) {
       const template = roles.find((r) => r.id === payload.templateRoleId);
       if (template) {
@@ -177,7 +388,6 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       updatedAt: now.split('T')[0],
     };
 
-    // Update assignments if initial employees specified
     let nextAssignments = assignments;
     if (payload.initialEmployeeIds && payload.initialEmployeeIds.length > 0) {
       nextAssignments = assignments.map((a) => {
@@ -198,11 +408,10 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     const updatedRoles = syncRoleCounts([...roles, newRole], nextAssignments);
     setRoles(updatedRoles);
 
-    // Audit Event
     const event: PermissionChangeEvent = {
       id: `pch-${Date.now()}`,
       actorId: currentUserEmployeeId,
-      actorName: 'Aditya Sharma',
+      actorName: currentActorName,
       targetType: 'Role',
       targetId: newRoleId,
       targetName: trimmedName,
@@ -217,10 +426,10 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   };
 
   // 2. Update Role Information
-  const updateRole = (
+  const updateRole = async (
     roleId: string,
     updates: { name?: string; description?: string; category?: string }
-  ): { success: boolean; error?: string } => {
+  ): Promise<{ success: boolean; error?: string }> => {
     const existing = roles.find((r) => r.id === roleId);
     if (!existing) {
       return { success: false, error: 'Role not found.' };
@@ -228,6 +437,21 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
 
     if (existing.isProtected && updates.name && updates.name !== existing.name) {
       return { success: false, error: 'System roles cannot be renamed to preserve architectural integrity.' };
+    }
+
+    if (isAuthenticated && canManagePermissions) {
+      try {
+        await updateBackendRole(resolveBackendRoleId(roleId), {
+          name: updates.name?.trim(),
+          description: updates.description?.trim(),
+          category: updates.category,
+        });
+        await reloadFromBackend();
+        await refreshSession();
+        return { success: true };
+      } catch (err) {
+        return { success: false, error: formatApiError(err, 'Failed to update role.') };
+      }
     }
 
     const now = getNowInKolkata();
@@ -252,7 +476,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     const event: PermissionChangeEvent = {
       id: `pch-${Date.now()}`,
       actorId: currentUserEmployeeId,
-      actorName: 'Aditya Sharma',
+      actorName: currentActorName,
       targetType: 'Role',
       targetId: roleId,
       targetName: newName,
@@ -268,7 +492,9 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   };
 
   // 3. Toggle Role Status (Activate / Deactivate)
-  const toggleRoleStatus = (roleId: string): { success: boolean; error?: string } => {
+  const toggleRoleStatus = async (
+    roleId: string
+  ): Promise<{ success: boolean; error?: string }> => {
     const existing = roles.find((r) => r.id === roleId);
     if (!existing) {
       return { success: false, error: 'Role not found.' };
@@ -279,6 +505,21 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     }
 
     const nextStatus = existing.status === 'Active' ? 'Inactive' : 'Active';
+
+    if (isAuthenticated && canManagePermissions) {
+      try {
+        await updateBackendRoleStatus(resolveBackendRoleId(roleId), nextStatus);
+        await reloadFromBackend();
+        await refreshSession();
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          error: formatApiError(err, 'Failed to update role status.'),
+        };
+      }
+    }
+
     const now = getNowInKolkata();
 
     setRoles((prev) =>
@@ -288,7 +529,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     const event: PermissionChangeEvent = {
       id: `pch-${Date.now()}`,
       actorId: currentUserEmployeeId,
-      actorName: 'Aditya Sharma',
+      actorName: currentActorName,
       targetType: 'Role',
       targetId: roleId,
       targetName: existing.name,
@@ -303,8 +544,10 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     return { success: true };
   };
 
-  // 4. Delete Custom Role
-  const deleteCustomRole = (roleId: string): { success: boolean; error?: string } => {
+  // 4. Delete Custom Role (in backend, custom roles are deactivated rather than hard-deleted)
+  const deleteCustomRole = async (
+    roleId: string
+  ): Promise<{ success: boolean; error?: string }> => {
     const existing = roles.find((r) => r.id === roleId);
     if (!existing) {
       return { success: false, error: 'Role not found.' };
@@ -314,7 +557,6 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       return { success: false, error: 'System roles cannot be deleted.' };
     }
 
-    // Safety guard: check if any employees are currently assigned
     const assignedCount = assignments.filter((a) => a.assignedRoleIds.includes(roleId)).length;
     if (assignedCount > 0) {
       return {
@@ -323,13 +565,31 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       };
     }
 
+    if (isAuthenticated && canManagePermissions) {
+      try {
+        await updateBackendRoleStatus(
+          resolveBackendRoleId(roleId),
+          'Inactive',
+          'Deactivated custom role from directory'
+        );
+        await reloadFromBackend();
+        await refreshSession();
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          error: formatApiError(err, 'Failed to deactivate custom role.'),
+        };
+      }
+    }
+
     setRoles((prev) => prev.filter((r) => r.id !== roleId));
 
     const now = getNowInKolkata();
     const event: PermissionChangeEvent = {
       id: `pch-${Date.now()}`,
       actorId: currentUserEmployeeId,
-      actorName: 'Aditya Sharma',
+      actorName: currentActorName,
       targetType: 'Role',
       targetId: roleId,
       targetName: existing.name,
@@ -344,7 +604,10 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   };
 
   // 5. Duplicate Role
-  const duplicateRole = (roleId: string, newRoleName: string): { success: boolean; newRoleId?: string; error?: string } => {
+  const duplicateRole = async (
+    roleId: string,
+    newRoleName: string
+  ): Promise<{ success: boolean; newRoleId?: string; error?: string }> => {
     const existing = roles.find((r) => r.id === roleId);
     if (!existing) {
       return { success: false, error: 'Source role not found.' };
@@ -353,6 +616,23 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     const trimmedName = newRoleName.trim();
     if (!trimmedName) {
       return { success: false, error: 'Duplicate role name cannot be empty.' };
+    }
+
+    if (isAuthenticated && canManagePermissions) {
+      try {
+        const res = await duplicateBackendRole(resolveBackendRoleId(roleId), {
+          name: trimmedName,
+          description: `Duplicated from ${existing.name}`,
+        });
+        await reloadFromBackend();
+        await refreshSession();
+        return { success: true, newRoleId: res.role.id };
+      } catch (err) {
+        return {
+          success: false,
+          error: formatApiError(err, 'Failed to duplicate role.'),
+        };
+      }
     }
 
     const nameExists = roles.some((r) => r.name.toLowerCase() === trimmedName.toLowerCase());
@@ -384,7 +664,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     const event: PermissionChangeEvent = {
       id: `pch-${Date.now()}`,
       actorId: currentUserEmployeeId,
-      actorName: 'Aditya Sharma',
+      actorName: currentActorName,
       targetType: 'Role',
       targetId: newRoleId,
       targetName: trimmedName,
@@ -399,15 +679,33 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   };
 
   // 6. Update Role Permissions (Matrix Modification)
-  const updateRolePermissions = (
+  const updateRolePermissions = async (
     roleId: string,
     permissions: Record<string, { actions: PermissionAction[]; scope: DataAccessScope }>,
     sensitiveGrants: SensitivePermission[],
     reason?: string
-  ): { success: boolean; error?: string } => {
+  ): Promise<{ success: boolean; error?: string }> => {
     const existing = roles.find((r) => r.id === roleId);
     if (!existing) {
       return { success: false, error: 'Role not found.' };
+    }
+
+    if (isAuthenticated && canManagePermissions) {
+      try {
+        await updateBackendRole(resolveBackendRoleId(roleId), {
+          permissions,
+          sensitiveGrants,
+          reason,
+        });
+        await reloadFromBackend();
+        await refreshSession();
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          error: formatApiError(err, 'Failed to update role permissions.'),
+        };
+      }
     }
 
     const now = getNowInKolkata();
@@ -431,7 +729,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     const event: PermissionChangeEvent = {
       id: `pch-${Date.now()}`,
       actorId: currentUserEmployeeId,
-      actorName: 'Aditya Sharma',
+      actorName: currentActorName,
       targetType: 'Permission',
       targetId: roleId,
       targetName: existing.name,
@@ -447,11 +745,11 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   };
 
   // 7. Assign Role to Employee
-  const assignRoleToEmployee = (
+  const assignRoleToEmployee = async (
     employeeId: string,
     roleId: string,
     isPrimary?: boolean
-  ): { success: boolean; error?: string } => {
+  ): Promise<{ success: boolean; error?: string }> => {
     const emp = assignments.find((a) => a.employeeId === employeeId);
     if (!emp) {
       return { success: false, error: 'Employee assignment record not found.' };
@@ -460,6 +758,24 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     const targetRole = roles.find((r) => r.id === roleId);
     if (!targetRole) {
       return { success: false, error: 'Target role not found.' };
+    }
+
+    if (isAuthenticated && canManagePermissions) {
+      try {
+        await assignBackendRole({
+          employeeId,
+          roleId: resolveBackendRoleId(roleId),
+          isPrimary: Boolean(isPrimary),
+        });
+        await reloadFromBackend();
+        await refreshSession();
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          error: formatApiError(err, 'Failed to assign role.'),
+        };
+      }
     }
 
     if (emp.assignedRoleIds.includes(roleId) && !isPrimary) {
@@ -491,7 +807,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     const event: PermissionChangeEvent = {
       id: `pch-${Date.now()}`,
       actorId: currentUserEmployeeId,
-      actorName: 'Aditya Sharma',
+      actorName: currentActorName,
       targetType: 'Employee',
       targetId: employeeId,
       targetName: emp.employeeName,
@@ -506,22 +822,39 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   };
 
   // 8. Remove Role from Employee
-  const removeEmployeeRole = (
+  const removeEmployeeRole = async (
     employeeId: string,
     roleId: string
-  ): { success: boolean; error?: string } => {
+  ): Promise<{ success: boolean; error?: string }> => {
     const emp = assignments.find((a) => a.employeeId === employeeId);
     if (!emp) {
       return { success: false, error: 'Employee not found.' };
     }
 
-    // Safety guard: Cannot remove the last Super Admin in the organization
     if (roleId === 'SUPER_ADMIN') {
       const superAdminCount = assignments.filter((a) => a.assignedRoleIds.includes('SUPER_ADMIN')).length;
       if (superAdminCount <= 1) {
         return {
           success: false,
           error: 'Safety Guard: Cannot remove the last active Super Administrator role from the organization.',
+        };
+      }
+    }
+
+    if (isAuthenticated && canManagePermissions) {
+      const assignmentId = backendAssignmentIdMap[`${employeeId}::${roleId}`];
+      if (!assignmentId) {
+        return { success: false, error: 'Active role assignment record not found.' };
+      }
+      try {
+        await revokeBackendRoleAssignment(assignmentId);
+        await reloadFromBackend();
+        await refreshSession();
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          error: formatApiError(err, 'Failed to revoke role assignment.'),
         };
       }
     }
@@ -553,7 +886,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     const event: PermissionChangeEvent = {
       id: `pch-${Date.now()}`,
       actorId: currentUserEmployeeId,
-      actorName: 'Aditya Sharma',
+      actorName: currentActorName,
       targetType: 'Employee',
       targetId: employeeId,
       targetName: emp.employeeName,
@@ -568,10 +901,10 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   };
 
   // 9. Change Primary Role
-  const changePrimaryRole = (
+  const changePrimaryRole = async (
     employeeId: string,
     roleId: string
-  ): { success: boolean; error?: string } => {
+  ): Promise<{ success: boolean; error?: string }> => {
     const emp = assignments.find((a) => a.employeeId === employeeId);
     if (!emp) {
       return { success: false, error: 'Employee not found.' };
@@ -579,6 +912,29 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
 
     if (!emp.assignedRoleIds.includes(roleId)) {
       return { success: false, error: 'Employee must be assigned to a role before setting it as primary.' };
+    }
+
+    if (isAuthenticated && canManagePermissions) {
+      const assignmentId = backendAssignmentIdMap[`${employeeId}::${roleId}`];
+      if (!assignmentId) {
+        return { success: false, error: 'Active role assignment record not found.' };
+      }
+      try {
+        await revokeBackendRoleAssignment(assignmentId);
+        await assignBackendRole({
+          employeeId,
+          roleId: resolveBackendRoleId(roleId),
+          isPrimary: true,
+        });
+        await reloadFromBackend();
+        await refreshSession();
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          error: formatApiError(err, 'Failed to change primary role.'),
+        };
+      }
     }
 
     const prevPrimary = emp.primaryRoleId;
@@ -592,7 +948,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     const event: PermissionChangeEvent = {
       id: `pch-${Date.now()}`,
       actorId: currentUserEmployeeId,
-      actorName: 'Aditya Sharma',
+      actorName: currentActorName,
       targetType: 'Employee',
       targetId: employeeId,
       targetName: emp.employeeName,
@@ -639,6 +995,8 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
         assignments,
         history,
         kpis,
+        isLoading,
+        backendError,
         createRole,
         updateRole,
         toggleRoleStatus,

@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
-import { MAIN_NAV_ITEMS, ADMIN_NAV_ITEMS, filterNavByRole } from '@/lib/navigation';
-import { useRolePreview } from '@/context/RolePreviewContext';
+import { MAIN_NAV_ITEMS, ADMIN_NAV_ITEMS } from '@/lib/navigation';
+import { filterNavByPermissions } from '@/lib/authNavigation';
+import { useAuth } from '@/context/AuthContext';
 import { SidebarNavItem } from './SidebarNavItem';
 
 interface SidebarNavigationProps {
@@ -11,10 +12,10 @@ interface SidebarNavigationProps {
 }
 
 export function SidebarNavigation({ isCollapsed, onNavigate }: SidebarNavigationProps) {
-  const { role } = useRolePreview();
+  const { effectiveGrants } = useAuth();
 
-  const mainItems = filterNavByRole(MAIN_NAV_ITEMS, role);
-  const adminItems = filterNavByRole(ADMIN_NAV_ITEMS, role);
+  const mainItems = filterNavByPermissions(MAIN_NAV_ITEMS, effectiveGrants);
+  const adminItems = filterNavByPermissions(ADMIN_NAV_ITEMS, effectiveGrants);
 
   return (
     <nav className="flex-1 px-3 py-4 space-y-6 overflow-y-auto custom-scrollbar">
