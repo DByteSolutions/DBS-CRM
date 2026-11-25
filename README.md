@@ -17,7 +17,7 @@ A professional, scalable, secure, and production-oriented CRM Management System 
 
 ---
 
-## Design System & Theme Direction:
+## Design System & Theme Direction:-
 
 The CRM follows a modern SaaS dashboard aesthetic:
 - **Sidebar:** Dark navy (`#0F172A` / `#1E293B`)
