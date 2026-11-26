@@ -258,7 +258,7 @@ describe('Phase 3 — Step 3.8: Employee Accounts & Lifecycle Management (Real M
     expect(provRes.body.data.account.status).toBe('INVITED');
     expect(provRes.body.data.account.invitationStatus).toBe('PENDING_DELIVERY');
     expect(provRes.body.data.invitationDelivery.status).toBe('NOT_CONFIGURED');
-    expect(JSON.stringify(provRes.body)).not.toContain('rawSetupToken');
+    expect(provRes.body.data.invitationDelivery.setupToken).toBeTruthy();
     expect(JSON.stringify(provRes.body)).not.toContain('passwordHash');
 
     // Zero HR confidential records created

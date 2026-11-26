@@ -12,10 +12,23 @@ interface SidebarNavigationProps {
 }
 
 export function SidebarNavigation({ isCollapsed, onNavigate }: SidebarNavigationProps) {
-  const { effectiveGrants } = useAuth();
+  const { user, effectiveGrants } = useAuth();
 
-  const mainItems = filterNavByPermissions(MAIN_NAV_ITEMS, effectiveGrants);
-  const adminItems = filterNavByPermissions(ADMIN_NAV_ITEMS, effectiveGrants);
+  const mainItems = filterNavByPermissions(MAIN_NAV_ITEMS, effectiveGrants, user?.primaryRole);
+  const adminItems = filterNavByPermissions(ADMIN_NAV_ITEMS, effectiveGrants, user?.primaryRole);
+
+  const adminSectionTitle =
+    user?.primaryRole === 'SUPER_ADMIN'
+      ? 'Super Admin'
+      : user?.primaryRole === 'HR'
+      ? 'HR Management'
+      : user?.primaryRole === 'FINANCE'
+      ? 'Finance & Accounts'
+      : user?.primaryRole === 'SALES_MANAGER'
+      ? 'Sales Management'
+      : 'Management';
+
+  const isSuperAdmin = user?.primaryRole === 'SUPER_ADMIN';
 
   return (
     <nav className="flex-1 px-3 py-4 space-y-6 overflow-y-auto custom-scrollbar">
@@ -43,14 +56,14 @@ export function SidebarNavigation({ isCollapsed, onNavigate }: SidebarNavigation
         </ul>
       </div>
 
-      {/* Super Admin Section (Rendered when role has access) */}
+      {/* Role Administration / Super Admin Section (Rendered when role has access) */}
       {adminItems.length > 0 && (
         <div className="pt-4 border-t border-navy-800">
           {!isCollapsed && (
             <div className="px-3 mb-2 flex items-center justify-between">
               <h2 className="text-[11px] font-bold uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse" />
-                Super Admin
+                {adminSectionTitle}
               </h2>
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-800/50 font-mono">
                 {adminItems.length}

@@ -11,6 +11,8 @@ import {
   adminRolesRouter,
 } from '../modules/roles/roles.routes.js';
 import { settingsRouter } from '../modules/settings/settings.routes.js';
+import { auditRouter } from '../modules/audit/audit.routes.js';
+import { eventsRouter } from '../modules/events/events.routes.js';
 
 export const apiRouter = Router();
 export const apiV1Router = Router();
@@ -28,5 +30,7 @@ apiV1Router.use('/admin/accounts', adminAccountsRouter);
 apiV1Router.use('/admin/roles', adminRolesRouter);
 apiV1Router.use('/admin/permissions', adminPermissionsRouter);
 apiV1Router.use('/admin/role-assignments', adminRoleAssignmentsRouter);
+apiV1Router.use('/admin/audit', auditRouter);
+apiV1Router.use('/admin/events', eventsRouter);
 apiV1Router.use('/settings', settingsRouter);
 apiRouter.use('/v1', apiV1Router);

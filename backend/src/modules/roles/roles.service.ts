@@ -36,6 +36,7 @@ import {
   getEffectivePermissions,
 } from '../../authorization/roleResolver.js';
 import { recordSecurityAuditEvent } from '../auth/auth.audit.js';
+import { createOutboxEvent } from '../events/outbox.service.js';
 import {
   RoleAssignmentDto,
   RoleDto,
@@ -759,6 +760,22 @@ export async function assignRoleToEmployee(
             employeeCode: employee.employeeCode,
             roleCode: role.code,
             isPrimary: saved.isPrimary,
+          },
+        },
+        dbSession
+      );
+
+      await createOutboxEvent(
+        {
+          eventType: 'ROLE_ASSIGNMENT_CHANGED',
+          aggregateType: 'EmployeeRoleAssignment',
+          aggregateId: saved._id.toHexString(),
+          payload: {
+            employeeId: employee._id.toHexString(),
+            employeeCode: employee.employeeCode,
+            roleCode: role.code,
+            isPrimary: saved.isPrimary,
+            assignedBy: actor.user.id,
           },
         },
         dbSession

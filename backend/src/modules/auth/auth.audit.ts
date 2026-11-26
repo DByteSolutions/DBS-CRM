@@ -1,6 +1,9 @@
 import { ClientSession, Types } from 'mongoose';
-import { AuditLogModel } from '../../models/access/index.js';
-import { logger } from '../../utils/logger.js';
+import {
+  AuditAction,
+  recordAuditEvent,
+  RecordAuditParams,
+} from '../audit/audit.service.js';
 
 export type SecurityAuditAction =
   | 'LOGIN_SUCCEEDED'
@@ -36,43 +39,10 @@ export type SecurityAuditAction =
   | 'INITIAL_ADMIN_TOKEN_REISSUED'
   | 'PRIVILEGED_ACCESS_DENIED';
 
-const FORBIDDEN_AUDIT_KEYS = new Set([
-  'password',
-  'passwordHash',
-  'rawToken',
-  'sessionToken',
-  'sessionTokenHash',
-  'csrfToken',
-  'csrfTokenHash',
-  'cookie',
-  'cookies',
-  'mfaSecret',
-  'totpSecretEncrypted',
-  'resetPasswordToken',
-  'inviteToken',
-]);
-
-function sanitizeAuditMetadata(
-  input?: Record<string, unknown>
-): Record<string, unknown> | undefined {
-  if (!input) {
-    return undefined;
-  }
-
-  const sanitized: Record<string, unknown> = {};
-  for (const [key, val] of Object.entries(input)) {
-    if (FORBIDDEN_AUDIT_KEYS.has(key)) {
-      continue;
-    }
-    sanitized[key] = val;
-  }
-  return sanitized;
-}
-
 export interface RecordSecurityAuditParams {
   actorUserId?: Types.ObjectId | string | null;
   actorEmployeeId?: Types.ObjectId | string | null;
-  action: SecurityAuditAction;
+  action: SecurityAuditAction | AuditAction;
   targetResource: string;
   targetId?: string;
   requestId: string;
@@ -90,44 +60,23 @@ export async function recordSecurityAuditEvent(
   params: RecordSecurityAuditParams,
   dbSession?: ClientSession
 ): Promise<boolean> {
-  try {
-    const actorUserObjId =
-      params.actorUserId && Types.ObjectId.isValid(String(params.actorUserId))
-        ? new Types.ObjectId(String(params.actorUserId))
-        : null;
-
-    const actorEmployeeObjId =
-      params.actorEmployeeId && Types.ObjectId.isValid(String(params.actorEmployeeId))
-        ? new Types.ObjectId(String(params.actorEmployeeId))
-        : null;
-
-    const doc = new AuditLogModel({
-      actorUserId: actorUserObjId,
-      actorEmployeeId: actorEmployeeObjId,
+  return recordAuditEvent(
+    {
+      actorUserId: params.actorUserId,
+      actorEmployeeId: params.actorEmployeeId,
       module: 'auth',
       action: params.action,
       targetResource: params.targetResource,
       targetId: params.targetId,
-      requestId: params.requestId || 'system',
-      sanitizedChanges: sanitizeAuditMetadata(params.metadata),
-      authorizedContext: {
-        primaryRole: params.primaryRole ?? 'ANONYMOUS',
-        roleIds: params.roleIds ?? [],
-        ipAddress: params.ipAddress,
-      },
-    });
-
-    await doc.save({ session: dbSession });
-    return true;
-  } catch (err) {
-    logger.error(
-      {
-        requestId: params.requestId,
-        action: params.action,
-        errorName: err instanceof Error ? err.name : 'UnknownError',
-      },
-      'Failed to persist security audit event'
-    );
-    return false;
-  }
+      requestId: params.requestId,
+      primaryRole: params.primaryRole,
+      roleIds: params.roleIds,
+      ipAddress: params.ipAddress,
+      metadata: params.metadata,
+      outcome: params.action.includes('FAILED') || params.action.includes('DENIED')
+        ? 'FAILURE'
+        : 'SUCCESS',
+    },
+    dbSession
+  );
 }

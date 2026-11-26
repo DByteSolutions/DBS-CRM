@@ -57,6 +57,11 @@ export default function AdminAccountsPage() {
     'EMPLOYEE' | 'SALES_MANAGER' | 'PROJECT_MANAGER' | 'HR' | 'FINANCE'
   >('EMPLOYEE');
   const [provisioning, setProvisioning] = useState(false);
+  const [provisionResult, setProvisionResult] = useState<{
+    accountEmail: string;
+    activationLink: string;
+    expiresAt: string;
+  } | null>(null);
 
   // Detail & action modal state
   const [selectedAccount, setSelectedAccount] = useState<AdminAccountRecord | null>(null);
@@ -120,8 +125,19 @@ export default function AdminAccountsPage() {
         employeeId: selectedEmployeeId,
         primaryRole: provisionRole,
       });
-      setNotice(res.invitationDelivery.message);
-      setShowProvision(false);
+      if (res.invitationDelivery.setupToken) {
+        const link = `${window.location.origin}/setup-account?token=${encodeURIComponent(
+          res.invitationDelivery.setupToken
+        )}`;
+        setProvisionResult({
+          accountEmail: res.account.email,
+          activationLink: link,
+          expiresAt: res.invitationDelivery.expiresAt || '48 hours',
+        });
+      } else {
+        setNotice(res.invitationDelivery.message);
+        setShowProvision(false);
+      }
       await loadAccounts();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Provisioning failed.');
@@ -468,28 +484,82 @@ export default function AdminAccountsPage() {
                 </select>
               </div>
 
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
-                Outbound invitation email delivery is not configured yet. Provisioning
-                creates an INVITED account with a hashed 48h setup token without auto-creating
-                a password.
-              </div>
+              {provisionResult ? (
+                <div className="space-y-4 py-2">
+                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-2">
+                    <div className="flex items-center gap-2 font-bold text-emerald-800">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                      <span>Account Provisioned Successfully</span>
+                    </div>
+                    <p className="text-[11px] text-emerald-800">
+                      An activation token has been generated for <strong>{provisionResult.accountEmail}</strong>.
+                      Deliver this link privately to the employee to set their password.
+                    </p>
+                  </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowProvision(false)}
-                  className="px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={provisioning || !selectedEmployeeId}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-50"
-                >
-                  {provisioning ? 'Provisioning...' : 'Provision Account'}
-                </button>
-              </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      One-Time Activation Link (Expires in 48 hours)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={provisionResult.activationLink}
+                        className="flex-1 px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-lg select-all"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(provisionResult.activationLink);
+                          setNotice('Activation link copied to clipboard.');
+                        }}
+                        className="px-3 py-2 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProvisionResult(null);
+                        setShowProvision(false);
+                      }}
+                      className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                    Outbound invitation email delivery is not configured yet. Provisioning
+                    creates an INVITED account with a hashed 48h setup token without auto-creating
+                    a password.
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowProvision(false)}
+                      className="px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={provisioning || !selectedEmployeeId}
+                      className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-50"
+                    >
+                      {provisioning ? 'Provisioning...' : 'Provision Account'}
+                    </button>
+                  </div>
+                </>
+              )}
             </form>
           </div>
         </div>

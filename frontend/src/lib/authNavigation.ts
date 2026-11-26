@@ -30,6 +30,7 @@ export const NAV_ID_TO_MODULE_MAP: Record<string, PermissionModuleId> = {
   'admin-invoices': 'invoices',
   'admin-permissions': 'permissions',
   'admin-settings': 'settings',
+  'admin-audit': 'audit_logs',
 };
 
 const ROUTE_PREFIX_MODULE_RULES: Array<{
@@ -45,6 +46,7 @@ const ROUTE_PREFIX_MODULE_RULES: Array<{
   { prefix: '/admin/invoices', moduleId: 'invoices' },
   { prefix: '/admin/permissions', moduleId: 'permissions' },
   { prefix: '/admin/settings', moduleId: 'settings' },
+  { prefix: '/admin/audit', moduleId: 'audit_logs' },
   { prefix: '/admin/accounts', moduleId: 'super_admin' },
   { prefix: '/admin', moduleId: 'super_admin' },
   { prefix: '/dashboard', moduleId: 'dashboard' },
@@ -84,23 +86,39 @@ export function hasModuleViewPermission(
 
 export function canAccessRoute(
   pathname: string,
-  effectiveGrants: EffectiveGrants | null | undefined
+  effectiveGrants: EffectiveGrants | null | undefined,
+  primaryRole?: UserRole
 ): boolean {
   const requiredModule = getRequiredModuleForRoute(pathname);
   if (!requiredModule) {
     return false;
   }
-  return hasModuleViewPermission(effectiveGrants, requiredModule);
+  if (!hasModuleViewPermission(effectiveGrants, requiredModule)) {
+    return false;
+  }
+  if (primaryRole && primaryRole !== 'SUPER_ADMIN') {
+    const matchingItem = ALL_NAV_ITEMS.find(
+      (item) => item.href === pathname || (item.href !== '/dashboard' && item.href !== '/admin' && pathname.startsWith(`${item.href}/`))
+    );
+    if (matchingItem && !matchingItem.allowedRoles.includes(primaryRole)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function filterNavByPermissions(
   items: readonly NavItem[],
-  effectiveGrants: EffectiveGrants | null | undefined
+  effectiveGrants: EffectiveGrants | null | undefined,
+  primaryRole?: UserRole
 ): NavItem[] {
   if (!effectiveGrants) {
     return [];
   }
   return items.filter((item) => {
+    if (primaryRole && primaryRole !== 'SUPER_ADMIN' && !item.allowedRoles.includes(primaryRole)) {
+      return false;
+    }
     const moduleId = NAV_ID_TO_MODULE_MAP[item.id];
     if (!moduleId) {
       return false;
@@ -130,13 +148,13 @@ export function getDefaultLandingRoute(params: {
   const preferred = ROLE_PREFERRED_ROUTES[params.primaryRole] ?? ['/dashboard'];
 
   for (const candidate of preferred) {
-    if (canAccessRoute(candidate, params.effectiveGrants)) {
+    if (canAccessRoute(candidate, params.effectiveGrants, params.primaryRole)) {
       return candidate;
     }
   }
 
   for (const item of ALL_NAV_ITEMS) {
-    if (canAccessRoute(item.href, params.effectiveGrants)) {
+    if (canAccessRoute(item.href, params.effectiveGrants, params.primaryRole)) {
       return item.href;
     }
   }

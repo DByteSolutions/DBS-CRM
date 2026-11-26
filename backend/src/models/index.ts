@@ -8,6 +8,7 @@ export * from './communication/index.js';
 export * from './recruitment/index.js';
 export * from './finance/index.js';
 export * from './analytics/index.js';
+export * from './events/outbox.model.js';
 
 import { UserModel, EmployeeModel, TeamModel, TeamMembershipModel } from './identity/index.js';
 import {

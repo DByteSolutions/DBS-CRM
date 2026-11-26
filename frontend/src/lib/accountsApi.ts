@@ -146,7 +146,12 @@ export async function provisionEmployeeCrmAccount(params: {
   primaryRole: 'SALES_MANAGER' | 'PROJECT_MANAGER' | 'EMPLOYEE' | 'HR' | 'FINANCE';
 }): Promise<{
   account: AdminAccountRecord;
-  invitationDelivery: { status: string; message: string };
+  invitationDelivery: {
+    status: string;
+    message: string;
+    setupToken?: string;
+    expiresAt?: string;
+  };
 }> {
   return apiRequest('/admin/accounts/provision', {
     method: 'POST',

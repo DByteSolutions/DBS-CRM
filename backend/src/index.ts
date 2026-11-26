@@ -3,6 +3,10 @@ import app from './app.js';
 import { env } from './config/env.js';
 import { logger } from './utils/logger.js';
 import { connectDatabase, disconnectDatabase } from './database/connection.js';
+import {
+  startGlobalOutboxWorker,
+  stopGlobalOutboxWorker,
+} from './modules/events/outbox.worker.js';
 
 let server: http.Server | null = null;
 let isShuttingDown = false;
@@ -48,6 +52,7 @@ export async function shutdownServer(
       });
     }
 
+    await stopGlobalOutboxWorker();
     await disconnectDatabase();
   })();
 
@@ -70,6 +75,7 @@ async function bootstrap(): Promise<void> {
   if (env.MONGODB_URI) {
     try {
       await connectDatabase();
+      startGlobalOutboxWorker();
     } catch (err) {
       logger.error(
         { errMessage: err instanceof Error ? err.message : 'Database startup failed' },

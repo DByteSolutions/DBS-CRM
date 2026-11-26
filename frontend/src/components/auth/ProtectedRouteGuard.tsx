@@ -50,6 +50,29 @@ export function ProtectedRouteGuard({
     router.replace(qs ? `/login?${qs}` : '/login');
   }, [isLoading, isAuthenticated, mfaEnrollmentRequired, sessionExpired, pathname, router]);
 
+  // Gracefully redirect unauthorized direct route navigation to the role's permitted workspace
+  useEffect(() => {
+    if (isLoading || !isAuthenticated || !effectiveGrants || !user) {
+      return;
+    }
+    if (!canAccessRoute(pathname, effectiveGrants, user.primaryRole)) {
+      const landingRoute = getDefaultLandingRoute({
+        primaryRole: user.primaryRole,
+        roleAssignments,
+        effectiveGrants,
+      });
+      router.replace(landingRoute);
+    }
+  }, [
+    isLoading,
+    isAuthenticated,
+    effectiveGrants,
+    user,
+    roleAssignments,
+    pathname,
+    router,
+  ]);
+
   if (isLoading) {
     return (
       <div
@@ -80,7 +103,7 @@ export function ProtectedRouteGuard({
     );
   }
 
-  if (!canAccessRoute(pathname, effectiveGrants)) {
+  if (!canAccessRoute(pathname, effectiveGrants, user.primaryRole)) {
     const landingRoute = getDefaultLandingRoute({
       primaryRole: user.primaryRole,
       roleAssignments,

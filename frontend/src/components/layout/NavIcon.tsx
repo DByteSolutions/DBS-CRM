@@ -20,6 +20,8 @@ import {
   FileCheck,
   Key,
   Settings,
+  Activity,
+  History,
   HelpCircle,
   LucideProps,
 } from 'lucide-react';
@@ -70,6 +72,10 @@ export function NavIcon({ name, ...props }: NavIconProps) {
       return <Key {...props} />;
     case 'Settings':
       return <Settings {...props} />;
+    case 'Activity':
+      return <Activity {...props} />;
+    case 'History':
+      return <History {...props} />;
     default:
       return <HelpCircle {...props} />;
   }

@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserRole } from '@dream-byte/shared';
+import { useAuth } from './AuthContext';
 
 interface MockUser {
   name: string;
@@ -60,9 +61,16 @@ const RolePreviewContext = createContext<RolePreviewContextType | undefined>(und
 const isDevelopmentEnv = process.env.NODE_ENV === 'development';
 
 export function RolePreviewProvider({ children }: { children: React.ReactNode }) {
+  const { user: authenticatedUser, isAuthenticated } = useAuth();
   const [role, setRoleState] = useState<UserRole>('EMPLOYEE');
 
+  // Synchronize with real authenticated primaryRole when logged in
   useEffect(() => {
+    if (isAuthenticated && authenticatedUser?.primaryRole) {
+      setRoleState(authenticatedUser.primaryRole);
+      return;
+    }
+
     if (!isDevelopmentEnv) {
       return;
     }
@@ -70,10 +78,11 @@ export function RolePreviewProvider({ children }: { children: React.ReactNode })
     if (saved && MOCK_PROFILES[saved]) {
       setRoleState(saved);
     }
-  }, []);
+  }, [isAuthenticated, authenticatedUser]);
 
   const setRole = (newRole: UserRole) => {
-    if (!isDevelopmentEnv) {
+    // If user is authenticated in production, role cannot be artificially simulated
+    if (!isDevelopmentEnv || isAuthenticated) {
       return;
     }
     setRoleState(newRole);
@@ -84,12 +93,21 @@ export function RolePreviewProvider({ children }: { children: React.ReactNode })
     }
   };
 
+  const activeMockProfile = isAuthenticated && authenticatedUser
+    ? {
+        name: authenticatedUser.email.split('@')[0],
+        email: authenticatedUser.email,
+        role: authenticatedUser.primaryRole,
+        title: authenticatedUser.primaryRole.replace(/_/g, ' '),
+      }
+    : MOCK_PROFILES[role];
+
   return (
     <RolePreviewContext.Provider
       value={{
-        role,
+        role: isAuthenticated && authenticatedUser ? authenticatedUser.primaryRole : role,
         setRole,
-        mockUser: MOCK_PROFILES[role],
+        mockUser: activeMockProfile,
       }}
     >
       {children}

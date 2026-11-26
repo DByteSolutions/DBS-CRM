@@ -136,11 +136,13 @@ SessionSchema.index({ userId: 1, isRevoked: 1 }, { name: 'idx_session_user_activ
 export interface IAuditLog {
   actorUserId?: Types.ObjectId | null;
   actorEmployeeId?: Types.ObjectId | null;
+  actorName?: string;
   module: string;
   action: string;
   targetResource: string;
   targetId?: string;
   requestId: string;
+  outcome?: 'SUCCESS' | 'FAILURE' | 'DENIED';
   sanitizedChanges?: Record<string, unknown>;
   authorizedContext: {
     primaryRole: string;
@@ -154,11 +156,13 @@ const AuditLogSchema = new Schema<IAuditLog>(
   {
     actorUserId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     actorEmployeeId: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
+    actorName: { type: String, trim: true },
     module: { type: String, required: true, trim: true },
     action: { type: String, required: true, trim: true },
     targetResource: { type: String, required: true, trim: true },
     targetId: { type: String, trim: true },
     requestId: { type: String, required: true, trim: true },
+    outcome: { type: String, enum: ['SUCCESS', 'FAILURE', 'DENIED'], default: 'SUCCESS' },
     sanitizedChanges: { type: Schema.Types.Mixed },
     authorizedContext: {
       primaryRole: { type: String, required: true },
@@ -171,6 +175,9 @@ const AuditLogSchema = new Schema<IAuditLog>(
 
 AuditLogSchema.index({ module: 1, createdAt: -1 }, { name: 'idx_audit_module_time' });
 AuditLogSchema.index({ actorEmployeeId: 1, createdAt: -1 }, { name: 'idx_audit_actor_time' });
+AuditLogSchema.index({ actorUserId: 1, createdAt: -1 }, { name: 'idx_audit_user_time' });
+AuditLogSchema.index({ action: 1, createdAt: -1 }, { name: 'idx_audit_action_time' });
+AuditLogSchema.index({ createdAt: -1 }, { name: 'idx_audit_created_time' });
 AuditLogSchema.index({ requestId: 1 }, { name: 'idx_audit_request_id' });
 
 export const RoleModel = mongoose.models.Role || mongoose.model<IRole>('Role', RoleSchema);

@@ -208,6 +208,15 @@ export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
     section: 'admin',
     allowedRoles: ['SUPER_ADMIN'],
   },
+  {
+    id: 'admin-audit',
+    label: 'Audit & Activity Logs',
+    href: '/admin/audit',
+    iconName: 'Activity',
+    description: 'Centralized security audit trail, system event logs, and reliable outbox queue processing',
+    section: 'admin',
+    allowedRoles: ['SUPER_ADMIN'],
+  },
 ] as const;
 
 export const ALL_NAV_ITEMS: readonly NavItem[] = [

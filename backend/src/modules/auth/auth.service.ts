@@ -41,6 +41,7 @@ import {
   markSuccessfulLogin,
 } from './auth.repository.js';
 import { recordSecurityAuditEvent } from './auth.audit.js';
+import { createOutboxEvent } from '../events/outbox.service.js';
 import { LoginBody } from './auth.validation.js';
 
 const MAX_FAILED_LOGIN_ATTEMPTS = 5;
@@ -475,6 +476,22 @@ export async function provisionAccountForEmployee(params: {
         dbSession
       );
 
+      await createOutboxEvent(
+        {
+          eventType: 'EMPLOYEE_INVITATION_EMAIL',
+          aggregateType: 'User',
+          aggregateId: user._id.toHexString(),
+          payload: {
+            employeeId: employee._id.toHexString(),
+            employeeEmail: employee.workEmail,
+            employeeName: employee.fullName,
+            role: params.primaryRole,
+            expiresAt: expiresAt.toISOString(),
+          },
+        },
+        dbSession
+      );
+
       return user;
     },
     { requestId: params.requestId }
@@ -569,6 +586,20 @@ export async function activateAccountWithSetupToken(params: {
           targetId: user._id.toHexString(),
           requestId: params.requestId,
           primaryRole: user.primaryRole,
+        },
+        dbSession
+      );
+
+      await createOutboxEvent(
+        {
+          eventType: 'ACCOUNT_ACTIVATION_NOTIFICATION',
+          aggregateType: 'User',
+          aggregateId: user._id.toHexString(),
+          payload: {
+            employeeId: user.employeeId ? user.employeeId.toHexString() : undefined,
+            email: user.email,
+            activatedAt: new Date().toISOString(),
+          },
         },
         dbSession
       );

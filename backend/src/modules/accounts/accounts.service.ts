@@ -216,6 +216,8 @@ export async function provisionAdminAccount(
   invitationDelivery: {
     status: 'NOT_CONFIGURED';
     message: string;
+    setupToken?: string;
+    expiresAt?: string;
   };
 }> {
   if ((input.primaryRole as string) === 'SUPER_ADMIN') {
@@ -262,6 +264,8 @@ export async function provisionAdminAccount(
       status: 'NOT_CONFIGURED',
       message:
         'Account created in INVITED status. Outbound invitation email delivery is not configured in this environment.',
+      setupToken: provisioned.rawSetupToken,
+      expiresAt: provisioned.expiresAt.toISOString(),
     },
   };
 }
