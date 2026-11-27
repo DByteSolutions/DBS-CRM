@@ -1,252 +1,292 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
+import {
+  Database,
+  FileText,
+  UploadCloud,
+  Share2,
+  Plus,
+  ArrowRight,
+  Layers
+} from 'lucide-react';
 import { PageContainer } from '@/components/layout/PageContainer';
-import { ProspectHeader } from '@/components/modules/data-collection/ProspectHeader';
-import { ProspectKpiCards } from '@/components/modules/data-collection/ProspectKpiCards';
-import { ProspectFilters } from '@/components/modules/data-collection/ProspectFilters';
-import { ProspectTable } from '@/components/modules/data-collection/ProspectTable';
-import { CollectionActivityPanel } from '@/components/modules/data-collection/CollectionActivityPanel';
-import { ProspectFormModal } from '@/components/modules/data-collection/ProspectFormModal';
-import { ProspectVerificationModal } from '@/components/modules/data-collection/ProspectVerificationModal';
-import { ProspectConversionModal } from '@/components/modules/data-collection/ProspectConversionModal';
-import { ProspectImportModal } from '@/components/modules/data-collection/ProspectImportModal';
-import { useProspects } from '@/context/ProspectContext';
-import { useRolePreview } from '@/context/RolePreviewContext';
-import { Prospect, ProspectStatus } from '@/types/prospects';
-import { ShieldAlert } from 'lucide-react';
+import { CollectedDataView } from '@/components/modules/data-collection/CollectedDataView';
+import { FormsManagementView } from '@/components/modules/data-collection/FormsManagementView';
+import { FormBuilderView } from '@/components/modules/data-collection/FormBuilderView';
+import { ImportDataView } from '@/components/modules/data-collection/ImportDataView';
+import { CaptureSourcesView } from '@/components/modules/data-collection/CaptureSourcesView';
+import {
+  AddProspectModal,
+  SourceSetupModal,
+  AddSourceModal
+} from '@/components/modules/data-collection/DataCollectionModals';
+import {
+  CaptureSourceRecord,
+  CollectionFormRecord,
+  fetchCaptureSources,
+  toggleCaptureSource
+} from '@/lib/dataCollectionApi';
 
-export default function DataCollectionPage() {
-  const {
-    prospects,
-    kpis,
-    employeeSummaries,
-    filterState,
-    setFilterState,
-    resetFilters,
-    addProspect,
-    updateProspect,
-    verifyProspect,
-  } = useProspects();
+type TabKey = 'collected_data' | 'forms' | 'import_data' | 'capture_sources';
 
-  const { role, mockUser } = useRolePreview();
+function DataCollectionContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
 
-  // Active Main View (All Prospects vs Collection Activity Tracker)
-  const [activeView, setActiveView] = useState<'list' | 'activity_tracking'>('list');
+  // Tab State with URL query sync
+  const queryTab = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState<TabKey>(() => {
+    if (queryTab === 'forms') return 'forms';
+    if (queryTab === 'import' || queryTab === 'import_data') return 'import_data';
+    if (queryTab === 'sources' || queryTab === 'capture_sources') return 'capture_sources';
+    return 'collected_data';
+  });
 
-  // Modal States
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [prospectToEdit, setProspectToEdit] = useState<Prospect | null>(null);
-  const [prospectToVerify, setProspectToVerify] = useState<Prospect | null>(null);
-  const [prospectToConvert, setProspectToConvert] = useState<Prospect | null>(null);
+  // Form Builder Mode State
+  const [isBuildingForm, setIsBuildingForm] = useState(false);
+  const [editingForm, setEditingForm] = useState<CollectionFormRecord | null>(null);
 
-  // Role Scoping: Regular Employee sees their assigned/collected records by default, or all records
-  const visibleProspects = useMemo(() => {
-    if (role === 'EMPLOYEE') {
-      return prospects.filter(
-        (p) => p.assignedTo.name === mockUser.name || p.collectedBy.name === mockUser.name
-      );
+  // Global Modal States
+  const [isAddProspectOpen, setIsAddProspectOpen] = useState(false);
+  const [isAddSourceOpen, setIsAddSourceOpen] = useState(false);
+  const [selectedSourceForSetup, setSelectedSourceForSetup] = useState<CaptureSourceRecord | null>(null);
+
+  // Capture Sources Data State
+  const [sources, setSources] = useState<CaptureSourceRecord[]>([]);
+  const [loadingSources, setLoadingSources] = useState(false);
+
+  // Load capture sources
+  const loadSources = useCallback(async () => {
+    try {
+      setLoadingSources(true);
+      const res = await fetchCaptureSources();
+      setSources(res.sources);
+    } catch (err) {
+      console.error('Failed to load capture sources:', err);
+    } finally {
+      setLoadingSources(false);
     }
-    return prospects;
-  }, [prospects, role, mockUser]);
+  }, []);
 
-  // Apply Search & Filters
-  const filteredProspects = useMemo(() => {
-    return visibleProspects.filter((p) => {
-      // 1. Text Search across company, contact, phone, email, website, industry, rep
-      if (filterState.searchQuery.trim()) {
-        const q = filterState.searchQuery.toLowerCase();
-        const matchesCompany = p.companyName.toLowerCase().includes(q);
-        const matchesCode = p.prospectCode.toLowerCase().includes(q);
-        const matchesContact = p.contactPerson.name?.toLowerCase().includes(q) ?? false;
-        const matchesPhone = p.contactPerson.phone?.toLowerCase().includes(q) ?? false;
-        const matchesEmail = p.contactPerson.email?.toLowerCase().includes(q) ?? false;
-        const matchesWebsite = p.website?.toLowerCase().includes(q) ?? false;
-        const matchesIndustry = p.industry.toLowerCase().includes(q);
-        const matchesRep = p.assignedTo.name.toLowerCase().includes(q);
+  useEffect(() => {
+    if (activeTab === 'capture_sources') {
+      loadSources();
+    }
+  }, [activeTab, loadSources]);
 
-        if (!matchesCompany && !matchesCode && !matchesContact && !matchesPhone && !matchesEmail && !matchesWebsite && !matchesIndustry && !matchesRep) {
-          return false;
-        }
-      }
+  // Handle Tab Switch & URL sync
+  const handleTabChange = (tab: TabKey) => {
+    setActiveTab(tab);
+    setIsBuildingForm(false);
+    setEditingForm(null);
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', tab);
+    router.replace(`/data-collection?${params.toString()}`);
+  };
 
-      // 2. Verification Status Filter
-      if (filterState.verificationStatus !== 'All' && p.verificationStatus !== filterState.verificationStatus) {
-        return false;
-      }
-
-      // 3. Industry Filter
-      if (filterState.industry !== 'All' && p.industry !== filterState.industry) {
-        return false;
-      }
-
-      // 4. Source Filter
-      if (filterState.source !== 'All' && p.source !== filterState.source) {
-        return false;
-      }
-
-      // 5. Assigned Employee Filter
-      if (filterState.assignedEmployeeId !== 'All' && p.assignedTo.id !== filterState.assignedEmployeeId) {
-        return false;
-      }
-
-      // 6. Added Today Only Filter
-      if (filterState.isAddedTodayOnly && !p.isAddedToday) {
-        return false;
-      }
-
-      // 7. Conversion Filter
-      if (filterState.conversionFilter === 'Converted' && p.verificationStatus !== 'Converted to Lead') {
-        return false;
-      }
-      if (filterState.conversionFilter === 'Unconverted' && p.verificationStatus === 'Converted to Lead') {
-        return false;
-      }
-
-      return true;
-    });
-  }, [visibleProspects, filterState]);
-
-  const isFiltered =
-    filterState.searchQuery !== '' ||
-    filterState.verificationStatus !== 'All' ||
-    filterState.industry !== 'All' ||
-    filterState.source !== 'All' ||
-    filterState.assignedEmployeeId !== 'All' ||
-    filterState.isAddedTodayOnly ||
-    filterState.conversionFilter !== 'All';
-
-  // KPI Click Filter Handler
-  const handleKpiFilterSelect = (type: 'status' | 'today', value: string) => {
-    setActiveView('list');
-    if (type === 'status') {
-      setFilterState((prev) => ({
-        ...prev,
-        verificationStatus: value as ProspectStatus | 'All',
-        isAddedTodayOnly: false,
-      }));
-    } else {
-      setFilterState((prev) => ({
-        ...prev,
-        isAddedTodayOnly: value === 'true',
-        verificationStatus: 'All',
-      }));
+  // Toggle Source Status
+  const handleToggleSource = async (sourceId: string, currentStatus: string) => {
+    try {
+      const newStatus = currentStatus === 'Active' ? 'Inactive' : 'Active';
+      await toggleCaptureSource(sourceId);
+      setSources((prev) =>
+        prev.map((s) => (s._id === sourceId ? { ...s, status: newStatus } : s))
+      );
+    } catch (err) {
+      console.error('Failed to toggle capture source:', err);
     }
   };
 
-  const isNonSalesRole = role === 'HR' || role === 'FINANCE' || role === 'PROJECT_MANAGER';
+  // If in Form Builder view, render full-screen 3-column builder
+  if (isBuildingForm) {
+    return (
+      <FormBuilderView
+        initialForm={editingForm}
+        onBack={() => {
+          setIsBuildingForm(false);
+          setEditingForm(null);
+        }}
+        onSaved={() => {
+          setIsBuildingForm(false);
+          setEditingForm(null);
+          handleTabChange('forms');
+        }}
+      />
+    );
+  }
 
   return (
     <PageContainer>
       <div className="space-y-6">
-        {/* Role Preview Simulation Notice for Restricted Roles */}
-        {isNonSalesRole && (
-          <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-3 text-xs text-amber-900">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-amber-600 flex-shrink-0" />
-              <span>
-                <strong>Simulated Access Notice:</strong> In production, Data Collection is operated by Sales & Research staff. As <strong>{role}</strong>, you are previewing demonstration records in simulated view mode.
-              </span>
+        {/* Top Page Header - Matching Lead Management Card Style */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs">
+              <Database className="w-5 h-5" />
             </div>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-200 text-amber-800">
-              Role Preview
-            </span>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold text-navy-900 tracking-tight">
+                Data Collection
+              </h1>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Collect, verify and organize prospect data before converting to leads.
+              </p>
+            </div>
           </div>
-        )}
 
-        {/* Page Header */}
-        <ProspectHeader
-          activeView={activeView}
-          onViewChange={setActiveView}
-          onOpenAddModal={() => {
-            setProspectToEdit(null);
-            setIsAddModalOpen(true);
-          }}
-          onOpenImportModal={() => setIsImportModalOpen(true)}
-          totalProspectsCount={visibleProspects.length}
-          pendingReviewCount={kpis.pendingReview}
-        />
+          {/* Header Primary Action Buttons */}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setIsAddProspectOpen(true)}
+              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" />
+              <span>Add Prospect</span>
+            </button>
 
-        {/* VIEW 1: All Prospects List */}
-        {activeView === 'list' && (
-          <div className="space-y-5">
-            {/* KPI Cards */}
-            <ProspectKpiCards
-              kpis={kpis}
-              activeStatusFilter={filterState.verificationStatus}
-              isAddedTodayOnly={filterState.isAddedTodayOnly}
-              onFilterSelect={handleKpiFilterSelect}
-            />
+            <button
+              type="button"
+              onClick={() => handleTabChange('import_data')}
+              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5"
+            >
+              <UploadCloud className="w-3.5 h-3.5 text-slate-500" />
+              <span>Import CSV</span>
+            </button>
 
-            {/* Search and Filters */}
-            <ProspectFilters
-              filterState={filterState}
-              onChange={(updates) => setFilterState((prev) => ({ ...prev, ...updates }))}
-              onReset={resetFilters}
-              isFiltered={isFiltered}
-              totalFilteredCount={filteredProspects.length}
-              totalCount={visibleProspects.length}
-            />
-
-            {/* Prospects Responsive Table */}
-            <ProspectTable
-              prospects={filteredProspects}
-              onOpenVerify={(p) => setProspectToVerify(p)}
-              onOpenConvert={(p) => setProspectToConvert(p)}
-              onOpenEdit={(p) => {
-                setProspectToEdit(p);
-                setIsAddModalOpen(true);
-              }}
-              onResetFilters={resetFilters}
-            />
+            <button
+              type="button"
+              onClick={() => handleTabChange('forms')}
+              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5"
+            >
+              <FileText className="w-3.5 h-3.5 text-slate-500" />
+              <span>Manage Forms</span>
+            </button>
           </div>
-        )}
+        </div>
 
-        {/* VIEW 2: Collection Activity Tracker */}
-        {activeView === 'activity_tracking' && (
-          <CollectionActivityPanel
-            prospects={prospects}
-            employeeSummaries={employeeSummaries}
-            onOpenVerify={(p) => setProspectToVerify(p)}
+        {/* 4 Interactive Tab Navigation matching layout */}
+        <div className="border-b border-gray-200">
+          <nav className="flex space-x-8 -mb-px">
+            {[
+              { id: 'collected_data' as const, label: 'Collected Data', icon: Database },
+              { id: 'forms' as const, label: 'Forms', icon: FileText },
+              { id: 'import_data' as const, label: 'Import Data', icon: UploadCloud },
+              { id: 'capture_sources' as const, label: 'Capture Sources', icon: Layers }
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => handleTabChange(tab.id)}
+                  className={`py-3.5 px-1 border-b-2 font-semibold text-xs transition flex items-center space-x-2 ${
+                    isActive
+                      ? 'border-blue-600 text-blue-600'
+                      : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 ${isActive ? 'text-blue-600' : 'text-gray-400'}`} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Tab 1: Collected Data */}
+        {activeTab === 'collected_data' && (
+          <CollectedDataView
+            onNavigateTab={(tab) => {
+              if (tab === 'forms') handleTabChange('forms');
+              else if (tab === 'import-data') handleTabChange('import_data');
+              else if (tab === 'capture-sources') handleTabChange('capture_sources');
+            }}
           />
         )}
+
+        {/* Tab 2: Forms */}
+        {activeTab === 'forms' && (
+          <FormsManagementView
+            onCreateForm={() => {
+              setEditingForm(null);
+              setIsBuildingForm(true);
+            }}
+            onEditForm={(form) => {
+              setEditingForm(form);
+              setIsBuildingForm(true);
+            }}
+            onPreviewForm={(form) => {
+              window.open(`/forms/${form.slug}`, '_blank');
+            }}
+          />
+        )}
+
+        {/* Tab 3: Import Data */}
+        {activeTab === 'import_data' && (
+          <ImportDataView onImportComplete={() => handleTabChange('collected_data')} />
+        )}
+
+        {/* Tab 4: Capture Sources */}
+        {activeTab === 'capture_sources' && (
+          <CaptureSourcesView
+            sources={sources}
+            onToggleSource={handleToggleSource}
+            onOpenSetup={(src) => setSelectedSourceForSetup(src)}
+            onAddProspectClick={() => setIsAddProspectOpen(true)}
+            onAddSourceClick={() => setIsAddSourceOpen(true)}
+          />
+        )}
+
+        {/* Global Modals */}
+        <AddProspectModal
+          isOpen={isAddProspectOpen}
+          onClose={() => setIsAddProspectOpen(false)}
+          onSuccess={() => {
+            setIsAddProspectOpen(false);
+            if (activeTab === 'collected_data') {
+              // Reload if currently on collected data
+              window.location.reload();
+            } else {
+              handleTabChange('collected_data');
+            }
+          }}
+        />
+
+        <SourceSetupModal
+          isOpen={!!selectedSourceForSetup}
+          source={selectedSourceForSetup}
+          onClose={() => setSelectedSourceForSetup(null)}
+        />
+
+        <AddSourceModal
+          isOpen={isAddSourceOpen}
+          onClose={() => setIsAddSourceOpen(false)}
+          onSuccess={() => {
+            setIsAddSourceOpen(false);
+            loadSources();
+          }}
+        />
       </div>
-
-      {/* Modals */}
-      <ProspectFormModal
-        isOpen={isAddModalOpen}
-        onClose={() => {
-          setIsAddModalOpen(false);
-          setProspectToEdit(null);
-        }}
-        prospectToEdit={prospectToEdit}
-        onSave={(data) => {
-          if (prospectToEdit) {
-            updateProspect(prospectToEdit.id, data);
-          } else {
-            addProspect(data);
-          }
-        }}
-      />
-
-      <ProspectVerificationModal
-        isOpen={Boolean(prospectToVerify)}
-        onClose={() => setProspectToVerify(null)}
-        prospect={prospectToVerify}
-        onVerify={(id, decision, notes) => verifyProspect(id, decision, notes)}
-      />
-
-      <ProspectConversionModal
-        isOpen={Boolean(prospectToConvert)}
-        onClose={() => setProspectToConvert(null)}
-        prospect={prospectToConvert}
-      />
-
-      <ProspectImportModal
-        isOpen={isImportModalOpen}
-        onClose={() => setIsImportModalOpen(false)}
-      />
     </PageContainer>
+  );
+}
+
+export default function DataCollectionPage() {
+  return (
+    <Suspense
+      fallback={
+        <PageContainer>
+          <div className="py-20 text-center text-xs text-gray-500 font-medium">
+            Loading Data Collection workspace...
+          </div>
+        </PageContainer>
+      }
+    >
+      <DataCollectionContent />
+    </Suspense>
   );
 }

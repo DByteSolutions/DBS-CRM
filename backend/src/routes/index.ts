@@ -13,6 +13,8 @@ import {
 import { settingsRouter } from '../modules/settings/settings.routes.js';
 import { auditRouter } from '../modules/audit/audit.routes.js';
 import { eventsRouter } from '../modules/events/events.routes.js';
+import { leadsRouter } from '../modules/leads/lead.routes.js';
+import { dataCollectionRouter } from '../modules/data-collection/data-collection.routes.js';
 
 export const apiRouter = Router();
 export const apiV1Router = Router();
@@ -26,6 +28,8 @@ apiV1Router.use(readinessRouter);
 apiV1Router.use(docsRouter);
 apiV1Router.use('/auth', authRouter);
 apiV1Router.use('/employees', employeesRouter);
+apiV1Router.use('/leads', leadsRouter);
+apiV1Router.use('/data-collection', dataCollectionRouter);
 apiV1Router.use('/admin/accounts', adminAccountsRouter);
 apiV1Router.use('/admin/roles', adminRolesRouter);
 apiV1Router.use('/admin/permissions', adminPermissionsRouter);

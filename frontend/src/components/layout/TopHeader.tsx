@@ -13,7 +13,6 @@ import {
   ShieldOff,
 } from 'lucide-react';
 import { Breadcrumbs } from './Breadcrumbs';
-import { getPageMetadata } from '@/lib/navigation';
 import { useAuth } from '@/context/AuthContext';
 
 interface TopHeaderProps {
@@ -23,7 +22,6 @@ interface TopHeaderProps {
 export function TopHeader({ onOpenMobile }: TopHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { title } = getPageMetadata(pathname);
   const { user, roleAssignments, logout, logoutAll } = useAuth();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
@@ -61,7 +59,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-surface-border">
       <div className="h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
-        {/* Left: Mobile trigger, Breadcrumbs & Page Title */}
+        {/* Left: Mobile trigger & Breadcrumbs */}
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onOpenMobile}
@@ -71,11 +69,8 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
             <Menu className="w-5 h-5" />
           </button>
 
-          <div className="flex flex-col min-w-0">
+          <div className="flex items-center min-w-0">
             <Breadcrumbs />
-            <h1 className="text-base sm:text-lg font-bold text-navy-900 truncate tracking-tight">
-              {title}
-            </h1>
           </div>
         </div>
 

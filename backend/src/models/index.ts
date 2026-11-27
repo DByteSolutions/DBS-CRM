@@ -27,12 +27,16 @@ import {
 } from './hr/index.js';
 import {
   ProspectModel,
+  CollectionFormModel,
+  CaptureSourceModel,
+  ImportJobModel,
   LeadModel,
   LeadActivityModel,
   DailyUpdateTrackingModel,
   ClientModel,
   DealModel,
   DealActivityModel,
+  LeadScoringConfigModel,
 } from './crm/index.js';
 import {
   ProjectModel,
@@ -75,6 +79,9 @@ export const ALL_CRM_MODELS = [
   AttendanceRecordModel,
   AttendanceCorrectionModel,
   ProspectModel,
+  CollectionFormModel,
+  CaptureSourceModel,
+  ImportJobModel,
   LeadModel,
   LeadActivityModel,
   DailyUpdateTrackingModel,
