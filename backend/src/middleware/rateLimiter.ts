@@ -42,8 +42,9 @@ export function createRateLimiter(options: RateLimiterPolicyOptions): RateLimitR
 
 export const generalApiLimiter = createRateLimiter({
   windowMs: env.RATE_LIMIT_WINDOW_MS,
-  max: env.RATE_LIMIT_MAX_REQUESTS,
+  max: env.NODE_ENV === 'development' ? 100_000 : env.RATE_LIMIT_MAX_REQUESTS,
   message: 'Too many API requests from this IP. Please slow down.',
+  skip: () => env.NODE_ENV === 'development',
 });
 
 // Differentiated policy definitions for upcoming Step 3.4+ endpoints

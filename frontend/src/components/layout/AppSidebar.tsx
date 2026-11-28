@@ -62,7 +62,7 @@ export function AppSidebar({
         className={cn(
           'fixed inset-y-0 left-0 z-50 flex flex-col bg-navy-950 border-r border-navy-800/80 text-white transition-all duration-300 ease-in-out',
           // Desktop sizing
-          isCollapsed ? 'lg:w-20' : 'lg:w-64',
+          isCollapsed ? 'lg:w-20' : 'lg:w-[280px]',
           // Mobile responsive position
           isMobileOpen
             ? 'translate-x-0 w-72'

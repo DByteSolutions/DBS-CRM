@@ -29,7 +29,7 @@ export function AppShell({ children }: AppShellProps) {
         <div
           className={cn(
             'flex-1 flex flex-col transition-all duration-300 ease-in-out min-w-0',
-            isCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+            isCollapsed ? 'lg:pl-20' : 'lg:pl-[280px]'
           )}
         >
           {/* Top Sticky Header */}

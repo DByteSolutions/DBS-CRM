@@ -43,11 +43,13 @@ export function SidebarNavItem({ item, isCollapsed, onNavigate }: SidebarNavItem
 
         {!isCollapsed && (
           <div className="flex items-center justify-between flex-1 min-w-0">
-            <span className="truncate">{item.label}</span>
+            <span className="truncate text-[13px] leading-tight" title={item.label}>
+              {item.label}
+            </span>
             {item.badge && (
               <span
                 className={cn(
-                  'ml-2 px-1.5 py-0.5 text-[10px] uppercase font-bold tracking-wider rounded',
+                  'ml-2 px-1.5 py-0.5 text-[10px] uppercase font-bold tracking-wider rounded flex-shrink-0',
                   isActive
                     ? 'bg-white/20 text-white'
                     : 'bg-indigo-950 text-indigo-300 border border-indigo-800/60'

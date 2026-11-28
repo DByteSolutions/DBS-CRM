@@ -13,6 +13,7 @@
     "db:seed": "tsx src/scripts/seedDatabase.ts",
     "leads:seed": "tsx src/scripts/seedLeads.ts",
     "data-collection:seed": "tsx src/scripts/seedDataCollection.ts",
+    "deals:seed": "tsx src/scripts/seedDeals.ts",
     "employee:create": "tsx src/scripts/createEmployee.ts",
     "admin:bootstrap": "tsx src/scripts/bootstrapAdmin.ts",
     "admin:reissue-token": "tsx src/scripts/reissueAdminToken.ts"

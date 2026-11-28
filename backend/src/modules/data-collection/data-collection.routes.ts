@@ -7,15 +7,32 @@ import * as ctrl from './data-collection.controller.js';
 export const dataCollectionRouter = Router();
 
 // ==========================================
-// PUBLIC FORM ENDPOINTS (No CRM session required)
+// PUBLIC FORM & WEBHOOK ENDPOINTS (No CRM session required)
 // ==========================================
 dataCollectionRouter.get('/public/forms/:slug', ctrl.getPublicFormController);
 dataCollectionRouter.post('/public/forms/:slug/submit', ctrl.submitPublicFormController);
+
+// Meta (Facebook / Instagram) Lead Ads Webhooks
+dataCollectionRouter.get('/webhooks/meta', ctrl.metaWebhookHandshakeController);
+dataCollectionRouter.post('/webhooks/meta', ctrl.metaWebhookReceiveController);
 
 // ==========================================
 // AUTHENTICATED CRM PROSPECT ENDPOINTS
 // ==========================================
 dataCollectionRouter.use(authenticateSession);
+
+// Meta Integration Status & Lead Simulator (Authenticated)
+dataCollectionRouter.get(
+  '/webhooks/meta/status',
+  requireModuleAccess('data_collection', 'view'),
+  ctrl.getMetaStatusController
+);
+dataCollectionRouter.post(
+  '/webhooks/meta/simulate',
+  csrfGuard,
+  requireModuleAccess('data_collection', 'create'),
+  ctrl.simulateMetaLeadController
+);
 
 dataCollectionRouter.get(
   '/assignees',

@@ -46,6 +46,7 @@ coverage/
 *.tsbuildinfo
 tmp/
 temp/
+scratch/
 
 *_REPORT.md
 FIRST_SUPER_ADMIN_LOGIN_SECURITY_VERIFICATION.md

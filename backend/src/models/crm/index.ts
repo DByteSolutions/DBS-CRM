@@ -358,6 +358,7 @@ export interface ICaptureSource {
   sourceId: string;
   name: string;
   type:
+    | 'meta_ads'
     | 'website'
     | 'embedded'
     | 'link'
@@ -396,6 +397,7 @@ const CaptureSourceSchema = new Schema<ICaptureSource>(
       type: String,
       required: true,
       enum: [
+        'meta_ads',
         'website',
         'embedded',
         'link',
@@ -908,22 +910,77 @@ DailyUpdateTrackingSchema.index(
   { name: 'uniq_daily_update_emp_date', unique: true }
 );
 
+export interface IClientContact {
+  fullName: string;
+  designation?: string;
+  email: string;
+  phone: string;
+  isPrimary: boolean;
+}
+
+export interface IClientTask {
+  taskId: string;
+  title: string;
+  dueDate?: string;
+  priority: 'Urgent' | 'High' | 'Medium' | 'Low';
+  status: 'Pending' | 'Completed';
+  assignedToName?: string;
+  completedAt?: Date | null;
+}
+
+export interface IClientNote {
+  noteId: string;
+  authorName: string;
+  authorId?: Types.ObjectId | null;
+  text: string;
+  createdAt: Date;
+}
+
+export interface IClientDocument {
+  documentId: string;
+  name: string;
+  fileType: string;
+  sizeBytes: number;
+  uploadedAt: Date;
+  uploadedByName: string;
+  url?: string;
+}
+
+export interface IClientActivity {
+  activityId: string;
+  type: string;
+  title: string;
+  description?: string;
+  performedByName: string;
+  performedById?: Types.ObjectId | null;
+  timestamp: Date;
+}
+
 export interface IClient {
   clientCode: string;
   companyName: string;
-  industry?: string;
+  accountType: 'Customer' | 'Prospect' | 'Key Account' | 'Partner' | 'Vendor' | 'Others';
+  industry: string;
   website?: string;
   gstin?: string;
+  location: string;
   status: 'Onboarding' | 'Active' | 'On Hold' | 'Inactive' | 'Archived';
+  accountHealth: 'Healthy' | 'At Risk' | 'Needs Attention';
+  healthScore?: number;
+  accountOwnerName?: string;
   accountManagerId?: Types.ObjectId | null;
   originatingDealId?: Types.ObjectId | null;
-  contacts: Array<{
-    fullName: string;
-    designation?: string;
-    email: string;
-    phone: string;
-    isPrimary: boolean;
-  }>;
+  annualContractValueRupees?: number;
+  renewalDate?: string;
+  renewalStatus?: 'Upcoming' | 'Due' | 'Renewed' | 'Overdue' | 'None';
+  isKeyAccount?: boolean;
+  contacts: Array<IClientContact>;
+  tasks: Array<IClientTask>;
+  notes: Array<IClientNote>;
+  documents: Array<IClientDocument>;
+  activities: Array<IClientActivity>;
+  requirementsSummary?: string;
+  description?: string;
   billingAddress?: {
     street?: string;
     city?: string;
@@ -931,6 +988,7 @@ export interface IClient {
     postalCode?: string;
     country?: string;
   };
+  lastActivityAt?: Date;
   isDeleted: boolean;
   deletedAt?: Date | null;
 }
@@ -939,17 +997,40 @@ const ClientSchema = new Schema<IClient>(
   {
     clientCode: { type: String, required: true, trim: true, uppercase: true },
     companyName: { type: String, required: true, trim: true, maxlength: 180 },
-    industry: { type: String, trim: true },
+    accountType: {
+      type: String,
+      required: true,
+      enum: ['Customer', 'Prospect', 'Key Account', 'Partner', 'Vendor', 'Others'],
+      default: 'Customer',
+    },
+    industry: { type: String, required: true, trim: true, default: 'Technology' },
     website: { type: String, trim: true },
     gstin: { type: String, trim: true, uppercase: true },
+    location: { type: String, required: true, trim: true, default: 'Bengaluru, KA' },
     status: {
       type: String,
       required: true,
       enum: ['Onboarding', 'Active', 'On Hold', 'Inactive', 'Archived'],
       default: 'Onboarding',
     },
+    accountHealth: {
+      type: String,
+      required: true,
+      enum: ['Healthy', 'At Risk', 'Needs Attention'],
+      default: 'Healthy',
+    },
+    healthScore: { type: Number, default: 85, min: 0, max: 100 },
+    accountOwnerName: { type: String, trim: true, default: 'Aman Sharma' },
     accountManagerId: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
     originatingDealId: { type: Schema.Types.ObjectId, ref: 'Deal', default: null },
+    annualContractValueRupees: { type: Number, default: 0, min: 0 },
+    renewalDate: { type: String, default: null },
+    renewalStatus: {
+      type: String,
+      enum: ['Upcoming', 'Due', 'Renewed', 'Overdue', 'None'],
+      default: 'None',
+    },
+    isKeyAccount: { type: Boolean, default: false },
     contacts: {
       type: [
         {
@@ -962,6 +1043,62 @@ const ClientSchema = new Schema<IClient>(
       ],
       default: [],
     },
+    tasks: {
+      type: [
+        {
+          taskId: { type: String, required: true },
+          title: { type: String, required: true, trim: true },
+          dueDate: { type: String },
+          priority: { type: String, enum: ['Urgent', 'High', 'Medium', 'Low'], default: 'Medium' },
+          status: { type: String, enum: ['Pending', 'Completed'], default: 'Pending' },
+          assignedToName: { type: String },
+          completedAt: { type: Date, default: null },
+        },
+      ],
+      default: [],
+    },
+    notes: {
+      type: [
+        {
+          noteId: { type: String, required: true },
+          authorName: { type: String, required: true },
+          authorId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+          text: { type: String, required: true },
+          createdAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
+    documents: {
+      type: [
+        {
+          documentId: { type: String, required: true },
+          name: { type: String, required: true },
+          fileType: { type: String, default: 'pdf' },
+          sizeBytes: { type: Number, default: 0 },
+          uploadedAt: { type: Date, default: Date.now },
+          uploadedByName: { type: String, default: 'System' },
+          url: { type: String },
+        },
+      ],
+      default: [],
+    },
+    activities: {
+      type: [
+        {
+          activityId: { type: String, required: true },
+          type: { type: String, default: 'General' },
+          title: { type: String, required: true },
+          description: { type: String },
+          performedByName: { type: String, required: true },
+          performedById: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+          timestamp: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
+    requirementsSummary: { type: String, trim: true },
+    description: { type: String, trim: true },
     billingAddress: {
       street: String,
       city: String,
@@ -969,6 +1106,7 @@ const ClientSchema = new Schema<IClient>(
       postalCode: String,
       country: { type: String, default: 'India' },
     },
+    lastActivityAt: { type: Date, default: Date.now },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
   },
@@ -981,22 +1119,79 @@ ClientSchema.index(
 );
 ClientSchema.index({ accountManagerId: 1, status: 1 }, { name: 'idx_client_manager_status' });
 
+export interface IDealTask {
+  taskId: string;
+  title: string;
+  dueDate?: string;
+  priority: 'Urgent' | 'High' | 'Medium' | 'Low';
+  status: 'Pending' | 'Completed';
+  assignedToName?: string;
+  completedAt?: Date | null;
+}
+
+export interface IDealNote {
+  noteId: string;
+  authorName: string;
+  authorId?: Types.ObjectId | null;
+  text: string;
+  createdAt: Date;
+}
+
+export interface IDealDocument {
+  docId: string;
+  name: string;
+  fileUrl: string;
+  fileType?: string;
+  fileSizeBytes?: number;
+  uploadedByName: string;
+  uploadedAt: Date;
+}
+
+export interface IDealStageHistory {
+  fromStage: string;
+  toStage: string;
+  changedByName: string;
+  changedById?: Types.ObjectId | null;
+  changedAt: Date;
+  notes?: string;
+}
+
 export interface IDeal {
   dealCode: string;
   title: string;
+  companyName?: string;
+  contactPerson?: {
+    name?: string;
+    email?: string;
+    phone?: string;
+    designation?: string;
+  };
+  serviceType: string;
+  pipeline: string;
   leadId?: Types.ObjectId | null;
   clientId?: Types.ObjectId | null;
   convertedClientId?: Types.ObjectId | null;
   ownerId: Types.ObjectId;
+  ownerName?: string;
   assignedTeamId?: Types.ObjectId | null;
-  stage: 'Qualification' | 'Discovery' | 'Proposal' | 'Negotiation' | 'Won' | 'Lost';
+  stage: 'Qualification' | 'Discovery' | 'Proposal' | 'Proposal Sent' | 'Negotiation' | 'Won' | 'Closed Won' | 'Lost' | 'Closed Lost';
+  status: 'Open' | 'Won' | 'Lost';
   priority: 'Urgent' | 'High' | 'Medium' | 'Low';
   currency: 'INR';
   expectedValuePaise: number;
   probability: number;
+  weightedValuePaise: number;
   expectedCloseDate?: string;
+  actualCloseDate?: Date | null;
   wonAt?: Date | null;
   lostReason?: string;
+  source?: string;
+  description?: string;
+  requirements?: string;
+  tasks: IDealTask[];
+  notes: IDealNote[];
+  documents: IDealDocument[];
+  stageHistory: IDealStageHistory[];
   isDeleted: boolean;
   deletedAt?: Date | null;
 }
@@ -1005,21 +1200,47 @@ const DealSchema = new Schema<IDeal>(
   {
     dealCode: { type: String, required: true, trim: true, uppercase: true },
     title: { type: String, required: true, trim: true, maxlength: 200 },
+    companyName: { type: String, trim: true },
+    contactPerson: {
+      name: { type: String, trim: true },
+      email: { type: String, trim: true, lowercase: true },
+      phone: { type: String, trim: true },
+      designation: { type: String, trim: true },
+    },
+    serviceType: { type: String, default: 'CRM / SaaS', trim: true },
+    pipeline: { type: String, default: 'Enterprise Sales', trim: true },
     leadId: { type: Schema.Types.ObjectId, ref: 'Lead', default: null },
     clientId: { type: Schema.Types.ObjectId, ref: 'Client', default: null },
     convertedClientId: { type: Schema.Types.ObjectId, ref: 'Client', default: null },
     ownerId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+    ownerName: { type: String, trim: true },
     assignedTeamId: { type: Schema.Types.ObjectId, ref: 'Team', default: null },
     stage: {
       type: String,
       required: true,
-      enum: ['Qualification', 'Discovery', 'Proposal', 'Negotiation', 'Won', 'Lost'],
+      enum: [
+        'Qualification',
+        'Discovery',
+        'Proposal',
+        'Proposal Sent',
+        'Negotiation',
+        'Won',
+        'Closed Won',
+        'Lost',
+        'Closed Lost',
+      ],
       default: 'Qualification',
+    },
+    status: {
+      type: String,
+      enum: ['Open', 'Won', 'Lost'],
+      default: 'Open',
     },
     priority: { type: String, enum: ['Urgent', 'High', 'Medium', 'Low'], default: 'Medium' },
     currency: { type: String, enum: ['INR'], required: true, default: 'INR' },
     expectedValuePaise: { type: Number, required: true, validate: SAFE_PAISE_VALIDATOR },
     probability: { type: Number, min: 0, max: 100, default: 20 },
+    weightedValuePaise: { type: Number, default: 0 },
     expectedCloseDate: {
       type: String,
       validate: {
@@ -1027,8 +1248,53 @@ const DealSchema = new Schema<IDeal>(
         message: ISO_DATE_VALIDATOR.message,
       },
     },
+    actualCloseDate: { type: Date, default: null },
     wonAt: { type: Date, default: null },
     lostReason: { type: String, trim: true },
+    source: { type: String, default: 'Direct Inbound' },
+    description: { type: String, trim: true },
+    requirements: { type: String, trim: true },
+    tasks: [
+      {
+        taskId: { type: String, required: true },
+        title: { type: String, required: true, trim: true },
+        dueDate: { type: String },
+        priority: { type: String, enum: ['Urgent', 'High', 'Medium', 'Low'], default: 'Medium' },
+        status: { type: String, enum: ['Pending', 'Completed'], default: 'Pending' },
+        assignedToName: { type: String },
+        completedAt: { type: Date, default: null },
+      },
+    ],
+    notes: [
+      {
+        noteId: { type: String, required: true },
+        authorName: { type: String, required: true },
+        authorId: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
+        text: { type: String, required: true, trim: true },
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
+    documents: [
+      {
+        docId: { type: String, required: true },
+        name: { type: String, required: true, trim: true },
+        fileUrl: { type: String, required: true },
+        fileType: { type: String },
+        fileSizeBytes: { type: Number },
+        uploadedByName: { type: String, required: true },
+        uploadedAt: { type: Date, default: Date.now },
+      },
+    ],
+    stageHistory: [
+      {
+        fromStage: { type: String, required: true },
+        toStage: { type: String, required: true },
+        changedByName: { type: String, required: true },
+        changedById: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
+        changedAt: { type: Date, default: Date.now },
+        notes: { type: String },
+      },
+    ],
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
   },

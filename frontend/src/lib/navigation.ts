@@ -12,24 +12,31 @@ export const MAIN_NAV_ITEMS: readonly NavItem[] = [
     allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER', 'PROJECT_MANAGER', 'EMPLOYEE', 'HR', 'FINANCE'],
   },
   {
-    id: 'leads',
-    label: 'Lead Management',
-    href: '/leads',
-    iconName: 'Users',
-    description: 'Inbound & outbound prospects, qualification statuses, and daily team logs',
-    section: 'main',
-    badge: 'Daily Logs',
-    allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER', 'EMPLOYEE'],
-  },
-  {
     id: 'data-collection',
-    label: 'Data Collection',
+    label: 'Data Collection (Core Intake)',
     href: '/data-collection',
     iconName: 'Database',
     description: 'Raw prospect intake, web inquiries, and qualification before lead creation',
     section: 'main',
-    badge: 'Core Intake',
     allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER', 'EMPLOYEE'],
+  },
+  {
+    id: 'leads',
+    label: 'Lead Management (Daily Logs)',
+    href: '/leads',
+    iconName: 'Users',
+    description: 'Inbound & outbound prospects, qualification statuses, and daily team logs',
+    section: 'main',
+    allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER', 'EMPLOYEE'],
+  },
+  {
+    id: 'deals',
+    label: 'Sales Pipeline',
+    href: '/deals',
+    iconName: 'TrendingUp',
+    description: 'Sales deal progression, revenue forecasts, and dealing history timeline',
+    section: 'main',
+    allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER'],
   },
   {
     id: 'clients',
@@ -41,13 +48,13 @@ export const MAIN_NAV_ITEMS: readonly NavItem[] = [
     allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER', 'PROJECT_MANAGER', 'EMPLOYEE', 'FINANCE'],
   },
   {
-    id: 'deals',
-    label: 'Sales Pipeline',
-    href: '/deals',
-    iconName: 'TrendingUp',
-    description: 'Sales deal progression, revenue forecasts, and dealing history timeline',
+    id: 'projects',
+    label: 'Project Management',
+    href: '/projects',
+    iconName: 'FolderKanban',
+    description: 'Client delivery projects, milestone progress, deliverables, and team assignments',
     section: 'main',
-    allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER'],
+    allowedRoles: ['SUPER_ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE'],
   },
   {
     id: 'team',
@@ -75,15 +82,6 @@ export const MAIN_NAV_ITEMS: readonly NavItem[] = [
     description: 'Company events, client meetings, scheduled follow-ups, and project dates',
     section: 'main',
     allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER', 'PROJECT_MANAGER', 'EMPLOYEE', 'HR', 'FINANCE'],
-  },
-  {
-    id: 'projects',
-    label: 'Project Management',
-    href: '/projects',
-    iconName: 'FolderKanban',
-    description: 'Client delivery projects, milestone progress, deliverables, and team assignments',
-    section: 'main',
-    allowedRoles: ['SUPER_ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE'],
   },
   {
     id: 'chat',
@@ -241,6 +239,10 @@ export function getBreadcrumbTrail(pathname: string): Array<{ label: string; hre
     cumulativePath += `/${segment}`;
 
     // Try finding exact match in known navigation items
+    if (cumulativePath === '/deals') {
+      breadcrumbs.push({ label: 'Sales Pipeline / Opportunities', href: '/deals' });
+      continue;
+    }
     const navMatch = ALL_NAV_ITEMS.find((item) => item.href === cumulativePath);
     if (navMatch) {
       breadcrumbs.push({ label: navMatch.label, href: navMatch.href });

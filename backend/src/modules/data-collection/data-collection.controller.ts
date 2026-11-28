@@ -3,6 +3,7 @@ import { sendSuccess, sendCreated } from '../../api/contracts/response.js';
 import { asyncHandler, getTrustedActor } from '../../api/controllers/controllerTypes.js';
 import { AuthActorContext } from '../leads/lead.service.js';
 import * as service from './data-collection.service.js';
+import * as metaService from './meta-lead.service.js';
 
 function toActorContext(req: Request): AuthActorContext {
   const actor = getTrustedActor(req);
@@ -232,3 +233,49 @@ export const getAssigneesController = asyncHandler(async (req: Request, res: Res
   const assignees = await service.searchAssignees(req.query.search as string);
   sendSuccess(req, res, { assignees });
 });
+
+// ==========================================
+// META (FACEBOOK / INSTAGRAM) LEAD WEBHOOKS
+// ==========================================
+
+export const metaWebhookHandshakeController = (req: Request, res: Response) => {
+  const mode = req.query['hub.mode'] as string;
+  const token = req.query['hub.verify_token'] as string;
+  const challenge = req.query['hub.challenge'] as string;
+
+  const result = metaService.verifyMetaWebhookHandshake(mode, token, challenge);
+  if (result.valid && result.challenge) {
+    res.status(200).send(result.challenge);
+    return;
+  }
+
+  res.status(403).send('Forbidden: Invalid Meta verification token');
+};
+
+export const metaWebhookReceiveController = asyncHandler(async (req: Request, res: Response) => {
+  const result = await metaService.ingestMetaLead(req.body);
+  // Meta expects an immediate 200 OK acknowledgment
+  res.status(200).json({
+    status: 'EVENT_RECEIVED',
+    prospectCode: result.prospectCode,
+    isDuplicate: result.isDuplicate,
+  });
+});
+
+export const getMetaStatusController = asyncHandler(async (req: Request, res: Response) => {
+  const host = req.get('host') || undefined;
+  const protocol = req.protocol || 'https';
+  const status = await metaService.getMetaIntegrationStatus(host, protocol);
+  sendSuccess(req, res, status);
+});
+
+export const simulateMetaLeadController = asyncHandler(async (req: Request, res: Response) => {
+  const actor = toActorContext(req);
+  const result = await metaService.ingestMetaLead(req.body, {
+    isSimulation: true,
+    actorName: actor.fullName,
+    actorId: actor.employeeId,
+  });
+  sendSuccess(req, res, result, { message: 'Meta Lead simulated successfully' });
+});
+

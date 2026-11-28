@@ -287,3 +287,203 @@ export interface UpdateMilestoneInput {
   targetDate?: string;
   status?: MilestoneStatus;
 }
+
+
+// Phase 3 — Step 3.16 Layout 2 Extensions
+export type Layout2ProjectType =
+  | 'All Projects'
+  | 'Web Development'
+  | 'Mobile Applications'
+  | 'CRM Implementation'
+  | 'IT Consulting'
+  | 'Maintenance & Support'
+  | 'Others';
+
+export interface ProjectLayout2Item {
+  _id: string;
+  projectCode: string;
+  title: string;
+  description?: string;
+  projectType: string;
+  clientId: string;
+  clientName: string;
+  projectManagerId: string;
+  projectManagerName: string;
+  status: 'Planning' | 'In Progress' | 'At Risk' | 'Completed' | 'On Hold' | 'Cancelled' | 'Active';
+  priority: 'Urgent' | 'High' | 'Medium' | 'Low';
+  health: 'On Track' | 'Needs Attention' | 'Overdue' | 'Completed';
+  startDate: string;
+  deadline: string;
+  progressPercentage: number;
+  tasksCompleted: number;
+  tasksTotal: number;
+  budgetPaise: number;
+  teamMembers?: Array<{
+    name: string;
+    role: string;
+    allocatedHoursPerWeek: number;
+  }>;
+  milestones?: Array<{
+    milestoneId: string;
+    title: string;
+    dueDate: string;
+    status: string;
+    progressPercentage?: number;
+    deliverablesCount?: number;
+  }>;
+  tasks?: any[];
+  documents?: any[];
+  activities?: any[];
+}
+
+export interface ProjectLayout2Kpis {
+  totalProjects: { value: number; trend: string; trendPositive: boolean };
+  activeProjects: { value: number; trend: string; trendPositive: boolean };
+  planning: { value: number; trend: string; trendPositive: boolean };
+  atRisk: { value: number; trend: string; trendPositive: boolean };
+  completed: { value: number; trend: string; trendPositive: boolean };
+  overdue: { value: number; trend: string; trendPositive: boolean };
+}
+
+export interface KanbanTaskItem {
+  taskId: string;
+  taskCode: string;
+  title: string;
+  status: 'To Do' | 'In Progress' | 'In Review' | 'Blocked' | 'Completed';
+  priority: 'Urgent' | 'High' | 'Medium' | 'Low';
+  assignedToName: string;
+  assignedToInitials: string;
+  dueDate: string;
+  checklistCompleted: number;
+  checklistTotal: number;
+  blockedReason?: string;
+}
+
+export interface KanbanBoardResponse {
+  project: {
+    _id: string;
+    projectCode: string;
+    title: string;
+    clientName: string;
+    status: string;
+    progressPercentage: number;
+    startDate: string;
+    deadline: string;
+    projectManagerName: string;
+    teamCount: number;
+  };
+  columns: {
+    'To Do': KanbanTaskItem[];
+    'In Progress': KanbanTaskItem[];
+    'In Review': KanbanTaskItem[];
+    'Blocked': KanbanTaskItem[];
+    'Completed': KanbanTaskItem[];
+  };
+  summary: {
+    totalTasks: number;
+    toDo: number;
+    inProgress: number;
+    inReview: number;
+    blocked: number;
+    completed: number;
+  };
+}
+
+export interface GanttTaskItem {
+  id: string;
+  title: string;
+  type: 'Task' | 'Milestone';
+  startDate: string;
+  endDate: string;
+  durationDays: number;
+  progressPercentage: number;
+  isAtRisk?: boolean;
+}
+
+export interface GanttPhaseItem {
+  id: string;
+  title: string;
+  type: 'Phase';
+  startDate: string;
+  endDate: string;
+  durationDays: number;
+  progressPercentage: number;
+  children: GanttTaskItem[];
+}
+
+export interface GanttBoardResponse {
+  project: {
+    _id: string;
+    projectCode: string;
+    title: string;
+    clientName: string;
+    projectType: string;
+    projectManagerName: string;
+    status: string;
+    progressPercentage: number;
+    startDate: string;
+    deadline: string;
+  };
+  scheduleRange: {
+    startDate: string;
+    endDate: string;
+    today: string;
+  };
+  phases: GanttPhaseItem[];
+  activities: Array<{
+    activityId: string;
+    type: string;
+    title: string;
+    description: string;
+    timestamp: string;
+    authorName: string;
+    authorInitials: string;
+    authorRole: string;
+  }>;
+}
+
+export interface TeamWorkloadMember {
+  id: string;
+  name: string;
+  initials: string;
+  role: string;
+  department: string;
+  activeProjectsCount: number;
+  assignedTasksCount: number;
+  weeklyHours: number;
+  maxWeeklyHours: number;
+  workloadPercentage: number;
+  status: 'Overloaded' | 'Balanced' | 'Underallocated';
+  avatarColor: string;
+}
+
+export interface TeamWorkloadResponse {
+  kpis: {
+    teamMembers: { value: number; trend: string };
+    assignedProjects: { value: number; trend: string };
+    assignedTasks: { value: number; trend: string };
+    estimatedHours: { value: string; trend: string };
+    availableCapacity: { value: string; trend: string };
+    overallocated: { value: number; trend: string };
+  };
+  members: TeamWorkloadMember[];
+  distribution: {
+    balanced: { percentage: number; count: number };
+    underallocated: { percentage: number; count: number };
+    overloaded: { percentage: number; count: number };
+  };
+  capacityOverview: {
+    totalCapacityHours: number;
+    allocatedHours: number;
+    availableHours: number;
+    utilizationPercentage: number;
+  };
+  upcomingDeadlines: Array<{
+    id: string;
+    title: string;
+    project: string;
+    dueDate: string;
+    status: string;
+    severity: 'danger' | 'success' | 'warning' | 'info';
+  }>;
+}

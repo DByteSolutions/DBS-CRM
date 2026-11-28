@@ -27,6 +27,25 @@ export async function seedCanonicalDataCollection(): Promise<{
         },
       });
     }
+  } else {
+    // Ensure Meta Ads source exists
+    const hasMeta = await CaptureSourceModel.findOne({
+      $or: [{ type: 'meta_ads' }, { sourceId: 'SRC-META-00' }],
+    });
+    if (!hasMeta) {
+      await CaptureSourceModel.create({
+        sourceId: 'SRC-META-00',
+        name: 'Meta / Facebook Ads',
+        type: 'meta_ads',
+        description: 'Direct webhook & Graph API sync for Facebook & Instagram Lead Ads',
+        status: 'Active',
+        prospectsCount: 0,
+        config: {
+          publicUrl: 'https://crm.dreambytesolutions.com/forms/src-meta-00',
+          embedCode: '<iframe src="https://crm.dreambytesolutions.com/embed/src-meta-00" width="100%" height="600" frameborder="0"></iframe>',
+        },
+      });
+    }
   }
 
   // 2. Resolve Employees

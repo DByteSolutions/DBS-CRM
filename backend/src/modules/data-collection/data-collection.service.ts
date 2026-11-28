@@ -22,6 +22,14 @@ import { NotFoundError, ValidationError } from '../../errors/AppError.js';
 // ==========================================
 export const DEFAULT_CAPTURE_SOURCES = [
   {
+    sourceId: 'SRC-META-00',
+    name: 'Meta / Facebook Ads',
+    type: 'meta_ads',
+    description: 'Direct webhook & Graph API sync for Facebook & Instagram Lead Ads',
+    status: 'Active',
+    prospectsCount: 0,
+  },
+  {
     sourceId: 'SRC-WEB-01',
     name: 'Website Forms',
     type: 'website',
@@ -1324,7 +1332,33 @@ export async function queryCaptureSources(): Promise<any[]> {
       });
     }
     sources = await CaptureSourceModel.find({ isDeleted: false }).sort({ createdAt: 1 }).lean();
+  } else {
+    // Ensure Meta Ads source exists in database
+    const hasMeta = sources.some(
+      (s) => s.type === 'meta_ads' || s.sourceId === 'SRC-META-00' || /meta|facebook/i.test(s.name)
+    );
+    if (!hasMeta) {
+      const metaDoc = await CaptureSourceModel.create({
+        sourceId: 'SRC-META-00',
+        name: 'Meta / Facebook Ads',
+        type: 'meta_ads',
+        description: 'Direct webhook & Graph API sync for Facebook & Instagram Lead Ads',
+        status: 'Active',
+        prospectsCount: 0,
+        config: {
+          publicUrl: 'https://crm.dreambytesolutions.com/forms/src-meta-00',
+        },
+      });
+      sources.unshift(metaDoc.toObject());
+    }
   }
+
+  // Sort so Meta Ads is prominently at the very top
+  sources.sort((a, b) => {
+    if (a.type === 'meta_ads') return -1;
+    if (b.type === 'meta_ads') return 1;
+    return 0;
+  });
 
   // Aggregate actual prospect counts dynamically
   const countsBySource = await ProspectModel.aggregate([

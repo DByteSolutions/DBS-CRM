@@ -21,6 +21,12 @@ import {
   Monitor,
   ChevronDown,
   Search,
+  Sparkles,
+  Zap,
+  CheckCircle2,
+  Key,
+  RefreshCw,
+  ExternalLink,
 } from 'lucide-react';
 import {
   ProspectRecord,
@@ -30,6 +36,9 @@ import {
   CollectionFormRecord,
   AssigneeOption,
   fetchAssignees,
+  fetchMetaIntegrationStatus,
+  simulateMetaLead,
+  MetaIntegrationStatus,
 } from '@/lib/dataCollectionApi';
 import { useAuth } from '@/context/AuthContext';
 
@@ -736,6 +745,38 @@ interface SourceSetupModalProps {
 
 export function SourceSetupModal({ isOpen, source, onClose }: SourceSetupModalProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [metaStatus, setMetaStatus] = useState<MetaIntegrationStatus | null>(null);
+  const [isLoadingMeta, setIsLoadingMeta] = useState(false);
+  const [isSimulating, setIsSimulating] = useState(false);
+  const [simulationResult, setSimulationResult] = useState<{
+    success: boolean;
+    prospectCode?: string;
+    name?: string;
+    message?: string;
+  } | null>(null);
+
+  const isMetaSource =
+    source?.type === 'meta_ads' ||
+    (source?.name && /meta|facebook|instagram/i.test(source.name));
+
+  const loadMetaStatus = useCallback(async () => {
+    try {
+      setIsLoadingMeta(true);
+      const res = await fetchMetaIntegrationStatus();
+      setMetaStatus(res);
+    } catch (err) {
+      console.error('Failed to load Meta integration status:', err);
+    } finally {
+      setIsLoadingMeta(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOpen && isMetaSource) {
+      loadMetaStatus();
+      setSimulationResult(null);
+    }
+  }, [isOpen, isMetaSource, loadMetaStatus]);
 
   if (!isOpen || !source) return null;
 
@@ -745,21 +786,76 @@ export function SourceSetupModal({ isOpen, source, onClose }: SourceSetupModalPr
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
+  const handleSimulateMetaLead = async () => {
+    try {
+      setIsSimulating(true);
+      setSimulationResult(null);
+      const res = await simulateMetaLead({
+        full_name: 'Rajesh Sharma',
+        phone_number: '+91 9876543210',
+        email: 'rajesh.sharma@example.com',
+        company_name: 'Apex Logistics Pvt Ltd',
+        city: 'Bengaluru',
+        service: 'CRM Implementation & Lead Automation',
+        campaign_name: 'Meta Real Estate Scale 2026',
+      });
+
+      setSimulationResult({
+        success: true,
+        prospectCode: res.prospectCode,
+        name: res.prospect?.contactPerson?.name || 'Rajesh Sharma',
+        message: `Success! Lead ${res.prospectCode} ingested into CRM list with source "Meta / Facebook Ads".`,
+      });
+
+      // Reload counts
+      loadMetaStatus();
+    } catch (err: any) {
+      setSimulationResult({
+        success: false,
+        message: err.message || 'Failed to simulate Meta lead',
+      });
+    } finally {
+      setIsSimulating(false);
+    }
+  };
+
+  const defaultMetaWebhookUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin.replace(':3000', ':5001')}/api/v1/data-collection/webhooks/meta`
+      : 'http://localhost:5001/api/v1/data-collection/webhooks/meta';
+
   const publicUrl = `https://crm.dreambytesolutions.com/forms/${source.sourceId.toLowerCase()}`;
   const embedCode = `<iframe src="${publicUrl}" width="100%" height="600" frameborder="0"></iframe>`;
-  const webhookUrl = `https://api.dreambytesolutions.com/api/v1/data-collection/public/forms/${source.sourceId.toLowerCase()}/submit`;
+  const webhookUrl = isMetaSource
+    ? metaStatus?.webhookUrl || defaultMetaWebhookUrl
+    : `https://api.dreambytesolutions.com/api/v1/data-collection/public/forms/${source.sourceId.toLowerCase()}/submit`;
+  const verifyToken = metaStatus?.verifyToken || 'dreambyte_meta_secret_2026';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/60 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+        {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/50">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
-              <Code className="w-5 h-5" />
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
+              isMetaSource ? 'bg-blue-600 text-white border-blue-700' : 'bg-blue-50 text-blue-600 border-blue-100'
+            }`}>
+              {isMetaSource ? <Zap className="w-5 h-5 fill-current" /> : <Code className="w-5 h-5" />}
             </div>
             <div>
-              <h2 className="text-base font-bold text-navy-900">{source.name} Setup</h2>
-              <p className="text-xs text-slate-500">Integration instructions and live credentials</p>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-navy-900">{source.name} Setup</h2>
+                {isMetaSource && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">
+                    Direct Webhook
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500">
+                {isMetaSource
+                  ? 'Real-time webhook synchronization for Facebook & Instagram Lead Ads'
+                  : 'Integration instructions and live credentials'}
+              </p>
             </div>
           </div>
           <button onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-slate-600">
@@ -767,78 +863,227 @@ export function SourceSetupModal({ isOpen, source, onClose }: SourceSetupModalPr
           </button>
         </div>
 
+        {/* Modal Body */}
         <div className="p-6 space-y-4 overflow-y-auto">
-          {/* Public Link */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
-              <LinkIcon className="w-3.5 h-3.5 text-blue-600" />
-              <span>Public Form URL</span>
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                readOnly
-                value={publicUrl}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-600 select-all"
-              />
-              <button
-                type="button"
-                onClick={() => handleCopy(publicUrl, 'link')}
-                className="px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-50 rounded-lg border border-blue-200 flex items-center gap-1"
-              >
-                {copiedKey === 'link' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                <span>{copiedKey === 'link' ? 'Copied' : 'Copy'}</span>
-              </button>
-            </div>
-          </div>
+          {/* META-SPECIFIC VIEW */}
+          {isMetaSource ? (
+            <div className="space-y-4">
+              {/* Ready / Status Banner */}
+              <div className="p-3.5 rounded-xl border border-blue-100 bg-blue-50/60 flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-2 h-2 rounded-full bg-blue-600 mt-1.5 animate-pulse" />
+                  <div>
+                    <h4 className="text-xs font-bold text-navy-900">
+                      Webhook Architecture Active & Ready
+                    </h4>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      The backend webhook receiver is fully operational. Whenever you add your{' '}
+                      <code className="px-1 py-0.5 bg-white text-blue-700 font-mono text-[10px] rounded border border-blue-200">
+                        META_PAGE_ACCESS_TOKEN
+                      </code>{' '}
+                      into <code className="text-slate-800 font-mono">backend/.env</code>, live customer fields will sync automatically!
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right flex-shrink-0">
+                  <span className="text-xs font-bold text-navy-900">
+                    {metaStatus?.totalMetaLeads ?? source.prospectsCount ?? 0}
+                  </span>
+                  <span className="block text-[10px] text-slate-400">Total Leads</span>
+                </div>
+              </div>
 
-          {/* Embed Code */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
-              <Code className="w-3.5 h-3.5 text-purple-600" />
-              <span>HTML Embed Code</span>
-            </label>
-            <div className="relative">
-              <textarea
-                readOnly
-                rows={3}
-                value={embedCode}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-600 select-all"
-              />
-              <button
-                type="button"
-                onClick={() => handleCopy(embedCode, 'embed')}
-                className="absolute right-2 top-2 px-2.5 py-1 text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-md flex items-center gap-1 shadow-2xs"
-              >
-                {copiedKey === 'embed' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedKey === 'embed' ? 'Copied' : 'Copy'}</span>
-              </button>
-            </div>
-          </div>
+              {/* 1. Callback Webhook URL */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Meta Webhook Callback URL</span>
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-normal">Paste in developers.facebook.com</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={webhookUrl}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-600 select-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(webhookUrl, 'meta_webhook')}
+                    className="px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-50 rounded-lg border border-blue-200 flex items-center gap-1 flex-shrink-0"
+                  >
+                    {copiedKey === 'meta_webhook' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                    <span>{copiedKey === 'meta_webhook' ? 'Copied' : 'Copy URL'}</span>
+                  </button>
+                </div>
+              </div>
 
-          {/* Webhook API */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
-              <Globe className="w-3.5 h-3.5 text-emerald-600" />
-              <span>API Intake Webhook</span>
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                readOnly
-                value={webhookUrl}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-600 select-all"
-              />
-              <button
-                type="button"
-                onClick={() => handleCopy(webhookUrl, 'webhook')}
-                className="px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-50 rounded-lg border border-blue-200 flex items-center gap-1"
-              >
-                {copiedKey === 'webhook' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                <span>{copiedKey === 'webhook' ? 'Copied' : 'Copy'}</span>
-              </button>
+              {/* 2. Verify Token */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <Key className="w-3.5 h-3.5 text-purple-600" />
+                    <span>Meta Verify Token (hub.verify_token)</span>
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-normal">Matches backend/.env</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={verifyToken}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-600 select-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(verifyToken, 'meta_token')}
+                    className="px-3 py-2 text-xs font-semibold text-purple-600 hover:bg-purple-50 rounded-lg border border-purple-200 flex items-center gap-1 flex-shrink-0"
+                  >
+                    {copiedKey === 'meta_token' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                    <span>{copiedKey === 'meta_token' ? 'Copied' : 'Copy Token'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 3. Setup Steps Checklist */}
+              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                <h5 className="text-[11px] font-bold text-navy-900 uppercase tracking-wider">
+                  Quick 4-Step Connection Guide
+                </h5>
+                <ol className="text-xs text-slate-600 space-y-1.5 list-decimal list-inside leading-relaxed">
+                  <li>
+                    Go to <strong className="text-slate-800">developers.facebook.com</strong> &rarr; Select your Meta App.
+                  </li>
+                  <li>
+                    Add <strong className="text-slate-800">Webhooks</strong> &rarr; Select <strong className="text-slate-800">Page / Leadgen</strong>.
+                  </li>
+                  <li>
+                    Paste the <strong>Callback URL</strong> and <strong>Verify Token</strong> above &rarr; Click <em>Verify and Save</em>.
+                  </li>
+                  <li>
+                    Under Meta Business Suite &rarr; System Users, generate token with <code className="text-indigo-600 font-mono text-[10px]">leads_retrieval</code> permission and paste in <code className="text-slate-800 font-mono text-[10px]">backend/.env</code>.
+                  </li>
+                </ol>
+              </div>
+
+              {/* 4. Interactive Simulation Test Tool */}
+              <div className="pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between mb-2">
+                  <div>
+                    <h5 className="text-xs font-bold text-navy-900 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      <span>Test & Verify Meta Flow Now</span>
+                    </h5>
+                    <p className="text-[11px] text-slate-500">
+                      Simulate a live Meta Lead submission to verify duplicate checks, scoring & list appearance.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isSimulating}
+                    onClick={handleSimulateMetaLead}
+                    className="px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    {isSimulating ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Zap className="w-3.5 h-3.5 fill-current" />
+                    )}
+                    <span>{isSimulating ? 'Sending...' : '⚡ Test Meta Lead'}</span>
+                  </button>
+                </div>
+
+                {simulationResult && (
+                  <div className={`p-3 rounded-lg text-xs flex items-center justify-between gap-2 animate-in fade-in ${
+                    simulationResult.success ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'
+                  }`}>
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                      <span>{simulationResult.message}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          ) : (
+            /* STANDARD CAPTURE SOURCE VIEW */
+            <div className="space-y-4">
+              {/* Public Link */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+                  <LinkIcon className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Public Form URL</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={publicUrl}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-600 select-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(publicUrl, 'link')}
+                    className="px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-50 rounded-lg border border-blue-200 flex items-center gap-1"
+                  >
+                    {copiedKey === 'link' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                    <span>{copiedKey === 'link' ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Embed Code */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+                  <Code className="w-3.5 h-3.5 text-purple-600" />
+                  <span>HTML Embed Code</span>
+                </label>
+                <div className="relative">
+                  <textarea
+                    readOnly
+                    rows={3}
+                    value={embedCode}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-600 select-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(embedCode, 'embed')}
+                    className="absolute right-2 top-2 px-2.5 py-1 text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-md flex items-center gap-1 shadow-2xs"
+                  >
+                    {copiedKey === 'embed' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedKey === 'embed' ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Webhook API */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>API Intake Webhook</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={webhookUrl}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-600 select-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(webhookUrl, 'webhook')}
+                    className="px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-50 rounded-lg border border-blue-200 flex items-center gap-1"
+                  >
+                    {copiedKey === 'webhook' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                    <span>{copiedKey === 'webhook' ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-end px-6 py-4 border-t border-slate-100 bg-slate-50/50">

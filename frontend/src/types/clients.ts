@@ -198,3 +198,96 @@ export interface DuplicateClientMatch {
   reason: string;
   severity: 'high' | 'warning';
 }
+
+export type AccountType =
+  | 'Customer'
+  | 'Prospect'
+  | 'Key Account'
+  | 'Partner'
+  | 'Vendor'
+  | 'Others';
+
+export type AccountHealth = 'Healthy' | 'At Risk' | 'Needs Attention';
+
+export type RenewalStatus = 'Upcoming' | 'Due' | 'Renewed' | 'Overdue' | 'None';
+
+export interface IClientAccount {
+  _id: string;
+  clientCode: string;
+  companyName: string;
+  accountType: AccountType;
+  industry: string;
+  website?: string;
+  gstin?: string;
+  location: string;
+  status: ClientStatus;
+  accountHealth: AccountHealth;
+  healthScore?: number;
+  accountOwnerName?: string;
+  annualContractValueRupees?: number;
+  renewalDate?: string;
+  renewalStatus?: RenewalStatus;
+  isKeyAccount?: boolean;
+  contacts: Array<{
+    fullName: string;
+    designation?: string;
+    email: string;
+    phone: string;
+    isPrimary: boolean;
+  }>;
+  tasks: Array<{
+    taskId: string;
+    title: string;
+    dueDate?: string;
+    priority: 'Urgent' | 'High' | 'Medium' | 'Low';
+    status: 'Pending' | 'Completed';
+    assignedToName?: string;
+    completedAt?: string | null;
+  }>;
+  notes: Array<{
+    noteId: string;
+    authorName: string;
+    text: string;
+    createdAt: string;
+  }>;
+  documents: Array<{
+    documentId: string;
+    name: string;
+    fileType: string;
+    sizeBytes: number;
+    uploadedAt: string;
+    uploadedByName: string;
+    url?: string;
+  }>;
+  activities: Array<{
+    activityId: string;
+    type: string;
+    title: string;
+    description?: string;
+    performedByName: string;
+    timestamp: string;
+  }>;
+  requirementsSummary?: string;
+  description?: string;
+  billingAddress?: {
+    street?: string;
+    city?: string;
+    state?: string;
+    postalCode?: string;
+    country?: string;
+  };
+  lastActivityAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  linkedDeals?: any[];
+  linkedLeads?: any[];
+}
+
+export interface AccountKpiData {
+  totalAccounts: { value: number; trend: string; trendPositive: boolean };
+  activeAccounts: { value: number; trend: string; trendPositive: boolean };
+  onboarding: { value: number; trend: string; trendPositive: boolean };
+  onHold: { value: number; trend: string; trendPositive: boolean };
+  renewalsDue: { value: number; trend: string; trendPositive: boolean };
+}
+

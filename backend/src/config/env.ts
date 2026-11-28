@@ -66,6 +66,11 @@ export const envSchema = z
     SESSION_ABSOLUTE_LIFETIME_HOURS: z.coerce.number().int().min(1).max(720).default(12),
     SESSION_REMEMBER_ME_DAYS: z.coerce.number().int().min(1).max(90).default(7),
     SESSION_ACTIVITY_THROTTLE_SECONDS: z.coerce.number().int().min(0).max(3600).default(120),
+
+    // Meta (Facebook / Instagram) Lead Ads Webhook Configuration
+    META_VERIFY_TOKEN: z.string().default('dreambyte_meta_secret_2026'),
+    META_PAGE_ACCESS_TOKEN: z.string().optional(),
+    META_APP_SECRET: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     const origins = data.FRONTEND_ORIGIN.split(',')

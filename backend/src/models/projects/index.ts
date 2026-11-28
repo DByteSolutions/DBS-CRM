@@ -5,17 +5,95 @@ export interface IProject {
   projectCode: string;
   title: string;
   description?: string;
+  projectType:
+    | 'Web Development'
+    | 'Mobile Applications'
+    | 'CRM Implementation'
+    | 'IT Consulting'
+    | 'Maintenance & Support'
+    | 'Others';
   clientId: Types.ObjectId;
+  clientName?: string;
   originatingDealId?: Types.ObjectId | null;
   projectManagerId: Types.ObjectId;
-  status: 'Planned' | 'Active' | 'Review' | 'Completed' | 'On Hold' | 'Cancelled';
+  projectManagerName?: string;
+  status:
+    | 'Planning'
+    | 'In Progress'
+    | 'At Risk'
+    | 'Completed'
+    | 'On Hold'
+    | 'Cancelled'
+    | 'Planned'
+    | 'Active'
+    | 'Review';
   priority: 'Urgent' | 'High' | 'Medium' | 'Low';
   health: 'On Track' | 'Needs Attention' | 'Overdue' | 'Completed';
   currency: 'INR';
   budgetPaise: number;
+  estimatedCostPaise?: number;
+  actualCostPaise?: number;
   startDate: string;
   deadline: string;
   progressPercentage: number;
+  tasksCompleted: number;
+  tasksTotal: number;
+  requirements?: string[];
+  teamMembers?: Array<{
+    employeeId: Types.ObjectId;
+    name: string;
+    role: string;
+    allocatedHoursPerWeek: number;
+    avatarUrl?: string;
+  }>;
+  milestones?: Array<{
+    milestoneId: string;
+    title: string;
+    dueDate: string;
+    status: 'Planned' | 'In Progress' | 'Completed';
+    progressPercentage?: number;
+    deliverablesCount?: number;
+    completedAt?: Date | null;
+  }>;
+  tasks?: Array<{
+    taskId: string;
+    taskCode: string;
+    title: string;
+    phase?: string;
+    itemType?: 'Phase' | 'Task' | 'Milestone';
+    status: 'To Do' | 'In Progress' | 'In Review' | 'Blocked' | 'Completed';
+    priority: 'Urgent' | 'High' | 'Medium' | 'Low';
+    assignedToName?: string;
+    assignedToInitials?: string;
+    startDate?: string;
+    dueDate?: string;
+    durationDays?: number;
+    progressPercentage?: number;
+    checklistCompleted?: number;
+    checklistTotal?: number;
+    blockedReason?: string;
+    dependencies?: string[];
+    estimatedHours?: number;
+  }>;
+  documents?: Array<{
+    docId: string;
+    name: string;
+    fileUrl: string;
+    fileType?: string;
+    fileSizeBytes?: number;
+    uploadedByName: string;
+    uploadedAt: Date;
+  }>;
+  activities?: Array<{
+    activityId: string;
+    type: 'started' | 'assigned' | 'milestone' | 'status' | 'task_overdue' | 'task_completed' | 'client_approval' | 'general';
+    title: string;
+    description: string;
+    timestamp: Date;
+    authorName: string;
+    authorInitials: string;
+    authorRole: string;
+  }>;
   isDeleted: boolean;
   deletedAt?: Date | null;
 }
@@ -25,14 +103,39 @@ const ProjectSchema = new Schema<IProject>(
     projectCode: { type: String, required: true, trim: true, uppercase: true },
     title: { type: String, required: true, trim: true, maxlength: 200 },
     description: { type: String, trim: true },
+    projectType: {
+      type: String,
+      required: true,
+      enum: [
+        'Web Development',
+        'Mobile Applications',
+        'CRM Implementation',
+        'IT Consulting',
+        'Maintenance & Support',
+        'Others',
+      ],
+      default: 'Web Development',
+    },
     clientId: { type: Schema.Types.ObjectId, ref: 'Client', required: true },
+    clientName: { type: String, trim: true },
     originatingDealId: { type: Schema.Types.ObjectId, ref: 'Deal', default: null },
     projectManagerId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+    projectManagerName: { type: String, trim: true },
     status: {
       type: String,
       required: true,
-      enum: ['Planned', 'Active', 'Review', 'Completed', 'On Hold', 'Cancelled'],
-      default: 'Planned',
+      enum: [
+        'Planning',
+        'In Progress',
+        'At Risk',
+        'Completed',
+        'On Hold',
+        'Cancelled',
+        'Planned',
+        'Active',
+        'Review',
+      ],
+      default: 'Planning',
     },
     priority: { type: String, enum: ['Urgent', 'High', 'Medium', 'Low'], default: 'Medium' },
     health: {
@@ -42,9 +145,111 @@ const ProjectSchema = new Schema<IProject>(
     },
     currency: { type: String, enum: ['INR'], required: true, default: 'INR' },
     budgetPaise: { type: Number, required: true, validate: SAFE_PAISE_VALIDATOR, default: 0 },
+    estimatedCostPaise: { type: Number, default: 0 },
+    actualCostPaise: { type: Number, default: 0 },
     startDate: { type: String, required: true, validate: ISO_DATE_VALIDATOR },
     deadline: { type: String, required: true, validate: ISO_DATE_VALIDATOR },
     progressPercentage: { type: Number, min: 0, max: 100, default: 0 },
+    tasksCompleted: { type: Number, default: 0 },
+    tasksTotal: { type: Number, default: 0 },
+    requirements: { type: [String], default: [] },
+    teamMembers: {
+      type: [
+        {
+          employeeId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+          name: { type: String, required: true, trim: true },
+          role: { type: String, required: true, trim: true },
+          allocatedHoursPerWeek: { type: Number, default: 20 },
+          avatarUrl: { type: String },
+        },
+      ],
+      default: [],
+    },
+    milestones: {
+      type: [
+        {
+          milestoneId: { type: String, required: true },
+          title: { type: String, required: true, trim: true },
+          dueDate: { type: String, required: true },
+          status: { type: String, enum: ['Planned', 'In Progress', 'Completed'], default: 'Planned' },
+          progressPercentage: { type: Number, default: 0 },
+          deliverablesCount: { type: Number, default: 0 },
+          completedAt: { type: Date, default: null },
+        },
+      ],
+      default: [],
+    },
+    tasks: {
+      type: [
+        {
+          taskId: { type: String, required: true },
+          taskCode: { type: String, required: true },
+          title: { type: String, required: true, trim: true },
+          phase: { type: String },
+          itemType: { type: String, enum: ['Phase', 'Task', 'Milestone'], default: 'Task' },
+          status: {
+            type: String,
+            enum: ['To Do', 'In Progress', 'In Review', 'Blocked', 'Completed'],
+            default: 'To Do',
+          },
+          priority: { type: String, enum: ['Urgent', 'High', 'Medium', 'Low'], default: 'Medium' },
+          assignedToName: { type: String },
+          assignedToInitials: { type: String },
+          startDate: { type: String },
+          dueDate: { type: String },
+          durationDays: { type: Number },
+          progressPercentage: { type: Number, default: 0 },
+          checklistCompleted: { type: Number, default: 0 },
+          checklistTotal: { type: Number, default: 0 },
+          blockedReason: { type: String },
+          dependencies: { type: [String], default: [] },
+          estimatedHours: { type: Number, default: 0 },
+        },
+      ],
+      default: [],
+    },
+    documents: {
+      type: [
+        {
+          docId: { type: String, required: true },
+          name: { type: String, required: true },
+          fileUrl: { type: String, required: true },
+          fileType: { type: String },
+          fileSizeBytes: { type: Number },
+          uploadedByName: { type: String, required: true },
+          uploadedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
+    activities: {
+      type: [
+        {
+          activityId: { type: String, required: true },
+          type: {
+            type: String,
+            enum: [
+              'started',
+              'assigned',
+              'milestone',
+              'status',
+              'task_overdue',
+              'task_completed',
+              'client_approval',
+              'general',
+            ],
+            default: 'general',
+          },
+          title: { type: String, required: true },
+          description: { type: String, required: true },
+          timestamp: { type: Date, default: Date.now },
+          authorName: { type: String, required: true },
+          authorInitials: { type: String, required: true },
+          authorRole: { type: String, required: true },
+        },
+      ],
+      default: [],
+    },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
   },

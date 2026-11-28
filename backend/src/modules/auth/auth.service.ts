@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import { AuthAssuranceLevel, AuthenticatedActor, UserRole } from '@dream-byte/shared';
+import { env } from '../../config/env.js';
 import {
   AccountLockedError,
   AuthenticationRequiredError,

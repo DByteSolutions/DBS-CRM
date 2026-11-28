@@ -121,6 +121,7 @@ export interface CaptureSourceRecord {
   sourceId: string;
   name: string;
   type:
+    | 'meta_ads'
     | 'website'
     | 'embedded'
     | 'link'
@@ -456,4 +457,57 @@ export async function fetchAssignees(
     method: 'GET',
     signal,
   });
+}
+
+// ==========================================
+// META (FACEBOOK / INSTAGRAM) INTEGRATION API
+// ==========================================
+
+export interface MetaIntegrationStatus {
+  configured: boolean;
+  hasAccessToken: boolean;
+  hasVerifyToken: boolean;
+  verifyToken: string;
+  webhookUrl: string;
+  totalMetaLeads: number;
+  recentLeads: Array<{
+    prospectCode: string;
+    name: string;
+    company: string;
+    phone?: string;
+    createdAt: string;
+  }>;
+}
+
+export async function fetchMetaIntegrationStatus(
+  signal?: AbortSignal
+): Promise<MetaIntegrationStatus> {
+  const res = await apiRequest<{ data: MetaIntegrationStatus }>('/data-collection/webhooks/meta/status', {
+    method: 'GET',
+    signal,
+  });
+  return res.data;
+}
+
+export async function simulateMetaLead(
+  payload?: {
+    full_name?: string;
+    phone_number?: string;
+    email?: string;
+    company_name?: string;
+    city?: string;
+    service?: string;
+    campaign_name?: string;
+  },
+  signal?: AbortSignal
+): Promise<{ success: boolean; prospect: ProspectRecord; isDuplicate: boolean; prospectCode: string }> {
+  const res = await apiRequest<{ data: { success: boolean; prospect: ProspectRecord; isDuplicate: boolean; prospectCode: string } }>(
+    '/data-collection/webhooks/meta/simulate',
+    {
+      method: 'POST',
+      body: payload || {},
+      signal,
+    }
+  );
+  return res.data;
 }

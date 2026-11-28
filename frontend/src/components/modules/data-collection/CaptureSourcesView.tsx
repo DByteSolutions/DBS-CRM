@@ -16,7 +16,8 @@ import {
   Database,
   ShieldCheck,
   ArrowRightLeft,
-  Briefcase
+  Briefcase,
+  Zap,
 } from 'lucide-react';
 import { CaptureSourceRecord } from '@/lib/dataCollectionApi';
 
@@ -29,6 +30,7 @@ interface CaptureSourcesViewProps {
 }
 
 const SOURCE_ICON_MAP: Record<string, React.ElementType> = {
+  meta_ads: Zap,
   website: Globe,
   landing_page: Layout,
   linkedin: Share2,
@@ -69,7 +71,14 @@ export const CaptureSourcesView: React.FC<CaptureSourcesViewProps> = ({
                       <Icon className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="text-sm font-bold text-gray-900 leading-tight">{src.name}</h3>
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="text-sm font-bold text-gray-900 leading-tight">{src.name}</h3>
+                        {(src.type === 'meta_ads' || /meta|facebook/i.test(src.name)) && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 border border-blue-200">
+                            Live Webhook
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">{src.description}</p>
                     </div>
                   </div>
