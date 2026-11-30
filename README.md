@@ -9,7 +9,7 @@ A professional, scalable, secure, and production-oriented CRM Management System 
 ## Technology Stack 
   
 - **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS, Lucide React
-- **Backend:** Node.js, Express.js, TypeScript
+- **Backend:** Node.js, Express.js, TypeScript 
 - **Database (Planned):** MongoDB, Mongoose
 - **Realtime (Planned):** Socket.IO for internal company communication
 - **Validation:** Zod
@@ -94,7 +94,7 @@ dream-byte-solutions-crm/
 
 ### 2. Installation
 ```bash
-npm install
+npm install for backend and frontend 
 ```
 
 ### 3. Environment Configuration
