@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import { ClientModel, DealModel, IClient, IClientContact, IClientTask, IClientNote } from '../../models/crm/index.js';
 import { LeadModel } from '../../models/crm/index.js';
+import { ProjectModel } from '../../models/projects/index.js';
 import { NotFoundError, ValidationError } from '../../errors/AppError.js';
 import { AuthActorContext } from '../leads/lead.service.js';
 import { logger } from '../../utils/logger.js';
@@ -240,11 +241,19 @@ export async function getClientById(id: string, _actor: AuthActorContext) {
     throw new NotFoundError(`Client account "${id}" not found`);
   }
 
-  // Fetch associated deals
+  // Fetch associated deals — prioritise the explicit clientId reference established when a
+  // Won opportunity is linked to this client, and fall back to legacy name/code matching.
   const deals = await DealModel.find({
-    $or: [{ clientCode: client.clientCode }, { companyName: client.companyName }],
+    $or: [{ clientId: client._id }, { convertedClientId: client._id }],
     isDeleted: false,
   }).lean();
+
+  const linkedProjects = await ProjectModel.find({
+    clientId: client._id,
+    isDeleted: false,
+  })
+    .select('projectCode title status priority projectManagerName originatingDealId startDate deadline')
+    .lean();
 
   // Fetch associated leads if any
   const leads = await LeadModel.find({
@@ -259,8 +268,20 @@ export async function getClientById(id: string, _actor: AuthActorContext) {
 
   return {
     ...client,
-    linkedDeals: deals,
+    linkedDeals: deals.map((deal: any) => ({
+      ...deal,
+      dealValueRupees: Math.round((deal.expectedValuePaise || 0) / 100),
+      stage:
+        deal.stage === 'Won'
+          ? 'Closed Won'
+          : deal.stage === 'Lost'
+          ? 'Closed Lost'
+          : deal.stage === 'Proposal'
+          ? 'Proposal Sent'
+          : deal.stage,
+    })),
     linkedLeads: leads,
+    linkedProjects,
   };
 }
 

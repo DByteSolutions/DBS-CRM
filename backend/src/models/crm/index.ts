@@ -1185,6 +1185,8 @@ export interface IDeal {
   actualCloseDate?: Date | null;
   wonAt?: Date | null;
   lostReason?: string;
+  /** Stable key for a create-and-link handoff so a retried request cannot create a second client. */
+  handoffIdempotencyKey?: string | null;
   source?: string;
   description?: string;
   requirements?: string;
@@ -1251,6 +1253,7 @@ const DealSchema = new Schema<IDeal>(
     actualCloseDate: { type: Date, default: null },
     wonAt: { type: Date, default: null },
     lostReason: { type: String, trim: true },
+    handoffIdempotencyKey: { type: String, trim: true, default: null },
     source: { type: String, default: 'Direct Inbound' },
     description: { type: String, trim: true },
     requirements: { type: String, trim: true },
@@ -1304,6 +1307,14 @@ const DealSchema = new Schema<IDeal>(
 DealSchema.index(
   { dealCode: 1 },
   { name: 'uniq_active_deal_code', unique: true, partialFilterExpression: { isDeleted: false } }
+);
+DealSchema.index(
+  { handoffIdempotencyKey: 1 },
+  {
+    name: 'uniq_deal_handoff_key',
+    unique: true,
+    partialFilterExpression: { handoffIdempotencyKey: { $type: 'string' } },
+  }
 );
 DealSchema.index({ ownerId: 1, stage: 1 }, { name: 'idx_deal_owner_stage' });
 DealSchema.index({ assignedTeamId: 1, stage: 1 }, { name: 'idx_deal_team_stage' });

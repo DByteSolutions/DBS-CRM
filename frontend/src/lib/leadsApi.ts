@@ -440,7 +440,8 @@ export async function fetchEmployeesList(signal?: AbortSignal): Promise<Array<{ 
       method: 'GET',
       signal,
     });
-    return Array.isArray(res) ? res : res?.items || res?.data || [];
+    const list = Array.isArray(res) ? res : res?.items || res?.data || [];
+    return list.map((e: any) => ({ ...e, _id: e._id ?? e.id }));
   } catch {
     return [];
   }

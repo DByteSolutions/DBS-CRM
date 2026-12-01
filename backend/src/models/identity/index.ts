@@ -193,8 +193,19 @@ export interface ITeam {
   code: string;
   name: string;
   department: string;
+  parentTeamId?: Types.ObjectId | null;
   leadEmployeeId?: Types.ObjectId | null;
   description?: string;
+  workdayTemplateId?: Types.ObjectId | null;
+  holidayCalendarId?: Types.ObjectId | null;
+  defaultDashboardId?: string | null;
+  smartViewIds?: string[];
+  homepagePreference?: {
+    type: 'standard' | 'team-dashboard' | 'smart-view';
+    targetId?: string;
+  };
+  createdBy?: Types.ObjectId | null;
+  version: number;
   isActive: boolean;
   isDeleted: boolean;
   deletedAt?: Date | null;
@@ -205,8 +216,23 @@ const TeamSchema = new Schema<ITeam>(
     code: { type: String, required: true, trim: true, lowercase: true },
     name: { type: String, required: true, trim: true, maxlength: 120 },
     department: { type: String, required: true, trim: true },
+    parentTeamId: { type: Schema.Types.ObjectId, ref: 'Team', default: null },
     leadEmployeeId: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
     description: { type: String, trim: true, maxlength: 500 },
+    workdayTemplateId: { type: Schema.Types.ObjectId, ref: 'WorkdayTemplate', default: null },
+    holidayCalendarId: { type: Schema.Types.ObjectId, ref: 'HolidayCalendar', default: null },
+    defaultDashboardId: { type: String, trim: true, default: null },
+    smartViewIds: { type: [String], default: [] },
+    homepagePreference: {
+      type: {
+        type: String,
+        enum: ['standard', 'team-dashboard', 'smart-view'],
+        default: 'standard',
+      },
+      targetId: { type: String, trim: true },
+    },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
+    version: { type: Number, default: 1, min: 1 },
     isActive: { type: Boolean, default: true },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
@@ -222,6 +248,8 @@ TeamSchema.index(
     partialFilterExpression: { isDeleted: false },
   }
 );
+TeamSchema.index({ parentTeamId: 1 }, { name: 'idx_team_parent' });
+TeamSchema.index({ leadEmployeeId: 1 }, { name: 'idx_team_lead' });
 
 export interface ITeamMembership {
   teamId: Types.ObjectId;

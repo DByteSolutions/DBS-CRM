@@ -280,6 +280,15 @@ export interface IClientAccount {
   createdAt?: string;
   updatedAt?: string;
   linkedDeals?: any[];
+  linkedProjects?: Array<{
+    _id: string;
+    projectCode?: string;
+    title: string;
+    status?: string;
+    priority?: string;
+    projectManagerName?: string;
+    originatingDealId?: string;
+  }>;
   linkedLeads?: any[];
 }
 

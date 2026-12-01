@@ -18,6 +18,8 @@ import { dataCollectionRouter } from '../modules/data-collection/data-collection
 import { dealsRouter } from '../modules/deals/deal.routes.js';
 import { clientsRouter } from '../modules/clients/client.routes.js';
 import { projectsRouter } from '../modules/projects/project.routes.js';
+import { teamsRouter } from '../modules/teams/team.routes.js';
+import tasksRouter from '../modules/tasks/task.routes.js';
 
 export const apiRouter = Router();
 export const apiV1Router = Router();
@@ -36,6 +38,8 @@ apiV1Router.use('/data-collection', dataCollectionRouter);
 apiV1Router.use('/deals', dealsRouter);
 apiV1Router.use('/clients', clientsRouter);
 apiV1Router.use('/projects', projectsRouter);
+apiV1Router.use('/tasks', tasksRouter);
+apiV1Router.use('/teams', teamsRouter);
 apiV1Router.use('/admin/accounts', adminAccountsRouter);
 apiV1Router.use('/admin/roles', adminRolesRouter);
 apiV1Router.use('/admin/permissions', adminPermissionsRouter);

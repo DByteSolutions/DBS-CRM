@@ -34,7 +34,7 @@ export interface ApiRequestOptions {
 const DEFAULT_TIMEOUT_MS = 15_000;
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-function getApiBaseUrl(): string {
+export function getApiBaseUrl(): string {
   // In production on Vercel, NEXT_PUBLIC_API_URL is set to /api/v1 (a relative
   // path on the same origin). The Next.js rewrite proxy forwards those requests
   // to the Render backend server-side, keeping all cookies same-origin.

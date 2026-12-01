@@ -265,6 +265,92 @@ const CounterSchema = new Schema<ICounter>(
 
 CounterSchema.index({ key: 1 }, { name: 'uniq_counter_key', unique: true });
 
+// ---------------------------------------------------------------------------
+// Workday Template — reusable team-level working schedule definitions.
+// ---------------------------------------------------------------------------
+export interface IWorkdayTemplate {
+  name: string;
+  timezone: string;
+  workingDays: number[];
+  weeklyOffDays: number[];
+  workdayStart: string;
+  workdayEnd: string;
+  breakDurationMinutes: number;
+  description?: string;
+  isActive: boolean;
+  isDeleted: boolean;
+  deletedAt?: Date | null;
+}
+
+const WorkdayTemplateSchema = new Schema<IWorkdayTemplate>(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    timezone: { type: String, required: true, default: 'Asia/Kolkata' },
+    workingDays: {
+      type: [Number],
+      required: true,
+      validate: {
+        validator: (arr: number[]) =>
+          Array.isArray(arr) && arr.length >= 1 && arr.every((d) => d >= 0 && d <= 6),
+        message: 'workingDays must contain 1-7 valid day indexes (0-6).',
+      },
+    },
+    weeklyOffDays: { type: [Number], required: true, default: [0] },
+    workdayStart: { type: String, required: true, validate: TIME_HHMM_VALIDATOR, default: '09:30' },
+    workdayEnd: { type: String, required: true, validate: TIME_HHMM_VALIDATOR, default: '18:30' },
+    breakDurationMinutes: { type: Number, min: 0, max: 180, default: 60 },
+    description: { type: String, trim: true, maxlength: 300 },
+    isActive: { type: Boolean, default: true },
+    isDeleted: { type: Boolean, default: false },
+    deletedAt: { type: Date, default: null },
+  },
+  { timestamps: true, collection: 'workday_templates' }
+);
+
+WorkdayTemplateSchema.index(
+  { name: 1 },
+  {
+    name: 'uniq_active_workday_template_name',
+    unique: true,
+    partialFilterExpression: { isDeleted: false },
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Holiday Calendar — groups individual holidays for assignment to teams.
+// ---------------------------------------------------------------------------
+export interface IHolidayCalendar {
+  name: string;
+  year: number;
+  holidayIds: Types.ObjectId[];
+  description?: string;
+  isActive: boolean;
+  isDeleted: boolean;
+  deletedAt?: Date | null;
+}
+
+const HolidayCalendarSchema = new Schema<IHolidayCalendar>(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    year: { type: Number, required: true, min: 2020, max: 2100 },
+    holidayIds: { type: [Schema.Types.ObjectId], ref: 'Holiday', default: [] },
+    description: { type: String, trim: true, maxlength: 300 },
+    isActive: { type: Boolean, default: true },
+    isDeleted: { type: Boolean, default: false },
+    deletedAt: { type: Date, default: null },
+  },
+  { timestamps: true, collection: 'holiday_calendars' }
+);
+
+HolidayCalendarSchema.index(
+  { name: 1, year: 1 },
+  {
+    name: 'uniq_active_holiday_calendar_name_year',
+    unique: true,
+    partialFilterExpression: { isDeleted: false },
+  }
+);
+
 export const SystemSettingsModel =
   mongoose.models.SystemSettings ||
   mongoose.model<ISystemSettings>('SystemSettings', SystemSettingsSchema);
@@ -272,3 +358,9 @@ export const HolidayModel =
   mongoose.models.Holiday || mongoose.model<IHoliday>('Holiday', HolidaySchema);
 export const CounterModel =
   mongoose.models.Counter || mongoose.model<ICounter>('Counter', CounterSchema);
+export const WorkdayTemplateModel =
+  mongoose.models.WorkdayTemplate ||
+  mongoose.model<IWorkdayTemplate>('WorkdayTemplate', WorkdayTemplateSchema);
+export const HolidayCalendarModel =
+  mongoose.models.HolidayCalendar ||
+  mongoose.model<IHolidayCalendar>('HolidayCalendar', HolidayCalendarSchema);

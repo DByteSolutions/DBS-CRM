@@ -1,55 +1,309 @@
 'use client';
 
-import React, { useState } from 'react';
-import { X, Plus, Calendar, DollarSign, User, FolderKanban } from 'lucide-react';
-import { createProject } from '@/lib/projectsApi';
+import React, { useEffect, useRef, useState } from 'react';
+import { X, FolderKanban, Search, Loader2, Link2 } from 'lucide-react';
+import {
+  createProject,
+  createProjectTask,
+  createProjectActivity,
+  assignProjectResource,
+} from '@/lib/projectsApi';
+import { fetchClients, fetchClientById } from '@/lib/clientsApi';
+import { fetchDeals, fetchDealById, DealRecord } from '@/lib/dealsApi';
+import { fetchEmployeesList } from '@/lib/leadsApi';
+import { IClientAccount } from '@/types/clients';
+import { formatINR } from '@/lib/currency';
 
 interface CreateProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  prefill?: {
+    clientId?: string;
+    clientName?: string;
+    originatingDealId?: string;
+    title?: string;
+    description?: string;
+    budgetRupees?: number;
+  };
 }
 
-export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProjectModalProps) {
+interface SelectedClient {
+  id: string;
+  name: string;
+  code?: string;
+}
+
+interface EmployeeOption {
+  _id: string;
+  fullName: string;
+  designation?: string;
+}
+
+const PROJECT_TYPE_OPTIONS = [
+  'Web Development',
+  'Mobile Applications',
+  'CRM Implementation',
+  'IT Consulting',
+  'Maintenance & Support',
+  'Others',
+];
+
+const PROJECT_STATUS_OPTIONS = ['Planning', 'In Progress', 'At Risk', 'Completed', 'On Hold'];
+const PROJECT_PRIORITY_OPTIONS = ['High', 'Medium', 'Low'];
+
+function toISODate(offsetDays: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return d.toISOString().slice(0, 10);
+}
+
+export function CreateProjectModal({ isOpen, onClose, onSuccess, prefill }: CreateProjectModalProps) {
   const [title, setTitle] = useState('');
-  const [clientName, setClientName] = useState('Nexora Tech Pvt. Ltd.');
+  const [selectedClient, setSelectedClient] = useState<SelectedClient | null>(null);
+  const [clientQuery, setClientQuery] = useState('');
+  const [clientOptions, setClientOptions] = useState<IClientAccount[]>([]);
+  const [clientsTotal, setClientsTotal] = useState(0);
+  const [clientsLoading, setClientsLoading] = useState(false);
+  const [clientsError, setClientsError] = useState<string | null>(null);
+  const [showClientList, setShowClientList] = useState(false);
+  const clientRequestSeq = useRef(0);
+
+  const [originatingDealId, setOriginatingDealId] = useState<string | undefined>();
+  const [originatingDeal, setOriginatingDeal] = useState<DealRecord | null>(null);
+  const [wonDeals, setWonDeals] = useState<DealRecord[]>([]);
+  const [dealsLoading, setDealsLoading] = useState(false);
+
   const [projectType, setProjectType] = useState('Web Development');
-  const [projectManagerName, setProjectManagerName] = useState('Aman Sharma');
+  const [projectManagerId, setProjectManagerId] = useState('');
+  const [projectManagerName, setProjectManagerName] = useState('');
+  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [status, setStatus] = useState('Planning');
   const [priority, setPriority] = useState('Medium');
-  const [budgetRupees, setBudgetRupees] = useState(500000);
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
-  const [deadline, setDeadline] = useState(new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
+  const [budgetRupees, setBudgetRupees] = useState<number | ''>('');
+  const [startDate, setStartDate] = useState(toISODate(0));
+  const [deadline, setDeadline] = useState(toISODate(60));
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  if (!isOpen) return null;
+  const prefillClientId = prefill?.clientId;
+  const prefillClientName = prefill?.clientName;
+  const prefillDealId = prefill?.originatingDealId;
+  const prefillTitle = prefill?.title;
+  const prefillDescription = prefill?.description;
+  const prefillBudget = prefill?.budgetRupees;
+
+  // Reset + hydrate whenever the modal opens.
+  useEffect(() => {
+    if (!isOpen) return;
+    setTitle(prefillTitle || '');
+    setDescription(prefillDescription || '');
+    setBudgetRupees(prefillBudget ?? '');
+    setProjectType('Web Development');
+    setStatus('Planning');
+    setPriority('Medium');
+    setStartDate(toISODate(0));
+    setDeadline(toISODate(60));
+    setSelectedClient(null);
+    setClientQuery('');
+    setClientOptions([]);
+    setClientsError(null);
+    setShowClientList(false);
+    setOriginatingDealId(prefillDealId);
+    setOriginatingDeal(null);
+    setProjectManagerId('');
+    setProjectManagerName('');
+    setSubmitting(false);
+    setError(null);
+
+    fetchEmployeesList()
+      .then((list) => {
+        setEmployees(list);
+        if (list.length > 0) {
+          setProjectManagerId((prev) => prev || list[0]._id);
+          setProjectManagerName((prev) => prev || list[0].fullName);
+        }
+      })
+      .catch(() => setEmployees([]));
+
+    setDealsLoading(true);
+    fetchDeals({ status: 'Won', limit: 100 })
+      .then((res) => {
+        const linked = (res.deals || []).filter(
+          (d) => d.clientId || (d as any).convertedClientId
+        );
+        setWonDeals(linked);
+      })
+      .catch(() => setWonDeals([]))
+      .finally(() => setDealsLoading(false));
+
+    if (prefillClientId) {
+      fetchClientById(prefillClientId)
+        .then((c) =>
+          setSelectedClient({ id: String(c._id), name: c.companyName, code: c.clientCode })
+        )
+        .catch(() => {
+          if (prefillClientName) {
+            setSelectedClient({ id: prefillClientId, name: prefillClientName });
+          }
+        });
+    }
+
+    if (prefillDealId) {
+      fetchDealById(prefillDealId)
+        .then((res) => setOriginatingDeal(res.deal))
+        .catch(() => setOriginatingDeal(null));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  // Server-side client search (debounced).
+  useEffect(() => {
+    if (!isOpen) return;
+    const seq = ++clientRequestSeq.current;
+    const q = clientQuery.trim();
+    setClientsLoading(true);
+    setClientsError(null);
+    const timer = setTimeout(() => {
+      fetchClients({
+        search: q || undefined,
+        limit: 20,
+        sortBy: 'companyName',
+        sortOrder: 'asc',
+      })
+        .then((res) => {
+          if (seq !== clientRequestSeq.current) return;
+          setClientOptions(res.clients || []);
+          setClientsTotal(res.pagination?.total ?? (res.clients || []).length);
+        })
+        .catch((err) => {
+          if (seq !== clientRequestSeq.current) return;
+          setClientsError(err?.message || 'Failed to load client accounts.');
+          setClientOptions([]);
+          setClientsTotal(0);
+        })
+        .finally(() => {
+          if (seq === clientRequestSeq.current) setClientsLoading(false);
+        });
+    }, q ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [isOpen, clientQuery]);
+
+  const selectClient = (client: IClientAccount) => {
+    setSelectedClient({
+      id: String(client._id),
+      name: client.companyName,
+      code: client.clientCode,
+    });
+    setClientQuery('');
+    setShowClientList(false);
+  };
+
+  const clearClient = () => {
+    setSelectedClient(null);
+    setClientQuery('');
+  };
+
+  const handleDealChange = async (dealId: string) => {
+    if (!dealId) {
+      setOriginatingDealId(undefined);
+      setOriginatingDeal(null);
+      return;
+    }
+    const deal = wonDeals.find((d) => String(d._id) === dealId) || null;
+    setOriginatingDealId(dealId || undefined);
+    setOriginatingDeal(deal);
+    if (!deal) return;
+
+    const dealClientId = deal.clientId || (deal as any).convertedClientId;
+    if (dealClientId) {
+      try {
+        const c = await fetchClientById(String(dealClientId));
+        setSelectedClient({ id: String(c._id), name: c.companyName, code: c.clientCode });
+        setClientQuery('');
+      } catch {
+        // Client lookup failed — user can still pick manually; backend validates.
+      }
+    }
+    if (deal.dealValueRupees) {
+      setBudgetRupees(deal.dealValueRupees);
+    }
+    if (!title.trim()) {
+      setTitle(deal.title);
+    }
+  };
+
+  const clearOriginatingDeal = () => {
+    setOriginatingDealId(undefined);
+    setOriginatingDeal(null);
+  };
+
+  const handleManagerChange = (employeeId: string) => {
+    setProjectManagerId(employeeId);
+    const emp = employees.find((e) => e._id === employeeId);
+    setProjectManagerName(emp?.fullName || '');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+
+    if (!title.trim()) {
+      setError('Project title is required.');
+      return;
+    }
+    if (!selectedClient) {
+      setError('Please select a client account from Client Management.');
+      return;
+    }
+    if (!projectManagerId) {
+      setError('Please select a Project Manager.');
+      return;
+    }
+    if (!startDate) {
+      setError('Start date is required.');
+      return;
+    }
+    if (!deadline) {
+      setError('Due date is required.');
+      return;
+    }
+    if (deadline < startDate) {
+      setError('Due date cannot be earlier than the start date.');
+      return;
+    }
+
     try {
       setSubmitting(true);
+      setError(null);
       await createProject({
-        title,
-        clientName,
+        title: title.trim(),
+        clientId: selectedClient.id,
+        clientName: selectedClient.name,
+        originatingDealId: originatingDealId || undefined,
         projectType,
+        projectManagerId,
         projectManagerName,
         status,
         priority,
-        budgetPaise: budgetRupees * 100,
+        budgetPaise:
+          budgetRupees === '' ? 0 : Math.round(Number(budgetRupees) * 100),
         startDate,
         deadline,
-        description,
+        description: description.trim() || undefined,
+        requirements: description.trim() ? [description.trim()] : [],
       });
       onSuccess();
       onClose();
-    } catch (err) {
-      console.error('Failed to create project:', err);
-      alert('Failed to create project. Please verify inputs.');
+    } catch (err: any) {
+      setError(err?.message || 'Failed to create project. Please verify inputs.');
     } finally {
       setSubmitting(false);
     }
   };
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
@@ -70,6 +324,65 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
+          {error && (
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+              <X className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Originating Won Opportunity (optional) */}
+          {originatingDeal ? (
+            <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <Link2 className="w-4 h-4 text-indigo-600 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-indigo-900 truncate">
+                    {originatingDeal.dealCode}: {originatingDeal.title}
+                  </p>
+                  <p className="text-[10px] text-indigo-600">
+                    Won opportunity{originatingDeal.companyName ? ` • ${originatingDeal.companyName}` : ''}
+                    {originatingDeal.dealValueRupees ? ` • ${formatINR(originatingDeal.dealValueRupees)}` : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={clearOriginatingDeal}
+                className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 shrink-0"
+              >
+                Remove
+              </button>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-slate-700 font-semibold mb-1">
+                Originating Won Opportunity (optional)
+              </label>
+              <select
+                value={originatingDealId || ''}
+                onChange={(e) => handleDealChange(e.target.value)}
+                disabled={dealsLoading}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none disabled:opacity-60"
+              >
+                <option value="">
+                  {dealsLoading ? 'Loading won opportunities…' : '-- No originating opportunity (Direct Project) --'}
+                </option>
+                {originatingDealId &&
+                  !wonDeals.some((d) => String(d._id) === originatingDealId) && (
+                    <option value={originatingDealId}>
+                      Linked opportunity (details unavailable)
+                    </option>
+                  )}
+                {wonDeals.map((d) => (
+                  <option key={d._id} value={d._id}>
+                    {d.dealCode}: {d.title} ({d.companyName || 'Client'}) — {formatINR(d.dealValueRupees)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div>
             <label className="block text-slate-700 font-semibold mb-1">Project Title *</label>
             <input
@@ -83,24 +396,85 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
+            <div className="relative">
               <label className="block text-slate-700 font-semibold mb-1">Client Company *</label>
-              <select
-                value={clientName}
-                onChange={(e) => setClientName(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              >
-                <option value="Nexora Tech Pvt. Ltd.">Nexora Tech Pvt. Ltd.</option>
-                <option value="UrbanHub Retail">UrbanHub Retail</option>
-                <option value="TravelExpertz Pvt. Ltd.">TravelExpertz Pvt. Ltd.</option>
-                <option value="HealSphere Wellness">HealSphere Wellness</option>
-                <option value="CricketAdda">CricketAdda</option>
-                <option value="Glaars Logistics">Glaars Logistics</option>
-                <option value="Villa B on the Sea">Villa B on the Sea</option>
-                <option value="Bharatronix Pvt. Ltd.">Bharatronix Pvt. Ltd.</option>
-                <option value="Yatra Expertz">Yatra Expertz</option>
-                <option value="Acme Corporation">Acme Corporation</option>
-              </select>
+              {selectedClient && (
+                <div className="mb-1.5 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold max-w-full">
+                  <span className="truncate">
+                    {selectedClient.name}
+                    {selectedClient.code ? ` (${selectedClient.code})` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearClient}
+                    className="text-emerald-600 hover:text-emerald-800 font-bold"
+                    aria-label="Clear selected client"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={clientQuery}
+                  onChange={(e) => {
+                    setClientQuery(e.target.value);
+                    setShowClientList(true);
+                  }}
+                  onFocus={() => setShowClientList(true)}
+                  onBlur={() => setTimeout(() => setShowClientList(false), 150)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setShowClientList(false);
+                  }}
+                  placeholder={
+                    selectedClient ? 'Search to change client…' : 'Search client accounts…'
+                  }
+                  className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                />
+              </div>
+              {showClientList && (
+                <div className="absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-56 overflow-y-auto">
+                  {clientsLoading ? (
+                    <div className="px-3 py-3 text-slate-400 flex items-center gap-2">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Loading client accounts…</span>
+                    </div>
+                  ) : clientsError ? (
+                    <div className="px-3 py-3 text-rose-600">{clientsError}</div>
+                  ) : clientOptions.length === 0 ? (
+                    <div className="px-3 py-3 text-slate-400">
+                      No client accounts found{clientQuery.trim() ? ` for "${clientQuery.trim()}"` : ''}.
+                    </div>
+                  ) : (
+                    <>
+                      {clientOptions.map((c) => (
+                        <button
+                          key={c._id}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            selectClient(c);
+                          }}
+                          className="w-full text-left px-3 py-2 hover:bg-blue-50 flex items-center justify-between gap-2 border-b border-slate-50 last:border-0"
+                        >
+                          <span className="font-semibold text-slate-800 truncate">{c.companyName}</span>
+                          <span className="text-[10px] text-slate-400 shrink-0">
+                            {c.clientCode}
+                            {c.location ? ` • ${c.location}` : ''}
+                          </span>
+                        </button>
+                      ))}
+                      {clientsTotal > clientOptions.length && (
+                        <div className="px-3 py-2 text-[10px] text-slate-400 border-t border-slate-100">
+                          Showing {clientOptions.length} of {clientsTotal} — type to search.
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             <div>
@@ -110,31 +484,30 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
                 onChange={(e) => setProjectType(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
               >
-                <option value="Web Development">Web Development</option>
-                <option value="Mobile Applications">Mobile Applications</option>
-                <option value="CRM Implementation">CRM Implementation</option>
-                <option value="IT Consulting">IT Consulting</option>
-                <option value="Maintenance & Support">Maintenance & Support</option>
-                <option value="Others">Others</option>
+                {PROJECT_TYPE_OPTIONS.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-slate-700 font-semibold mb-1">Project Manager</label>
+              <label className="block text-slate-700 font-semibold mb-1">Project Manager *</label>
               <select
-                value={projectManagerName}
-                onChange={(e) => setProjectManagerName(e.target.value)}
+                value={projectManagerId}
+                onChange={(e) => handleManagerChange(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
               >
-                <option value="Aman Sharma">Aman Sharma</option>
-                <option value="Neha Rao">Neha Rao</option>
-                <option value="Vikram Khanna">Vikram Khanna</option>
-                <option value="Rohan Kumar">Rohan Kumar</option>
-                <option value="Nikhil Gupta">Nikhil Gupta</option>
-                <option value="Priya Sharma">Priya Sharma</option>
-                <option value="Aman Saini">Aman Saini</option>
+                <option value="">Select manager…</option>
+                {employees.map((emp) => (
+                  <option key={emp._id} value={emp._id}>
+                    {emp.fullName}
+                    {emp.designation ? ` — ${emp.designation}` : ''}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -145,11 +518,11 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
                 onChange={(e) => setStatus(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
               >
-                <option value="Planning">Planning</option>
-                <option value="In Progress">In Progress</option>
-                <option value="At Risk">At Risk</option>
-                <option value="Completed">Completed</option>
-                <option value="On Hold">On Hold</option>
+                {PROJECT_STATUS_OPTIONS.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -160,9 +533,11 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
                 onChange={(e) => setPriority(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
               >
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
-                <option value="Low">Low</option>
+                {PROJECT_PRIORITY_OPTIONS.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -172,24 +547,34 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
               <label className="block text-slate-700 font-semibold mb-1">Budget (₹ INR)</label>
               <input
                 type="number"
+                min="0"
+                step="1000"
                 value={budgetRupees}
-                onChange={(e) => setBudgetRupees(Number(e.target.value))}
+                onChange={(e) => setBudgetRupees(e.target.value === '' ? '' : Number(e.target.value))}
+                placeholder="e.g. 1850000"
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
+              {typeof budgetRupees === 'number' && budgetRupees > 0 && (
+                <span className="text-[10px] text-emerald-600 font-semibold block mt-0.5">
+                  {formatINR(budgetRupees)}
+                </span>
+              )}
             </div>
             <div>
-              <label className="block text-slate-700 font-semibold mb-1">Start Date</label>
+              <label className="block text-slate-700 font-semibold mb-1">Start Date *</label>
               <input
                 type="date"
+                required
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-slate-700 font-semibold mb-1">Due Date</label>
+              <label className="block text-slate-700 font-semibold mb-1">Due Date *</label>
               <input
                 type="date"
+                required
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
@@ -729,6 +1114,7 @@ interface AddTaskModalProps {
   onClose: () => void;
   onSuccess?: () => void;
   defaultStatus?: string;
+  projectId?: string;
 }
 
 export function AddTaskModal({
@@ -736,6 +1122,7 @@ export function AddTaskModal({
   onClose,
   onSuccess,
   defaultStatus = 'To Do',
+  projectId = 'PRJ-2026-001',
 }: AddTaskModalProps) {
   const [taskTitle, setTaskTitle] = useState('');
   const [projectName, setProjectName] = useState('Nexora CRM Implementation');
@@ -743,14 +1130,31 @@ export function AddTaskModal({
   const [status, setStatus] = useState(defaultStatus);
   const [priority, setPriority] = useState('Medium');
   const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10));
+  const [submitting, setSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskTitle.trim()) return;
-    onSuccess?.();
-    onClose();
+    try {
+      setSubmitting(true);
+      await createProjectTask(projectId, {
+        title: taskTitle.trim(),
+        status,
+        priority,
+        assignedToName: assignee,
+        dueDate,
+      });
+      setTaskTitle('');
+      onSuccess?.();
+      onClose();
+    } catch (err) {
+      console.error('Failed to create task:', err);
+      alert('Failed to create task. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -858,10 +1262,10 @@ export function AddTaskModal({
             </button>
             <button
               type="submit"
-              disabled={!taskTitle.trim()}
+              disabled={!taskTitle.trim() || submitting}
               className="px-4 py-1.5 font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition disabled:opacity-50"
             >
-              Add Task
+              {submitting ? 'Adding...' : 'Add Task'}
             </button>
           </div>
         </form>
@@ -877,25 +1281,53 @@ interface AddActivityModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
+  projectId?: string;
 }
+
+const ACTIVITY_TYPE_MAP: Record<string, string> = {
+  'Status Update': 'status',
+  'Milestone Completed': 'milestone',
+  'Client Approval': 'client_approval',
+  'Team Assigned': 'assigned',
+  'Task Overdue': 'task_overdue',
+};
 
 export function AddActivityModal({
   isOpen,
   onClose,
   onSuccess,
+  projectId = 'PRJ-2026-001',
 }: AddActivityModalProps) {
   const [activityTitle, setActivityTitle] = useState('');
   const [type, setType] = useState('Status Update');
   const [description, setDescription] = useState('');
   const [member, setMember] = useState('Aman Sharma');
+  const [submitting, setSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activityTitle.trim()) return;
-    onSuccess?.();
-    onClose();
+    try {
+      setSubmitting(true);
+      await createProjectActivity(projectId, {
+        title: activityTitle.trim(),
+        type: ACTIVITY_TYPE_MAP[type] || 'general',
+        description,
+        authorName: member,
+        authorRole: 'Team Member',
+      });
+      setActivityTitle('');
+      setDescription('');
+      onSuccess?.();
+      onClose();
+    } catch (err) {
+      console.error('Failed to log activity:', err);
+      alert('Failed to log activity. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -995,24 +1427,41 @@ interface AssignResourceModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
+  projectId?: string;
 }
 
 export function AssignResourceModal({
   isOpen,
   onClose,
   onSuccess,
+  projectId = 'PRJ-2026-001',
 }: AssignResourceModalProps) {
   const [employee, setEmployee] = useState('Aman Sharma');
   const [project, setProject] = useState('Nexora CRM Implementation');
   const [role, setRole] = useState('Project Manager');
   const [hours, setHours] = useState(40);
+  const [submitting, setSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSuccess?.();
-    onClose();
+    if (!employee.trim()) return;
+    try {
+      setSubmitting(true);
+      await assignProjectResource(projectId, {
+        name: employee.trim(),
+        role,
+        allocatedHoursPerWeek: hours,
+      });
+      onSuccess?.();
+      onClose();
+    } catch (err) {
+      console.error('Failed to assign resource:', err);
+      alert('Failed to assign resource. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -1089,9 +1538,10 @@ export function AssignResourceModal({
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition"
+              disabled={!employee.trim() || submitting}
+              className="px-4 py-1.5 font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition disabled:opacity-50"
             >
-              Assign Resource
+              {submitting ? 'Assigning...' : 'Assign Resource'}
             </button>
           </div>
         </form>

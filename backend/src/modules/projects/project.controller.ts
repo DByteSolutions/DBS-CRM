@@ -77,6 +77,24 @@ export const updateTaskStatusController = asyncHandler(async (req: Request, res:
   sendSuccess(req, res, result);
 });
 
+export const createProjectTaskController = asyncHandler(async (req: Request, res: Response) => {
+  const actor = toActorContext(req);
+  const result = await service.createProjectTask(req.params.id, req.body, actor);
+  sendCreated(req, res, result, 'Task created successfully');
+});
+
+export const createProjectActivityController = asyncHandler(async (req: Request, res: Response) => {
+  const actor = toActorContext(req);
+  const result = await service.createProjectActivity(req.params.id, req.body, actor);
+  sendCreated(req, res, result, 'Activity created successfully');
+});
+
+export const assignProjectMemberController = asyncHandler(async (req: Request, res: Response) => {
+  const actor = toActorContext(req);
+  const result = await service.assignProjectMember(req.params.id, req.body, actor);
+  sendCreated(req, res, result, 'Resource assigned successfully');
+});
+
 export const getGanttDataController = asyncHandler(async (req: Request, res: Response) => {
   const actor = toActorContext(req);
   const result = await service.getGanttData(req.params.id, actor);

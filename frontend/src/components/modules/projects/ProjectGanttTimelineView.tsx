@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   FolderKanban,
   Calendar,
@@ -25,6 +26,79 @@ import {
 import { fetchProjectGantt } from '@/lib/projectsApi';
 import { GanttBoardResponse } from '@/types/projects';
 
+const DEFAULT_ACTIVITIES = [
+  {
+    activityId: 'act-001',
+    type: 'started',
+    title: 'Project Started',
+    description: 'Project "Nexora CRM Implementation" created and kickoff completed.',
+    timestamp: 'Jan 05, 2026 10:30 AM',
+    authorName: 'Aman Sharma',
+    authorInitials: 'AS',
+    authorRole: 'Project Manager',
+  },
+  {
+    activityId: 'act-002',
+    type: 'assigned',
+    title: 'Team Assigned',
+    description: 'Project team assigned: Neha Rao, Vikram Khanna, Priya Sharma and 2 others.',
+    timestamp: 'Jan 06, 2026 04:15 PM',
+    authorName: 'Aman Sharma',
+    authorInitials: 'AS',
+    authorRole: 'Project Manager',
+  },
+  {
+    activityId: 'act-003',
+    type: 'milestone',
+    title: 'Milestone Completed',
+    description: '"Project Plan & Approval" milestone marked as completed.',
+    timestamp: 'Jan 16, 2026 11:50 AM',
+    authorName: 'Neha Rao',
+    authorInitials: 'NR',
+    authorRole: 'Business Analyst',
+  },
+  {
+    activityId: 'act-004',
+    type: 'status',
+    title: 'Status Update',
+    description: 'Project status updated from "Planning" to "In Progress".',
+    timestamp: 'Feb 02, 2026 09:30 AM',
+    authorName: 'Aman Sharma',
+    authorInitials: 'AS',
+    authorRole: 'Project Manager',
+  },
+  {
+    activityId: 'act-005',
+    type: 'task_overdue',
+    title: 'Task Overdue',
+    description: '"Data Migration" is at risk of delay (was due Feb 09, 2026).',
+    timestamp: 'Feb 09, 2026 05:20 PM',
+    authorName: 'Vikram Khanna',
+    authorInitials: 'VK',
+    authorRole: 'Tech Lead',
+  },
+  {
+    activityId: 'act-006',
+    type: 'task_completed',
+    title: 'Task Completed',
+    description: '"CRM Setup & Configuration" completed (100%).',
+    timestamp: 'Feb 12, 2026 02:40 PM',
+    authorName: 'Priya Sharma',
+    authorInitials: 'PS',
+    authorRole: 'Developer',
+  },
+  {
+    activityId: 'act-007',
+    type: 'client_approval',
+    title: 'Client Approval',
+    description: 'Client (Nexora Tech Pvt. Ltd.) approved the configuration and is satisfied with the progress.',
+    timestamp: 'Feb 14, 2026 04:00 PM',
+    authorName: 'Client - Sanjay Mehta',
+    authorInitials: 'CS',
+    authorRole: 'Nexora Tech Pvt. Ltd.',
+  },
+];
+
 interface ProjectGanttTimelineViewProps {
   onTabChange: (tab: 'projects' | 'kanban' | 'gantt' | 'timeline' | 'resources') => void;
   onOpenAddActivity?: () => void;
@@ -39,8 +113,17 @@ export function ProjectGanttTimelineView({
   const [criticalPath, setCriticalPath] = useState<boolean>(true);
   const [collapsedPhases, setCollapsedPhases] = useState<Record<string, boolean>>({});
   const [selectedEventType, setSelectedEventType] = useState<string>('All Events');
+  const [selectedMember, setSelectedMember] = useState<string>('All Members');
+  const [isFiltersOpen, setIsFiltersOpen] = useState<boolean>(false);
+  const [showPhases, setShowPhases] = useState<boolean>(true);
+  const [showTasks, setShowTasks] = useState<boolean>(true);
+  const [showMilestones, setShowMilestones] = useState<boolean>(true);
+
+  const router = useRouter();
+  const chartRef = useRef<HTMLDivElement | null>(null);
 
   const projectId = 'PRJ-2026-001';
+  const projectDetailHref = `/projects/${data?.project?._id || 'PRJ-2026-001'}`;
 
   useEffect(() => {
     fetchProjectGantt(projectId)
@@ -109,6 +192,82 @@ export function ProjectGanttTimelineView({
     { label: 'W12', sub: 'Mar 23', month: 'Mar 2026' },
     { label: 'W13', sub: 'Mar 30', month: 'Mar 2026' },
   ];
+
+  const timelineColumns = useMemo<Array<{ label: string; sub: string; isToday?: boolean }>>(() => {
+    if (viewUnit === 'Month') {
+      return [
+        { label: 'Jan', sub: '2026' },
+        { label: 'Feb', sub: '2026' },
+        { label: 'Mar', sub: '2026' },
+        { label: 'Apr', sub: '2026' },
+      ];
+    }
+    if (viewUnit === 'Day') {
+      return Array.from({ length: 14 }, (_, i) => {
+        const d = new Date(2026, 0, 5 + i);
+        return {
+          label: `D${i + 1}`,
+          sub: `${d.toLocaleString('en-US', { month: 'short' })} ${d.getDate()}`,
+        };
+      });
+    }
+    return WEEKS.map((w) => ({ label: w.label, sub: w.sub, isToday: w.isToday }));
+  }, [viewUnit]);
+
+  const activities = data?.activities && data.activities.length > 0 ? data.activities : DEFAULT_ACTIVITIES;
+
+  const filteredActivities = useMemo(() => {
+    return activities.filter((act) => {
+      const matchesType = selectedEventType === 'All Events' || act.type === selectedEventType;
+      const matchesMember =
+        selectedMember === 'All Members' || act.authorName === selectedMember;
+      return matchesType && matchesMember;
+    });
+  }, [activities, selectedEventType, selectedMember]);
+
+  const cpRing = criticalPath ? 'ring-2 ring-amber-400 ring-offset-1' : '';
+
+  const handleDownload = () => {
+    const rows = [
+      ['#', 'Task / Phase', 'Type', 'Start Date', 'End Date', 'Duration', 'Progress'],
+      ['1', 'Project Initiation', 'Phase', 'Jan 05, 2026', 'Jan 16, 2026', '10 days', '100%'],
+      ['1.1', 'Kickoff Meeting', 'Task', 'Jan 05, 2026', 'Jan 05, 2026', '1 day', '100%'],
+      ['1.2', 'Requirements Gathering', 'Task', 'Jan 06, 2026', 'Jan 12, 2026', '5 days', '100%'],
+      ['1.3', 'Project Plan & Approval', 'Milestone', 'Jan 16, 2026', 'Jan 16, 2026', '1 day', '100%'],
+      ['2', 'Development & Configuration', 'Phase', 'Jan 19, 2026', 'Feb 20, 2026', '25 days', '68%'],
+      ['2.1', 'CRM Setup & Configuration', 'Task', 'Jan 19, 2026', 'Jan 30, 2026', '10 days', '100%'],
+      ['2.2', 'Customization & Integrations', 'Task', 'Feb 02, 2026', 'Feb 13, 2026', '10 days', '60%'],
+      ['2.3', 'Data Migration', 'Task', 'Feb 09, 2026', 'Feb 09, 2026', '10 days', '40%'],
+      ['3', 'Testing & UAT', 'Phase', 'Feb 23, 2026', 'Mar 06, 2026', '10 days', '0%'],
+      ['3.1', 'System Testing', 'Task', 'Feb 23, 2026', 'Feb 27, 2026', '5 days', '0%'],
+      ['3.2', 'User Acceptance Testing (UAT)', 'Task', 'Mar 02, 2026', 'Mar 06, 2026', '5 days', '0%'],
+      ['4', 'Deployment & Go-Live', 'Phase', 'Mar 09, 2026', 'Mar 20, 2026', '10 days', '0%'],
+      ['4.1', 'Production Deployment', 'Task', 'Mar 09, 2026', 'Mar 13, 2026', '5 days', '0%'],
+      ['4.2', 'Go-Live & Project Closure', 'Milestone', 'Mar 20, 2026', 'Mar 20, 2026', '1 day', '0%'],
+    ];
+    const csv = rows.map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'project-schedule.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await chartRef.current?.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (err) {
+      console.error('Fullscreen toggle failed:', err);
+    }
+  };
 
   return (
     <div className="space-y-5 pb-20">
@@ -191,7 +350,7 @@ export function ProjectGanttTimelineView({
           Tasks
         </button>
         <button
-          onClick={() => alert('Milestones Tab')}
+          onClick={() => router.push(`${projectDetailHref}?tab=milestones`)}
           className="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-medium"
         >
           Milestones
@@ -208,25 +367,25 @@ export function ProjectGanttTimelineView({
           Gantt & Timeline
         </button>
         <button
-          onClick={() => alert('Documents Tab')}
+          onClick={() => router.push(`${projectDetailHref}?tab=documents`)}
           className="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-medium"
         >
           Documents
         </button>
         <button
-          onClick={() => alert('Budget Tab')}
+          onClick={() => router.push(`${projectDetailHref}?tab=budget`)}
           className="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-medium"
         >
           Budget
         </button>
         <button
-          onClick={() => alert('Activities Tab')}
+          onClick={() => router.push(`${projectDetailHref}?tab=activities`)}
           className="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-medium"
         >
           Activities
         </button>
         <button
-          onClick={() => alert('History Tab')}
+          onClick={() => router.push(`${projectDetailHref}?tab=history`)}
           className="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-medium"
         >
           History
@@ -234,7 +393,7 @@ export function ProjectGanttTimelineView({
       </div>
 
       {/* 3. Upper Section: Project Schedule (Gantt Chart) */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <div ref={chartRef} className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
         {/* Gantt Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 bg-slate-50/50">
           <div className="flex items-center gap-3">
@@ -260,13 +419,50 @@ export function ProjectGanttTimelineView({
               <span>Jan 05, 2026 - Mar 31, 2026</span>
             </div>
 
-            <button
-              onClick={() => alert('Filter schedule')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] hover:bg-slate-50"
-            >
-              <Filter className="w-3 h-3 text-slate-400" />
-              <span>Filters</span>
-            </button>
+            <div className="relative">
+              <button
+                onClick={() => setIsFiltersOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] hover:bg-slate-50"
+              >
+                <Filter className="w-3 h-3 text-slate-400" />
+                <span>Filters</span>
+              </button>
+
+              {isFiltersOpen && (
+                <div className="absolute right-0 mt-1 w-44 bg-white rounded-xl shadow-xl border border-slate-100 py-2 px-3 z-30 text-[11px] space-y-2">
+                  <div className="font-semibold text-[10px] text-slate-400 uppercase tracking-wider">
+                    Show Rows
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={showPhases}
+                      onChange={(e) => setShowPhases(e.target.checked)}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span>Phases</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={showTasks}
+                      onChange={(e) => setShowTasks(e.target.checked)}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span>Tasks</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={showMilestones}
+                      onChange={(e) => setShowMilestones(e.target.checked)}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span>Milestones</span>
+                  </label>
+                </div>
+              )}
+            </div>
 
             <label className="flex items-center gap-1.5 cursor-pointer text-[11px]">
               <input
@@ -279,14 +475,14 @@ export function ProjectGanttTimelineView({
             </label>
 
             <button
-              onClick={() => alert('Download Schedule')}
+              onClick={handleDownload}
               className="p-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-500"
               title="Download"
             >
               <Download className="w-3.5 h-3.5" />
             </button>
             <button
-              onClick={() => alert('Fullscreen')}
+              onClick={handleFullscreen}
               className="p-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-500"
               title="Fullscreen"
             >
@@ -314,6 +510,7 @@ export function ProjectGanttTimelineView({
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   {/* Phase 1: Project Initiation */}
+                  {showPhases && (
                   <tr className="bg-slate-50/80 font-semibold text-slate-900 cursor-pointer" onClick={() => togglePhaseCollapse('p-1')}>
                     <td className="py-2 px-3 text-center text-slate-400">1</td>
                     <td className="py-2 px-3 flex items-center gap-1.5">
@@ -326,8 +523,10 @@ export function ProjectGanttTimelineView({
                     <td className="py-2 px-2 text-[11px]">10 days</td>
                     <td className="py-2 px-2 font-bold text-emerald-600">100%</td>
                   </tr>
-                  {!collapsedPhases['p-1'] && (
+                  )}
+                  {showPhases && !collapsedPhases['p-1'] && (
                     <>
+                      {showTasks && (
                       <tr className="hover:bg-slate-50">
                         <td className="py-1.5 px-3 text-center text-slate-400 text-[11px]">1.1</td>
                         <td className="py-1.5 px-3 pl-7 text-slate-700">Kickoff Meeting</td>
@@ -337,6 +536,8 @@ export function ProjectGanttTimelineView({
                         <td className="py-1.5 px-2 text-[11px] text-slate-500">1 day</td>
                         <td className="py-1.5 px-2 text-[11px] text-emerald-600 font-semibold">100%</td>
                       </tr>
+                      )}
+                      {showTasks && (
                       <tr className="hover:bg-slate-50">
                         <td className="py-1.5 px-3 text-center text-slate-400 text-[11px]">1.2</td>
                         <td className="py-1.5 px-3 pl-7 text-slate-700">Requirements Gathering</td>
@@ -346,6 +547,8 @@ export function ProjectGanttTimelineView({
                         <td className="py-1.5 px-2 text-[11px] text-slate-500">5 days</td>
                         <td className="py-1.5 px-2 text-[11px] text-emerald-600 font-semibold">100%</td>
                       </tr>
+                      )}
+                      {showMilestones && (
                       <tr className="hover:bg-slate-50">
                         <td className="py-1.5 px-3 text-center text-slate-400 text-[11px]">1.3</td>
                         <td className="py-1.5 px-3 pl-7 text-purple-700 font-medium flex items-center gap-1">
@@ -358,10 +561,12 @@ export function ProjectGanttTimelineView({
                         <td className="py-1.5 px-2 text-[11px] text-slate-500">1 day</td>
                         <td className="py-1.5 px-2 text-[11px] text-emerald-600 font-semibold">100%</td>
                       </tr>
+                      )}
                     </>
                   )}
 
                   {/* Phase 2: Development & Configuration */}
+                  {showPhases && (
                   <tr className="bg-slate-50/80 font-semibold text-slate-900 cursor-pointer" onClick={() => togglePhaseCollapse('p-2')}>
                     <td className="py-2 px-3 text-center text-slate-400">2</td>
                     <td className="py-2 px-3 flex items-center gap-1.5">
@@ -374,7 +579,8 @@ export function ProjectGanttTimelineView({
                     <td className="py-2 px-2 text-[11px]">25 days</td>
                     <td className="py-2 px-2 font-bold text-blue-600">68%</td>
                   </tr>
-                  {!collapsedPhases['p-2'] && (
+                  )}
+                  {showPhases && showTasks && !collapsedPhases['p-2'] && (
                     <>
                       <tr className="hover:bg-slate-50">
                         <td className="py-1.5 px-3 text-center text-slate-400 text-[11px]">2.1</td>
@@ -407,6 +613,7 @@ export function ProjectGanttTimelineView({
                   )}
 
                   {/* Phase 3: Testing & UAT */}
+                  {showPhases && (
                   <tr className="bg-slate-50/80 font-semibold text-slate-900 cursor-pointer" onClick={() => togglePhaseCollapse('p-3')}>
                     <td className="py-2 px-3 text-center text-slate-400">3</td>
                     <td className="py-2 px-3 flex items-center gap-1.5">
@@ -419,7 +626,8 @@ export function ProjectGanttTimelineView({
                     <td className="py-2 px-2 text-[11px]">10 days</td>
                     <td className="py-2 px-2 font-bold text-slate-400">0%</td>
                   </tr>
-                  {!collapsedPhases['p-3'] && (
+                  )}
+                  {showPhases && showTasks && !collapsedPhases['p-3'] && (
                     <>
                       <tr className="hover:bg-slate-50">
                         <td className="py-1.5 px-3 text-center text-slate-400 text-[11px]">3.1</td>
@@ -443,6 +651,7 @@ export function ProjectGanttTimelineView({
                   )}
 
                   {/* Phase 4: Deployment & Go-Live */}
+                  {showPhases && (
                   <tr className="bg-slate-50/80 font-semibold text-slate-900 cursor-pointer" onClick={() => togglePhaseCollapse('p-4')}>
                     <td className="py-2 px-3 text-center text-slate-400">4</td>
                     <td className="py-2 px-3 flex items-center gap-1.5">
@@ -455,8 +664,10 @@ export function ProjectGanttTimelineView({
                     <td className="py-2 px-2 text-[11px]">10 days</td>
                     <td className="py-2 px-2 font-bold text-slate-400">0%</td>
                   </tr>
-                  {!collapsedPhases['p-4'] && (
+                  )}
+                  {showPhases && !collapsedPhases['p-4'] && (
                     <>
+                      {showTasks && (
                       <tr className="hover:bg-slate-50">
                         <td className="py-1.5 px-3 text-center text-slate-400 text-[11px]">4.1</td>
                         <td className="py-1.5 px-3 pl-7 text-slate-700">Production Deployment</td>
@@ -466,6 +677,8 @@ export function ProjectGanttTimelineView({
                         <td className="py-1.5 px-2 text-[11px] text-slate-500">5 days</td>
                         <td className="py-1.5 px-2 text-[11px] text-slate-400">0%</td>
                       </tr>
+                      )}
+                      {showMilestones && (
                       <tr className="hover:bg-slate-50">
                         <td className="py-1.5 px-3 text-center text-slate-400 text-[11px]">4.2</td>
                         <td className="py-1.5 px-3 pl-7 text-purple-700 font-medium flex items-center gap-1">
@@ -478,6 +691,7 @@ export function ProjectGanttTimelineView({
                         <td className="py-1.5 px-2 text-[11px] text-slate-500">1 day</td>
                         <td className="py-1.5 px-2 text-[11px] text-slate-400">0%</td>
                       </tr>
+                      )}
                     </>
                   )}
                 </tbody>
@@ -487,8 +701,11 @@ export function ProjectGanttTimelineView({
             {/* Right 6 Columns: Gantt Visual Timeline Bars */}
             <div className="col-span-6 relative overflow-x-auto bg-white">
               {/* Timeline Header Weeks */}
-              <div className="grid grid-cols-13 border-b border-slate-200 bg-slate-50 text-center py-1">
-                {WEEKS.map((w, idx) => (
+              <div
+                className="border-b border-slate-200 bg-slate-50 text-center py-1 grid"
+                style={{ gridTemplateColumns: `repeat(${timelineColumns.length}, minmax(0, 1fr))` }}
+              >
+                {timelineColumns.map((w, idx) => (
                   <div
                     key={idx}
                     className={`border-r border-slate-100 px-1 py-1 relative ${
@@ -507,46 +724,58 @@ export function ProjectGanttTimelineView({
               </div>
 
               {/* Today Marker Red Vertical Line */}
-              <div
-                className="absolute top-10 bottom-0 border-r-2 border-dashed border-rose-500 z-10 pointer-events-none"
-                style={{ left: '42.3%' }}
-              />
+              {viewUnit === 'Week' && (
+                <div
+                  className="absolute top-10 bottom-0 border-r-2 border-dashed border-rose-500 z-10 pointer-events-none"
+                  style={{ left: '42.3%' }}
+                />
+              )}
 
               {/* Gantt Bars matching tree table rows */}
               <div className="divide-y divide-slate-100 relative">
                 {/* 1. Project Initiation bar */}
+                {showPhases && (
                 <div className="h-[37px] relative flex items-center px-1">
                   <div
-                    className="h-4 bg-emerald-500 rounded text-white text-[9px] font-bold flex items-center px-1.5 shadow-xs"
+                    className={`h-4 bg-emerald-500 rounded text-white text-[9px] font-bold flex items-center px-1.5 shadow-xs ${cpRing}`}
                     style={{ left: '2%', width: '15%', position: 'absolute' }}
                   >
                     ✓
                   </div>
                 </div>
-                {!collapsedPhases['p-1'] && (
+                )}
+                {showPhases && !collapsedPhases['p-1'] && (
                   <>
+                    {showTasks && (
                     <div className="h-[29px] relative flex items-center px-1">
                       <div className="h-3 bg-emerald-400 rounded text-[8px] text-white flex items-center px-1" style={{ left: '2%', width: '3%', position: 'absolute' }}>✓</div>
                     </div>
+                    )}
+                    {showTasks && (
                     <div className="h-[29px] relative flex items-center px-1">
                       <div className="h-3 bg-emerald-400 rounded" style={{ left: '5%', width: '9%', position: 'absolute' }} />
                     </div>
+                    )}
+                    {showMilestones && (
                     <div className="h-[29px] relative flex items-center px-1">
                       <div className="w-3 h-3 rotate-45 bg-purple-600 shadow-sm" style={{ left: '15%', position: 'absolute' }} />
                     </div>
+                    )}
                   </>
                 )}
 
                 {/* 2. Development & Configuration bar */}
+                {showPhases && (
                 <div className="h-[37px] relative flex items-center px-1">
                   <div
-                    className="h-4 bg-blue-600 rounded text-white text-[9px] font-semibold flex items-center px-2"
+                    className={`h-4 bg-blue-600 rounded text-white text-[9px] font-semibold flex items-center px-2 ${cpRing}`}
                     style={{ left: '17%', width: '38%', position: 'absolute' }}
                   >
                     68%
                   </div>
                 </div>
-                {!collapsedPhases['p-2'] && (
+                )}
+                {showPhases && showTasks && !collapsedPhases['p-2'] && (
                   <>
                     <div className="h-[29px] relative flex items-center px-1">
                       <div className="h-3 bg-emerald-400 rounded" style={{ left: '17%', width: '15%', position: 'absolute' }} />
@@ -561,13 +790,15 @@ export function ProjectGanttTimelineView({
                 )}
 
                 {/* 3. Testing & UAT bar */}
+                {showPhases && (
                 <div className="h-[37px] relative flex items-center px-1">
                   <div
-                    className="h-4 bg-slate-300 rounded"
+                    className={`h-4 bg-slate-300 rounded ${cpRing}`}
                     style={{ left: '55%', width: '16%', position: 'absolute' }}
                   />
                 </div>
-                {!collapsedPhases['p-3'] && (
+                )}
+                {showPhases && showTasks && !collapsedPhases['p-3'] && (
                   <>
                     <div className="h-[29px] relative flex items-center px-1">
                       <div className="h-3 bg-slate-200 rounded" style={{ left: '55%', width: '8%', position: 'absolute' }} />
@@ -579,20 +810,26 @@ export function ProjectGanttTimelineView({
                 )}
 
                 {/* 4. Deployment & Go-Live bar */}
+                {showPhases && (
                 <div className="h-[37px] relative flex items-center px-1">
                   <div
-                    className="h-4 bg-slate-300 rounded"
+                    className={`h-4 bg-slate-300 rounded ${cpRing}`}
                     style={{ left: '71%', width: '16%', position: 'absolute' }}
                   />
                 </div>
-                {!collapsedPhases['p-4'] && (
+                )}
+                {showPhases && !collapsedPhases['p-4'] && (
                   <>
+                    {showTasks && (
                     <div className="h-[29px] relative flex items-center px-1">
                       <div className="h-3 bg-slate-200 rounded" style={{ left: '71%', width: '8%', position: 'absolute' }} />
                     </div>
+                    )}
+                    {showMilestones && (
                     <div className="h-[29px] relative flex items-center px-1">
                       <div className="w-3 h-3 rotate-45 bg-purple-400" style={{ left: '87%', position: 'absolute' }} />
                     </div>
+                    )}
                   </>
                 )}
               </div>
@@ -623,11 +860,17 @@ export function ProjectGanttTimelineView({
               <option value="client_approval">Client Approvals</option>
             </select>
 
-            <select className="border border-slate-200 rounded-lg px-2.5 py-1 text-xs bg-white">
+            <select
+              value={selectedMember}
+              onChange={(e) => setSelectedMember(e.target.value)}
+              className="border border-slate-200 rounded-lg px-2.5 py-1 text-xs bg-white"
+            >
               <option value="All Members">All Members</option>
               <option value="Aman Sharma">Aman Sharma</option>
               <option value="Neha Rao">Neha Rao</option>
               <option value="Vikram Khanna">Vikram Khanna</option>
+              <option value="Priya Sharma">Priya Sharma</option>
+              <option value="Client - Sanjay Mehta">Client - Sanjay Mehta</option>
             </select>
 
             <div className="flex items-center gap-1.5 border border-slate-200 rounded-lg px-2.5 py-1 bg-white text-[11px]">
@@ -647,78 +890,7 @@ export function ProjectGanttTimelineView({
 
         {/* Chronological Activity Feed */}
         <div className="space-y-3 pt-2">
-          {(data?.activities || [
-            {
-              activityId: 'act-001',
-              type: 'started',
-              title: 'Project Started',
-              description: 'Project "Nexora CRM Implementation" created and kickoff completed.',
-              timestamp: 'Jan 05, 2026 10:30 AM',
-              authorName: 'Aman Sharma',
-              authorInitials: 'AS',
-              authorRole: 'Project Manager',
-            },
-            {
-              activityId: 'act-002',
-              type: 'assigned',
-              title: 'Team Assigned',
-              description: 'Project team assigned: Neha Rao, Vikram Khanna, Priya Sharma and 2 others.',
-              timestamp: 'Jan 06, 2026 04:15 PM',
-              authorName: 'Aman Sharma',
-              authorInitials: 'AS',
-              authorRole: 'Project Manager',
-            },
-            {
-              activityId: 'act-003',
-              type: 'milestone',
-              title: 'Milestone Completed',
-              description: '"Project Plan & Approval" milestone marked as completed.',
-              timestamp: 'Jan 16, 2026 11:50 AM',
-              authorName: 'Neha Rao',
-              authorInitials: 'NR',
-              authorRole: 'Business Analyst',
-            },
-            {
-              activityId: 'act-004',
-              type: 'status',
-              title: 'Status Update',
-              description: 'Project status updated from "Planning" to "In Progress".',
-              timestamp: 'Feb 02, 2026 09:30 AM',
-              authorName: 'Aman Sharma',
-              authorInitials: 'AS',
-              authorRole: 'Project Manager',
-            },
-            {
-              activityId: 'act-005',
-              type: 'task_overdue',
-              title: 'Task Overdue',
-              description: '"Data Migration" is at risk of delay (was due Feb 09, 2026).',
-              timestamp: 'Feb 09, 2026 05:20 PM',
-              authorName: 'Vikram Khanna',
-              authorInitials: 'VK',
-              authorRole: 'Tech Lead',
-            },
-            {
-              activityId: 'act-006',
-              type: 'task_completed',
-              title: 'Task Completed',
-              description: '"CRM Setup & Configuration" completed (100%).',
-              timestamp: 'Feb 12, 2026 02:40 PM',
-              authorName: 'Priya Sharma',
-              authorInitials: 'PS',
-              authorRole: 'Developer',
-            },
-            {
-              activityId: 'act-007',
-              type: 'client_approval',
-              title: 'Client Approval',
-              description: 'Client (Nexora Tech Pvt. Ltd.) approved the configuration and is satisfied with the progress.',
-              timestamp: 'Feb 14, 2026 04:00 PM',
-              authorName: 'Client - Sanjay Mehta',
-              authorInitials: 'CS',
-              authorRole: 'Nexora Tech Pvt. Ltd.',
-            },
-          ]).map((act, index) => {
+          {filteredActivities.map((act, index) => {
             const isDanger = act.type === 'task_overdue';
             return (
               <div

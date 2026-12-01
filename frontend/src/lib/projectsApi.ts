@@ -1,4 +1,4 @@
-import { apiRequest } from './apiClient';
+import { apiRequest, getApiBaseUrl } from './apiClient';
 import {
   ProjectLayout2Item,
   ProjectLayout2Kpis,
@@ -72,14 +72,14 @@ export async function fetchProjectById(id: string): Promise<{ project: ProjectLa
 export async function createProject(payload: any): Promise<{ project: ProjectLayout2Item }> {
   return apiRequest<{ project: ProjectLayout2Item }>('/projects', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 
 export async function updateProject(id: string, payload: any): Promise<{ project: ProjectLayout2Item }> {
   return apiRequest<{ project: ProjectLayout2Item }>(`/projects/${id}`, {
     method: 'PATCH',
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 
@@ -111,6 +111,54 @@ export async function fetchProjectGantt(projectId: string): Promise<GanttBoardRe
   });
 }
 
+export async function createProjectTask(
+  projectId: string,
+  payload: {
+    title: string;
+    status?: string;
+    priority?: string;
+    assignedToName?: string;
+    dueDate?: string;
+    phase?: string;
+    estimatedHours?: number;
+  }
+): Promise<{ task: any; project: ProjectLayout2Item }> {
+  return apiRequest<{ task: any; project: ProjectLayout2Item }>(`/projects/${projectId}/tasks`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function createProjectActivity(
+  projectId: string,
+  payload: {
+    title: string;
+    type?: string;
+    description?: string;
+    authorName?: string;
+    authorRole?: string;
+  }
+): Promise<{ activity: any; project: ProjectLayout2Item }> {
+  return apiRequest<{ activity: any; project: ProjectLayout2Item }>(`/projects/${projectId}/activities`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function assignProjectResource(
+  projectId: string,
+  payload: {
+    name: string;
+    role?: string;
+    allocatedHoursPerWeek?: number;
+  }
+): Promise<{ member: any; project: ProjectLayout2Item }> {
+  return apiRequest<{ member: any; project: ProjectLayout2Item }>(`/projects/${projectId}/team`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function fetchTeamWorkload(params: any = {}): Promise<TeamWorkloadResponse> {
   const searchParams = new URLSearchParams();
   if (params.search) searchParams.set('search', params.search);
@@ -124,7 +172,8 @@ export async function fetchTeamWorkload(params: any = {}): Promise<TeamWorkloadR
 }
 
 export async function exportProjectsCsv(): Promise<void> {
-  const response = await fetch('/api/v1/projects/export', {
+  const baseUrl = getApiBaseUrl().replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/projects/export`, {
     method: 'GET',
     credentials: 'include',
   });

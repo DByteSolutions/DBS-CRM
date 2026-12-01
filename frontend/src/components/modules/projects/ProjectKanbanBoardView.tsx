@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import {
   FolderKanban,
@@ -21,8 +21,10 @@ import {
   AlertTriangle,
   MoveRight,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { fetchProjectKanban, updateKanbanTaskStatus } from '@/lib/projectsApi';
 import { KanbanBoardResponse, KanbanTaskItem } from '@/types/projects';
+import { useAuth } from '@/context/AuthContext';
 
 interface ProjectKanbanBoardViewProps {
   onTabChange: (tab: 'projects' | 'kanban' | 'gantt' | 'timeline' | 'resources') => void;
@@ -40,9 +42,17 @@ export function ProjectKanbanBoardView({
   const [priorityFilter, setPriorityFilter] = useState<string>('All');
   const [showMyTasksOnly, setShowMyTasksOnly] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'board' | 'compact'>('board');
+  const [sortBy, setSortBy] = useState<'dueDate' | 'priority' | 'name'>('dueDate');
   const [movingTaskId, setMovingTaskId] = useState<string | null>(null);
+  const [isMoreActionsOpen, setIsMoreActionsOpen] = useState<boolean>(false);
+  const [openTaskMenuId, setOpenTaskMenuId] = useState<string | null>(null);
+
+  const router = useRouter();
+  const { user } = useAuth();
+  const myName = user?.employee?.fullName || '';
 
   const projectId = 'PRJ-2026-001'; // Default canonical showcase project
+  const projectDetailHref = `/projects/${data?.project?._id || 'PRJ-2026-001'}`;
 
   const loadData = async () => {
     try {
@@ -108,6 +118,38 @@ export function ProjectKanbanBoardView({
     { key: 'Completed', label: 'Completed', borderTopColor: 'border-emerald-500', badgeBg: 'bg-emerald-100', badgeColor: 'text-emerald-800' },
   ];
 
+  const PRIORITY_RANK: Record<string, number> = { High: 0, Urgent: 0, Medium: 1, Low: 2 };
+
+  const processedColumns = useMemo(() => {
+    const result: Record<string, KanbanTaskItem[]> = {};
+    STAGES.forEach((col) => {
+      let list = [...(data?.columns?.[col.key] || [])];
+      if (showMyTasksOnly && myName) {
+        list = list.filter(
+          (t) => (t.assignedToName || '').toLowerCase() === myName.toLowerCase()
+        );
+      }
+      list.sort((a, b) => {
+        if (sortBy === 'priority') {
+          return (PRIORITY_RANK[a.priority] ?? 3) - (PRIORITY_RANK[b.priority] ?? 3);
+        }
+        if (sortBy === 'name') {
+          return (a.title || '').localeCompare(b.title || '');
+        }
+        const da = a.dueDate ? new Date(a.dueDate).getTime() : Number.POSITIVE_INFINITY;
+        const db = b.dueDate ? new Date(b.dueDate).getTime() : Number.POSITIVE_INFINITY;
+        return da - db;
+      });
+      result[col.key] = list;
+    });
+    return result;
+  }, [data, showMyTasksOnly, myName, sortBy]);
+
+  const allVisibleTasks = useMemo(
+    () => STAGES.flatMap((col) => processedColumns[col.key] || []),
+    [processedColumns]
+  );
+
   return (
     <div className="space-y-4 pb-20">
       {/* 1. Header Section */}
@@ -140,10 +182,51 @@ export function ProjectKanbanBoardView({
           </Link>
 
           <div className="relative">
-            <button className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-sm transition-colors">
+            <button
+              onClick={() => setIsMoreActionsOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-sm transition-colors"
+            >
               <span>••• More Actions</span>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
             </button>
+
+            {isMoreActionsOpen && (
+              <div className="absolute right-0 mt-1 w-52 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-30 text-xs animate-in fade-in zoom-in-95 duration-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMoreActionsOpen(false);
+                    loadData();
+                  }}
+                  className="w-full text-left px-3 py-2 hover:bg-slate-50 text-slate-700 flex items-center gap-2"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Refresh Board</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMoreActionsOpen(false);
+                    setSearch('');
+                    setAssigneeFilter('All');
+                    setPriorityFilter('All');
+                    setShowMyTasksOnly(false);
+                  }}
+                  className="w-full text-left px-3 py-2 hover:bg-slate-50 text-slate-700 flex items-center gap-2"
+                >
+                  <Filter className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Clear All Filters</span>
+                </button>
+                <Link
+                  href={projectDetailHref}
+                  onClick={() => setIsMoreActionsOpen(false)}
+                  className="w-full text-left px-3 py-2 hover:bg-slate-50 text-slate-700 flex items-center gap-2"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Open Project Details</span>
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -258,13 +341,13 @@ export function ProjectKanbanBoardView({
           Task List
         </button>
         <button
-          onClick={() => alert('Documents tab')}
+          onClick={() => router.push(`${projectDetailHref}?tab=documents`)}
           className="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-medium"
         >
           Documents
         </button>
         <button
-          onClick={() => alert('Reports tab')}
+          onClick={() => router.push(`${projectDetailHref}?tab=history`)}
           className="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-medium"
         >
           Reports
@@ -355,9 +438,10 @@ export function ProjectKanbanBoardView({
       </div>
 
       {/* 5. Kanban Columns Grid */}
+      {viewMode === 'board' ? (
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3.5 items-start">
         {STAGES.map((col) => {
-          const tasks = data?.columns?.[col.key] || [];
+          const tasks = processedColumns[col.key] || [];
           return (
             <div
               key={col.key}
@@ -391,9 +475,37 @@ export function ProjectKanbanBoardView({
                       <h4 className="text-xs font-semibold text-slate-900 leading-snug">
                         {task.title}
                       </h4>
-                      <button className="text-slate-300 hover:text-slate-600 p-0.5">
-                        <span className="text-xs">•••</span>
-                      </button>
+                      <div className="relative">
+                        <button
+                          onClick={() =>
+                            setOpenTaskMenuId((prev) => (prev === task.taskId ? null : task.taskId))
+                          }
+                          className="text-slate-300 hover:text-slate-600 p-0.5"
+                        >
+                          <span className="text-xs">•••</span>
+                        </button>
+                        {openTaskMenuId === task.taskId && (
+                          <div className="absolute right-0 mt-1 w-40 bg-white rounded-lg shadow-xl border border-slate-100 py-1 z-30 text-left text-[11px] animate-in fade-in zoom-in-95 duration-100">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(task.taskId);
+                                setOpenTaskMenuId(null);
+                              }}
+                              className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-700"
+                            >
+                              Copy Task ID
+                            </button>
+                            <Link
+                              href={projectDetailHref}
+                              onClick={() => setOpenTaskMenuId(null)}
+                              className="block px-3 py-1.5 hover:bg-slate-50 text-slate-700"
+                            >
+                              Open in Project
+                            </Link>
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     <div className="text-[10px] text-slate-400">Nexora CRM Implementation</div>
@@ -464,6 +576,59 @@ export function ProjectKanbanBoardView({
           );
         })}
       </div>
+      ) : (
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                <th className="py-2.5 px-3.5">Task</th>
+                <th className="py-2.5 px-3">Status</th>
+                <th className="py-2.5 px-3">Assignee</th>
+                <th className="py-2.5 px-3">Priority</th>
+                <th className="py-2.5 px-3">Due Date</th>
+                <th className="py-2.5 px-3">Checklist</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-slate-700">
+              {allVisibleTasks.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-slate-400">
+                    No tasks match the current filters.
+                  </td>
+                </tr>
+              ) : (
+                allVisibleTasks.map((task) => (
+                  <tr key={task.taskId} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 px-3.5 font-medium text-slate-900">{task.title}</td>
+                    <td className="py-2.5 px-3">
+                      <select
+                        value={task.status}
+                        onChange={(e) => handleMoveStage(task.taskId, e.target.value as any)}
+                        disabled={movingTaskId === task.taskId}
+                        className="text-[11px] border border-slate-200 rounded px-1.5 py-0.5 bg-white text-slate-600"
+                      >
+                        <option value="To Do">To Do</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="In Review">In Review</option>
+                        <option value="Blocked">Blocked</option>
+                        <option value="Completed">Completed</option>
+                      </select>
+                    </td>
+                    <td className="py-2.5 px-3">{task.assignedToName}</td>
+                    <td className="py-2.5 px-3">{getPriorityBadge(task.priority)}</td>
+                    <td className="py-2.5 px-3 text-slate-600">{task.dueDate}</td>
+                    <td className="py-2.5 px-3 text-slate-600">
+                      {task.checklistCompleted}/{task.checklistTotal}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      )}
 
       {/* 6. Bottom Sticky Summary Bar */}
       <div className="fixed bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 px-6 py-2.5 shadow-lg flex flex-wrap items-center justify-between text-xs text-slate-600 lg:pl-[290px]">
@@ -492,10 +657,14 @@ export function ProjectKanbanBoardView({
 
           <div className="flex items-center gap-1 text-slate-600">
             <span>Sort by:</span>
-            <select className="border border-slate-200 rounded px-2 py-0.5 text-xs bg-white">
-              <option>Due Date (Earliest)</option>
-              <option>Priority (High to Low)</option>
-              <option>Name (A-Z)</option>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'dueDate' | 'priority' | 'name')}
+              className="border border-slate-200 rounded px-2 py-0.5 text-xs bg-white"
+            >
+              <option value="dueDate">Due Date (Earliest)</option>
+              <option value="priority">Priority (High to Low)</option>
+              <option value="name">Name (A-Z)</option>
             </select>
           </div>
         </div>

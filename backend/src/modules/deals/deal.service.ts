@@ -7,9 +7,18 @@ import {
   LeadModel,
   ClientModel,
   EmployeeModel,
+  ProjectModel,
 } from '../../models/index.js';
-import { NotFoundError, ValidationError, PermissionDeniedError } from '../../errors/AppError.js';
+import {
+  NotFoundError,
+  ValidationError,
+  PermissionDeniedError,
+  ConflictError,
+  DuplicateResourceError,
+  InvalidStateTransitionError,
+} from '../../errors/AppError.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
+import { withDatabaseTransaction } from '../../database/transaction.js';
 import { AuthActorContext } from '../leads/lead.service.js';
 
 export const OPPORTUNITY_TYPES = [
@@ -213,12 +222,57 @@ export async function getDealById(id: string, actor: AuthActorContext): Promise<
     .sort({ createdAt: -1 })
     .lean();
 
+  const sourceLead: any = deal.leadId
+    ? await LeadModel.findOne({ _id: deal.leadId, isDeleted: false }).lean()
+    : null;
+
+  const linkedId = deal.clientId || deal.convertedClientId;
+  const linkedClient = linkedId
+    ? await ClientModel.findOne({ _id: linkedId, isDeleted: false })
+        .select('clientCode companyName status accountOwnerName contacts location industry website')
+        .lean()
+    : null;
+
+  const linkedProject = await ProjectModel.findOne({
+    originatingDealId: deal._id,
+    isDeleted: false,
+  })
+    .select('projectCode title status clientName')
+    .lean();
+
+  const handoffPrefill = {
+    companyName: deal.companyName || sourceLead?.companyName || '',
+    contactName: deal.contactPerson?.name || sourceLead?.contactPerson?.name || '',
+    email: deal.contactPerson?.email || sourceLead?.contactPerson?.email || '',
+    phone: deal.contactPerson?.phone || sourceLead?.contactPerson?.phone || '',
+    alternatePhone: sourceLead?.contactPerson?.alternatePhone || '',
+    website: sourceLead?.website || '',
+    industry: '',
+    location: sourceLead?.location || '',
+    leadSource: sourceLead?.source || deal.source || '',
+    accountOwnerName: deal.ownerName || '',
+    linkedOpportunityId: deal.dealCode,
+    leadId: deal.leadId ? String(deal.leadId) : null,
+    leadCode: sourceLead?.leadCode || null,
+  };
+
   return {
     ...deal,
     stage: normalizeStageForDisplay(deal.stage),
     dealValueRupees: Math.round((deal.expectedValuePaise || 0) / 100),
     weightedValueRupees: Math.round((deal.weightedValuePaise || 0) / 100),
     activities,
+    linkedClient,
+    linkedProject,
+    handoffPrefill,
+    sourceLead: sourceLead
+      ? {
+          _id: sourceLead._id,
+          leadCode: sourceLead.leadCode,
+          companyName: sourceLead.companyName,
+          source: sourceLead.source,
+        }
+      : null,
   };
 }
 
@@ -525,6 +579,543 @@ export async function markDealLost(id: string, reason: string, actor: AuthActorC
     throw new ValidationError('Loss reason is required when marking an opportunity Lost');
   }
   return changeDealStage(id, 'Closed Lost', reason.trim(), actor);
+}
+
+/**
+ * 7b. Link an existing Client account to a Won Opportunity (Sales Pipeline → Client Management handoff)
+ *
+ * Reuses the existing single `clientId` reference on the Deal document — it does NOT create a new
+ * client or a duplicate relationship collection. Enforces:
+ *  - Won-only handoff (status must be 'Won')
+ *  - Idempotency: linking the already-linked client returns the existing relationship
+ *  - Conflict protection: an opportunity already linked to a different client is rejected
+ *  - Atomic concurrency protection via a conditional single-document update
+ */
+export async function linkExistingClient(
+  dealId: string,
+  clientId: string,
+  actor: AuthActorContext
+): Promise<{ deal: any; client: any; alreadyLinked: boolean }> {
+  if (!Types.ObjectId.isValid(dealId)) {
+    throw new ValidationError('A valid opportunity identifier is required');
+  }
+  if (!clientId || !Types.ObjectId.isValid(clientId)) {
+    throw new ValidationError('Select a valid existing client account to link');
+  }
+
+  const decorate = (d: any) => ({
+    ...(typeof d.toObject === 'function' ? d.toObject() : d),
+    stage: normalizeStageForDisplay((typeof d.toObject === 'function' ? d.toObject() : d).stage),
+    dealValueRupees: Math.round(((typeof d.toObject === 'function' ? d.toObject() : d).expectedValuePaise || 0) / 100),
+    weightedValueRupees: Math.round(((typeof d.toObject === 'function' ? d.toObject() : d).weightedValuePaise || 0) / 100),
+  });
+
+  const deal = await DealModel.findOne({ _id: dealId, isDeleted: false }).lean();
+  if (!deal) {
+    throw new NotFoundError('Opportunity record not found');
+  }
+
+  // Won-only handoff — the client relationship is established only after an opportunity is Won.
+  if (deal.status !== 'Won') {
+    throw new InvalidStateTransitionError(
+      'Only opportunities marked as Won can be linked to a client account.'
+    );
+  }
+
+  const client = (await ClientModel.findOne({ _id: clientId, isDeleted: false }).lean()) as any;
+  if (!client) {
+    throw new NotFoundError('Client account not found');
+  }
+
+  const currentClientId = deal.clientId ? deal.clientId.toString() : null;
+
+  // Case 1 — already linked to this same client (idempotent, repeated request / double-click safe).
+  if (currentClientId === clientId) {
+    return { deal: decorate(deal), client, alreadyLinked: true };
+  }
+
+  // Case 2 — already linked to a different client: require an authorized correction workflow.
+  if (currentClientId && currentClientId !== clientId) {
+    throw new ConflictError(
+      'This opportunity is already linked to a different client account. An authorized correction is required before relinking.'
+    );
+  }
+
+  // Atomic conditional update protects against concurrent employees linking simultaneously.
+  const updated = await DealModel.findOneAndUpdate(
+    {
+      _id: dealId,
+      isDeleted: false,
+      status: 'Won',
+      $or: [
+        { clientId: null },
+        { clientId: { $exists: false } },
+        { clientId: new Types.ObjectId(clientId) },
+      ],
+    },
+    {
+      $set: {
+        clientId: new Types.ObjectId(clientId),
+        convertedClientId: new Types.ObjectId(clientId),
+      },
+    },
+    { new: true }
+  );
+
+  if (!updated) {
+    const latest: any = await DealModel.findOne({ _id: dealId, isDeleted: false }).lean();
+    if (latest && latest.clientId && latest.clientId.toString() === clientId) {
+      return { deal: decorate(latest), client, alreadyLinked: true };
+    }
+    throw new ConflictError(
+      'The opportunity state changed while linking. Please refresh and try again.'
+    );
+  }
+
+  const actorId = actor.employeeId ? new Types.ObjectId(actor.employeeId) : updated.ownerId;
+
+  await DealActivityModel.create({
+    dealId: updated._id,
+    actorEmployeeId: actorId,
+    activityType: 'Client Linked',
+    action: 'Linked to existing client account',
+    notes: `Opportunity linked to client ${client.companyName} (${client.clientCode})`,
+  });
+
+  await recordAuditEvent({
+    actorUserId: actor.userId,
+    actorEmployeeId: actor.employeeId,
+    actorName: actor.fullName,
+    primaryRole: actor.role,
+    requestId: actor.requestId || randomUUID(),
+    module: 'deals',
+    action: 'BUSINESS_RECORD_UPDATED',
+    targetResource: 'deals',
+    targetId: updated._id.toString(),
+    outcome: 'SUCCESS',
+    metadata: {
+      relationship: { next: 'opportunity_linked_to_client' },
+      dealCode: { next: updated.dealCode },
+      linkedClientId: { next: client._id.toString() },
+      linkedClientCode: { next: client.clientCode },
+    },
+  });
+
+  return { deal: decorate(updated), client, alreadyLinked: false };
+}
+
+export interface CreateClientFromDealInput {
+  companyName?: string;
+  contactName?: string;
+  email?: string;
+  phone?: string;
+  alternatePhone?: string;
+  website?: string;
+  industry?: string;
+  location?: string;
+  leadSource?: string;
+  accountOwnerName?: string;
+  gstin?: string;
+  idempotencyKey?: string;
+  acknowledgeDuplicates?: boolean;
+}
+
+export interface ClientDuplicateCandidate {
+  clientId: string;
+  clientCode: string;
+  companyName: string;
+  status: string;
+  accountOwnerName?: string;
+  email?: string;
+  phone?: string;
+  reasons: string[];
+}
+
+function normalizeCompanyKey(value?: string): string {
+  return (value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(
+      /\b(pvt|private|ltd|limited|llp|inc|corp|corporation|co|company|technologies|technology|tech|solutions|services)\b/g,
+      ' '
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function digitsOnly(value?: string): string {
+  const digits = (value || '').replace(/\D/g, '');
+  if (digits.length >= 10) return digits.slice(-10);
+  return digits;
+}
+
+function emailKey(value?: string): string {
+  return (value || '').trim().toLowerCase();
+}
+
+function websiteHost(value?: string): string {
+  const raw = (value || '').trim().toLowerCase();
+  if (!raw) return '';
+  try {
+    const withProtocol = raw.includes('://') ? raw : `https://${raw}`;
+    return new URL(withProtocol).hostname.replace(/^www\./, '');
+  } catch {
+    return raw.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+  }
+}
+
+async function findClientDuplicateCandidates(input: {
+  companyName: string;
+  email?: string;
+  phone?: string;
+  alternatePhone?: string;
+  website?: string;
+  gstin?: string;
+}): Promise<ClientDuplicateCandidate[]> {
+  const nameKey = normalizeCompanyKey(input.companyName);
+  const email = emailKey(input.email);
+  const phones = [digitsOnly(input.phone), digitsOnly(input.alternatePhone)].filter((p) => p.length >= 8);
+  const gstin = (input.gstin || '').trim().toUpperCase();
+  const host = websiteHost(input.website);
+
+  const or: Record<string, unknown>[] = [];
+  if (email) or.push({ 'contacts.email': email });
+  if (gstin) or.push({ gstin });
+  if (nameKey.length >= 3) {
+    const token = nameKey.split(' ').find((part) => part.length >= 4) || nameKey;
+    or.push({ companyName: new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') });
+  }
+
+  if (or.length === 0) return [];
+
+  const clients = await ClientModel.find({ isDeleted: false, $or: or }).limit(25).lean();
+  const matches: ClientDuplicateCandidate[] = [];
+
+  for (const client of clients as any[]) {
+    const reasons: string[] = [];
+    const clientName = normalizeCompanyKey(client.companyName);
+    if (nameKey && clientName && (nameKey === clientName || nameKey.includes(clientName) || clientName.includes(nameKey))) {
+      reasons.push('Company name matches an existing client account');
+    }
+    const contactEmails = (client.contacts || []).map((c: any) => emailKey(c.email));
+    if (email && contactEmails.includes(email)) {
+      reasons.push('Email matches an existing client contact');
+    }
+    const contactPhones = (client.contacts || []).map((c: any) => digitsOnly(c.phone));
+    if (phones.some((phone) => contactPhones.includes(phone))) {
+      reasons.push('Phone number matches an existing client contact');
+    }
+    if (gstin && client.gstin && String(client.gstin).toUpperCase() === gstin) {
+      reasons.push('Verified business identifier matches an existing client');
+    }
+    const clientHost = websiteHost(client.website);
+    if (host && clientHost && host === clientHost) {
+      reasons.push('Website matches an existing client account');
+    }
+    if (reasons.length === 0) continue;
+
+    const primary = (client.contacts || []).find((c: any) => c.isPrimary) || client.contacts?.[0];
+    matches.push({
+      clientId: client._id.toString(),
+      clientCode: client.clientCode,
+      companyName: client.companyName,
+      status: client.status,
+      accountOwnerName: client.accountOwnerName,
+      email: primary?.email,
+      phone: primary?.phone,
+      reasons,
+    });
+  }
+
+  return matches;
+}
+
+async function loadLinkedClientResult(deal: any, alreadyLinked: boolean, created: boolean) {
+  const client = deal.clientId
+    ? await ClientModel.findOne({ _id: deal.clientId, isDeleted: false }).lean()
+    : null;
+  return {
+    deal: {
+      ...deal,
+      stage: normalizeStageForDisplay(deal.stage),
+      dealValueRupees: Math.round((deal.expectedValuePaise || 0) / 100),
+      weightedValueRupees: Math.round((deal.weightedValuePaise || 0) / 100),
+    },
+    client,
+    created,
+    alreadyLinked,
+  };
+}
+
+/**
+ * Create a Client Management account from a Won opportunity and link it.
+ * The client insert and the opportunity link commit in one transaction.
+ * A repeated idempotency key, or an opportunity that is already linked, returns the existing relationship.
+ */
+export async function createClientFromWonOpportunity(
+  dealId: string,
+  input: CreateClientFromDealInput,
+  actor: AuthActorContext
+): Promise<{ deal: any; client: any; created: boolean; alreadyLinked: boolean }> {
+  if (!Types.ObjectId.isValid(dealId)) {
+    throw new ValidationError('A valid opportunity identifier is required');
+  }
+
+  const companyName = (input.companyName || '').trim();
+  if (!companyName) {
+    throw new ValidationError('Company / client name is required');
+  }
+
+  const email = emailKey(input.email);
+  const phone = (input.phone || '').trim();
+  if ((email && !phone) || (!email && phone)) {
+    throw new ValidationError('Primary contact email and phone are both required when either is provided');
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new ValidationError('Enter a valid primary contact email');
+  }
+
+  const idempotencyKey = (input.idempotencyKey || '').trim();
+  if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 80) {
+    throw new ValidationError('A stable operation identifier is required to create a client');
+  }
+
+  const existingDeal: any = await DealModel.findOne({ _id: dealId, isDeleted: false }).lean();
+  if (!existingDeal) throw new NotFoundError('Opportunity record not found');
+  if (existingDeal.status !== 'Won') {
+    throw new InvalidStateTransitionError(
+      'Only opportunities marked as Won can be linked to a client account.'
+    );
+  }
+
+  if (existingDeal.clientId) {
+    return loadLinkedClientResult(existingDeal, true, false);
+  }
+
+  if (existingDeal.handoffIdempotencyKey === idempotencyKey && existingDeal.clientId) {
+    return loadLinkedClientResult(existingDeal, true, false);
+  }
+
+  const duplicates = await findClientDuplicateCandidates({
+    companyName,
+    email,
+    phone,
+    alternatePhone: input.alternatePhone,
+    website: input.website,
+    gstin: input.gstin,
+  });
+
+  if (duplicates.length > 0 && !input.acknowledgeDuplicates) {
+    throw new DuplicateResourceError(
+      'Possible existing client detected. Review the matching accounts or confirm that a new client should still be created.',
+      { candidates: duplicates }
+    );
+  }
+
+  const contactName = (input.contactName || '').trim();
+  const actorId = actor.employeeId ? new Types.ObjectId(actor.employeeId) : existingDeal.ownerId;
+
+  let outcome: { deal: any; client: any; created: boolean; alreadyLinked: boolean };
+  try {
+    outcome = await withDatabaseTransaction(async (session) => {
+      const fresh: any = await DealModel.findOne({ _id: dealId, isDeleted: false }).session(session);
+      if (!fresh) throw new NotFoundError('Opportunity record not found');
+      if (fresh.status !== 'Won') {
+        throw new InvalidStateTransitionError(
+          'Only opportunities marked as Won can be linked to a client account.'
+        );
+      }
+      if (fresh.clientId) {
+        const client = await ClientModel.findOne({ _id: fresh.clientId, isDeleted: false }).session(session).lean();
+        return {
+          deal: fresh.toObject(),
+          client,
+          created: false,
+          alreadyLinked: true,
+        };
+      }
+
+      const guardedDuplicates = await findClientDuplicateCandidates({
+        companyName,
+        email,
+        phone,
+        alternatePhone: input.alternatePhone,
+        website: input.website,
+        gstin: input.gstin,
+      });
+      if (guardedDuplicates.length > 0 && !input.acknowledgeDuplicates) {
+        throw new DuplicateResourceError(
+          'Possible existing client detected. Review the matching accounts or confirm that a new client should still be created.',
+          { candidates: guardedDuplicates }
+        );
+      }
+
+      const count = await ClientModel.countDocuments().session(session);
+      let clientCode = `CL-${1000 + count + 1}`;
+      const contacts =
+        email && phone
+          ? [
+              {
+                fullName: contactName || companyName,
+                email,
+                phone,
+                designation: '',
+                isPrimary: true,
+              },
+            ]
+          : [];
+
+      const clientDoc = {
+        clientCode,
+        companyName,
+        accountType: 'Customer' as const,
+        industry: (input.industry || '').trim() || 'Technology',
+        website: (input.website || '').trim(),
+        gstin: (input.gstin || '').trim().toUpperCase(),
+        location: (input.location || '').trim() || 'Not specified',
+        status: 'Onboarding' as const,
+        accountHealth: 'Healthy' as const,
+        healthScore: 85,
+        accountOwnerName: (input.accountOwnerName || '').trim() || actor.fullName || fresh.ownerName,
+        accountManagerId: fresh.ownerId || null,
+        originatingDealId: fresh._id,
+        annualContractValueRupees: Math.round((fresh.expectedValuePaise || 0) / 100),
+        renewalStatus: 'None' as const,
+        isKeyAccount: false,
+        contacts,
+        tasks: [],
+        notes: [],
+        documents: [],
+        activities: [
+          {
+            activityId: new Types.ObjectId().toString(),
+            type: 'AccountCreated',
+            title: 'Client created from won opportunity',
+            description: `Created from ${fresh.dealCode}${fresh.leadId ? ` (lead ${fresh.leadId})` : ''}. Source: ${(input.leadSource || fresh.source || 'Not specified').trim()}.`,
+            performedByName: actor.fullName || 'User',
+            timestamp: new Date(),
+          },
+        ],
+        requirementsSummary: fresh.requirements || '',
+        description: `Created from won opportunity ${fresh.dealCode}.`,
+        billingAddress: {
+          city: (input.location || '').trim() || undefined,
+          country: 'India',
+        },
+        lastActivityAt: new Date(),
+        isDeleted: false,
+      };
+
+      let client: any;
+      try {
+        const created = await ClientModel.create([clientDoc], { session });
+        client = created[0];
+      } catch (err: any) {
+        if (err?.code === 11000) {
+          clientCode = `CL-${1000 + count + 1}-${Date.now().toString(36).toUpperCase()}`;
+          const created = await ClientModel.create([{ ...clientDoc, clientCode }], { session });
+          client = created[0];
+        } else {
+          throw err;
+        }
+      }
+
+      const updated = await DealModel.findOneAndUpdate(
+        {
+          _id: fresh._id,
+          isDeleted: false,
+          status: 'Won',
+          $or: [{ clientId: null }, { clientId: { $exists: false } }],
+        },
+        {
+          $set: {
+            clientId: client._id,
+            convertedClientId: client._id,
+            handoffIdempotencyKey: idempotencyKey,
+          },
+        },
+        { new: true, session }
+      );
+
+      if (!updated) {
+        throw new ConflictError(
+          'This opportunity was linked to a client while the request was in progress. No additional client was created.'
+        );
+      }
+
+      await DealActivityModel.create(
+        [
+          {
+            dealId: updated._id,
+            actorEmployeeId: actorId || updated.ownerId,
+            activityType: 'Client Created',
+            action: 'Client created from won opportunity',
+            notes: `Created and linked client ${client.companyName} (${client.clientCode})`,
+          },
+        ],
+        { session }
+      );
+
+      return {
+        deal: updated.toObject(),
+        client: client.toObject(),
+        created: true,
+        alreadyLinked: false,
+      };
+    }, { requestId: actor.requestId });
+  } catch (err) {
+    if (err instanceof ConflictError || err instanceof DuplicateResourceError) {
+      const latest: any = await DealModel.findOne({ _id: dealId, isDeleted: false }).lean();
+      if (latest?.clientId) {
+        return loadLinkedClientResult(latest, true, false);
+      }
+    }
+    throw err;
+  }
+
+  if (outcome.alreadyLinked) {
+    return {
+      ...outcome,
+      deal: {
+        ...outcome.deal,
+        stage: normalizeStageForDisplay(outcome.deal.stage),
+        dealValueRupees: Math.round((outcome.deal.expectedValuePaise || 0) / 100),
+        weightedValueRupees: Math.round((outcome.deal.weightedValuePaise || 0) / 100),
+      },
+    };
+  }
+
+  await recordAuditEvent({
+    actorUserId: actor.userId,
+    actorEmployeeId: actor.employeeId,
+    actorName: actor.fullName,
+    primaryRole: actor.role,
+    requestId: actor.requestId || randomUUID(),
+    module: 'deals',
+    action: 'BUSINESS_RECORD_CREATED',
+    targetResource: 'clients',
+    targetId: outcome.client._id.toString(),
+    outcome: 'SUCCESS',
+    metadata: {
+      relationship: { next: 'client_created_from_won_opportunity' },
+      dealCode: { next: outcome.deal.dealCode },
+      linkedClientId: { next: outcome.client._id.toString() },
+      linkedClientCode: { next: outcome.client.clientCode },
+      preservedLeadId: { next: outcome.deal.leadId ? String(outcome.deal.leadId) : '' },
+    },
+  });
+
+  return {
+    deal: {
+      ...outcome.deal,
+      stage: normalizeStageForDisplay(outcome.deal.stage),
+      dealValueRupees: Math.round((outcome.deal.expectedValuePaise || 0) / 100),
+      weightedValueRupees: Math.round((outcome.deal.weightedValuePaise || 0) / 100),
+    },
+    client: outcome.client,
+    created: true,
+    alreadyLinked: false,
+  };
 }
 
 /**

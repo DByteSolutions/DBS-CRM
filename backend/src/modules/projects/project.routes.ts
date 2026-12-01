@@ -22,4 +22,7 @@ projectsRouter.patch('/:id', csrfGuard, requireModuleAccess('projects', 'edit'),
 // Kanban & Gantt
 projectsRouter.get('/:id/kanban', requireModuleAccess('projects', 'view'), ctrl.getKanbanTasksController);
 projectsRouter.patch('/:id/tasks/:taskId/status', csrfGuard, requireModuleAccess('projects', 'edit'), ctrl.updateTaskStatusController);
+projectsRouter.post('/:id/tasks', csrfGuard, requireModuleAccess('projects', 'edit'), ctrl.createProjectTaskController);
+projectsRouter.post('/:id/activities', csrfGuard, requireModuleAccess('projects', 'edit'), ctrl.createProjectActivityController);
+projectsRouter.post('/:id/team', csrfGuard, requireModuleAccess('projects', 'edit'), ctrl.assignProjectMemberController);
 projectsRouter.get('/:id/gantt', requireModuleAccess('projects', 'view'), ctrl.getGanttDataController);

@@ -294,6 +294,12 @@ export function AccountsListView() {
     }
   };
 
+  // KPI tile click handler — filters the accounts list by status
+  const handleKpiStatusClick = (status: ClientStatus | 'All') => {
+    setAdvancedFilters((prev) => ({ ...prev, status }));
+    setPagination((p) => ({ ...p, page: 1 }));
+  };
+
   // Helper for status badge
   const renderStatusBadge = (status: ClientStatus) => {
     switch (status) {
@@ -426,7 +432,10 @@ export function AccountsListView() {
           --------------------------------------------------------------------- */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
         {/* Total Accounts */}
-        <div className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs flex items-center justify-between">
+        <div
+          onClick={() => handleKpiStatusClick('All')}
+          className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs flex items-center justify-between cursor-pointer hover:border-blue-300 hover:shadow-sm transition-all"
+        >
           <div>
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
               Total Accounts
@@ -445,7 +454,10 @@ export function AccountsListView() {
         </div>
 
         {/* Active Accounts */}
-        <div className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs flex items-center justify-between">
+        <div
+          onClick={() => handleKpiStatusClick('Active')}
+          className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs flex items-center justify-between cursor-pointer hover:border-emerald-300 hover:shadow-sm transition-all"
+        >
           <div>
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
               Active Accounts
@@ -464,7 +476,10 @@ export function AccountsListView() {
         </div>
 
         {/* Onboarding */}
-        <div className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs flex items-center justify-between">
+        <div
+          onClick={() => handleKpiStatusClick('Onboarding')}
+          className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs flex items-center justify-between cursor-pointer hover:border-amber-300 hover:shadow-sm transition-all"
+        >
           <div>
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
               Onboarding
@@ -483,7 +498,10 @@ export function AccountsListView() {
         </div>
 
         {/* On Hold */}
-        <div className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs flex items-center justify-between">
+        <div
+          onClick={() => handleKpiStatusClick('On Hold')}
+          className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs flex items-center justify-between cursor-pointer hover:border-rose-300 hover:shadow-sm transition-all"
+        >
           <div>
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
               On Hold
@@ -502,7 +520,10 @@ export function AccountsListView() {
         </div>
 
         {/* Renewals Due */}
-        <div className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs flex items-center justify-between col-span-2 sm:col-span-1">
+        <div
+          onClick={() => handleKpiStatusClick('Active')}
+          className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs flex items-center justify-between cursor-pointer hover:border-purple-300 hover:shadow-sm transition-all col-span-2 sm:col-span-1"
+        >
           <div>
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
               Renewals Due

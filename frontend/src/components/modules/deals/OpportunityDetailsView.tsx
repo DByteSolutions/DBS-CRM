@@ -29,6 +29,8 @@ import {
   Trash2,
   Sparkles,
   ExternalLink,
+  Link2,
+  FolderKanban,
 } from 'lucide-react';
 import {
   fetchDealById,
@@ -41,6 +43,8 @@ import {
   MarkWonModal,
   MarkLostModal,
 } from './OpportunityModals';
+import { LinkClientModal } from './LinkClientHandoffModal';
+import { CreateProjectModal } from '@/components/modules/projects/ProjectModals';
 
 interface OpportunityDetailsViewProps {
   dealId: string;
@@ -70,6 +74,8 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
   const [isStageModalOpen, setIsStageModalOpen] = useState(false);
   const [isWonModalOpen, setIsWonModalOpen] = useState(false);
   const [isLostModalOpen, setIsLostModalOpen] = useState(false);
+  const [isLinkClientModalOpen, setIsLinkClientModalOpen] = useState(false);
+  const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const [showActionsDropdown, setShowActionsDropdown] = useState(false);
 
   // New Note state
@@ -200,6 +206,21 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
                   {deal.status}
                 </span>
                 <span className="text-xs font-semibold text-slate-400">({deal.dealCode})</span>
+                {deal.status === 'Won' && deal.clientId && (
+                  <Link
+                    href={`/clients/${deal.clientId}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition"
+                  >
+                    <Link2 className="w-3 h-3" />
+                    <span>Linked to Client</span>
+                  </Link>
+                )}
+                {deal.status === 'Won' && !deal.clientId && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                    <AlertCircle className="w-3 h-3" />
+                    <span>Not linked to a client</span>
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-500 mt-1 font-medium">
                 {deal.serviceType} &bull; Pipeline: {deal.pipeline}
@@ -227,27 +248,65 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
               </button>
 
               {showActionsDropdown && (
-                <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-20 animate-in fade-in zoom-in-95 duration-150">
-                  <button
-                    onClick={() => {
-                      setShowActionsDropdown(false);
-                      setIsWonModalOpen(true);
-                    }}
-                    className="w-full text-left px-4 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2"
-                  >
-                    <Sparkles className="w-4 h-4 text-emerald-600" />
-                    <span>Mark as Won</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowActionsDropdown(false);
-                      setIsLostModalOpen(true);
-                    }}
-                    className="w-full text-left px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 flex items-center gap-2"
-                  >
-                    <AlertCircle className="w-4 h-4 text-rose-600" />
-                    <span>Mark as Lost</span>
-                  </button>
+                <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-20 animate-in fade-in zoom-in-95 duration-150">
+                  {deal.status === 'Won' && !deal.clientId && (
+                    <button
+                      onClick={() => {
+                        setShowActionsDropdown(false);
+                        setIsLinkClientModalOpen(true);
+                      }}
+                      className="w-full text-left px-4 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 flex items-center gap-2"
+                    >
+                      <Link2 className="w-4 h-4 text-indigo-600" />
+                      <span>Link to Client Management</span>
+                    </button>
+                  )}
+                  {deal.status === 'Won' && deal.clientId && (
+                    <>
+                      <Link
+                        href={`/clients/${deal.clientId}`}
+                        onClick={() => setShowActionsDropdown(false)}
+                        className="w-full text-left px-4 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2"
+                      >
+                        <ExternalLink className="w-4 h-4 text-emerald-600" />
+                        <span>View Linked Client</span>
+                      </Link>
+                      <button
+                        onClick={() => {
+                          setShowActionsDropdown(false);
+                          setIsLinkClientModalOpen(true);
+                        }}
+                        className="w-full text-left px-4 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 flex items-center gap-2"
+                      >
+                        <Link2 className="w-4 h-4 text-indigo-600" />
+                        <span>Manage Linked Client</span>
+                      </button>
+                    </>
+                  )}
+                  {deal.status !== 'Won' && (
+                    <button
+                      onClick={() => {
+                        setShowActionsDropdown(false);
+                        setIsWonModalOpen(true);
+                      }}
+                      className="w-full text-left px-4 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2"
+                    >
+                      <Sparkles className="w-4 h-4 text-emerald-600" />
+                      <span>Mark as Won</span>
+                    </button>
+                  )}
+                  {deal.status !== 'Lost' && (
+                    <button
+                      onClick={() => {
+                        setShowActionsDropdown(false);
+                        setIsLostModalOpen(true);
+                      }}
+                      className="w-full text-left px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 flex items-center gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 text-rose-600" />
+                      <span>Mark as Lost</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -291,13 +350,110 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
             </span>
           </div>
           <div>
-            <span className="text-[11px] font-semibold text-slate-400 block">Associated Client</span>
+            <span className="text-[11px] font-semibold text-slate-400 block">
+              {deal.clientId ? 'Linked Client' : 'Company'}
+            </span>
             <span className="text-base font-bold text-slate-900 truncate block">
-              {deal.companyName}
+              {deal.clientId
+                ? deal.linkedClient?.companyName || deal.companyName
+                : deal.companyName || 'Not linked'}
             </span>
           </div>
         </div>
       </div>
+
+      {deal.status === 'Won' && !deal.clientId && (
+        <div className="bg-white rounded-2xl p-5 border border-amber-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Client Handoff</h2>
+            <p className="text-xs text-slate-500 mt-1">
+              This opportunity is marked as Won. Link it to an existing client or create a new client account.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsLinkClientModalOpen(true)}
+            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition"
+          >
+            Link to Client Management
+          </button>
+        </div>
+      )}
+
+      {deal.status === 'Won' && deal.clientId && (
+        <div className="bg-white rounded-2xl p-5 border border-emerald-100 shadow-sm space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-bold text-slate-900">Linked Client</h2>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <CheckCircle2 className="w-3 h-3" />
+              Linked to Client
+            </span>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+            <div>
+              <span className="text-slate-400 block">Client Name</span>
+              <span className="font-semibold text-slate-800">{deal.linkedClient?.companyName || deal.companyName}</span>
+            </div>
+            <div>
+              <span className="text-slate-400 block">Client ID</span>
+              <span className="font-semibold text-slate-800">{deal.linkedClient?.clientCode || '—'}</span>
+            </div>
+            <div>
+              <span className="text-slate-400 block">Primary Contact</span>
+              <span className="font-semibold text-slate-800">
+                {deal.linkedClient?.contacts?.find((c) => c.isPrimary)?.fullName ||
+                  deal.linkedClient?.contacts?.[0]?.fullName ||
+                  deal.contactPerson?.name ||
+                  '—'}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-400 block">Email</span>
+              <span className="font-semibold text-slate-800">
+                {deal.linkedClient?.contacts?.find((c) => c.isPrimary)?.email ||
+                  deal.linkedClient?.contacts?.[0]?.email ||
+                  deal.contactPerson?.email ||
+                  '—'}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-400 block">Phone</span>
+              <span className="font-semibold text-slate-800">
+                {deal.linkedClient?.contacts?.find((c) => c.isPrimary)?.phone ||
+                  deal.linkedClient?.contacts?.[0]?.phone ||
+                  deal.contactPerson?.phone ||
+                  '—'}
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/clients/${deal.clientId}`}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition"
+            >
+              View Client Profile
+            </Link>
+            {deal.linkedProject ? (
+              <Link
+                href={`/projects/${deal.linkedProject._id}`}
+                className="px-4 py-2 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-700 text-xs font-bold rounded-xl transition inline-flex items-center gap-1.5"
+              >
+                <FolderKanban className="w-3.5 h-3.5" />
+                View Project: {deal.linkedProject.projectCode}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsCreateProjectOpen(true)}
+                className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold rounded-xl transition inline-flex items-center gap-1.5"
+              >
+                <FolderKanban className="w-3.5 h-3.5" />
+                Create Project
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Tabs Header */}
       <div className="border-b border-slate-200">
@@ -331,10 +487,14 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
                 <span className="text-slate-800 font-semibold">{deal.title}</span>
               </div>
               <div>
-                <span className="text-slate-400 font-medium block mb-1">Associated Lead / Client</span>
-                <span className="text-blue-600 font-semibold flex items-center gap-1">
-                  <Building className="w-3.5 h-3.5" />
-                  {deal.companyName}
+                <span className="text-slate-400 font-medium block mb-1">Associated Lead</span>
+                <span className="text-slate-800 font-semibold flex items-center gap-1">
+                  <Building className="w-3.5 h-3.5 text-slate-400" />
+                  {deal.sourceLead?.leadCode
+                    ? `${deal.sourceLead.leadCode} · ${deal.sourceLead.companyName || deal.companyName}`
+                    : deal.leadId
+                    ? `Lead ${deal.leadId}`
+                    : 'No linked lead'}
                 </span>
               </div>
               <div>
@@ -663,6 +823,27 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
         isOpen={isLostModalOpen}
         onClose={() => setIsLostModalOpen(false)}
         onSuccess={loadDeal}
+      />
+
+      <LinkClientModal
+        deal={deal}
+        isOpen={isLinkClientModalOpen}
+        onClose={() => setIsLinkClientModalOpen(false)}
+        onSuccess={loadDeal}
+      />
+
+      <CreateProjectModal
+        isOpen={isCreateProjectOpen}
+        onClose={() => setIsCreateProjectOpen(false)}
+        onSuccess={loadDeal}
+        prefill={{
+          clientId: deal.clientId || undefined,
+          clientName: deal.linkedClient?.companyName || deal.companyName,
+          originatingDealId: deal._id,
+          title: deal.title,
+          description: deal.requirements || deal.description || '',
+          budgetRupees: deal.dealValueRupees,
+        }}
       />
     </div>
   );

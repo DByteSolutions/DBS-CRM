@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Users,
   FolderKanban,
@@ -41,6 +41,15 @@ export function TeamWorkloadView({
   const [departmentFilter, setDepartmentFilter] = useState<string>('All');
   const [roleFilter, setRoleFilter] = useState<string>('All');
   const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [reloadKey, setReloadKey] = useState<number>(0);
+  const [isMoreActionsOpen, setIsMoreActionsOpen] = useState<boolean>(false);
+  const [isAdvancedFiltersOpen, setIsAdvancedFiltersOpen] = useState<boolean>(false);
+  const [openMemberMenuId, setOpenMemberMenuId] = useState<string | null>(null);
+  const [minUtilization, setMinUtilization] = useState<number>(0);
+  const [overallocatedOnly, setOverallocatedOnly] = useState<boolean>(false);
+
+  const moreActionsRef = useRef<HTMLDivElement | null>(null);
+  const advancedFiltersRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     fetchTeamWorkload({
@@ -51,9 +60,76 @@ export function TeamWorkloadView({
     })
       .then((res) => setData(res))
       .catch((err) => console.error('Failed to fetch workload:', err));
-  }, [search, departmentFilter, roleFilter, statusFilter]);
+  }, [search, departmentFilter, roleFilter, statusFilter, reloadKey]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (moreActionsRef.current && !moreActionsRef.current.contains(event.target as Node)) {
+        setIsMoreActionsOpen(false);
+      }
+      if (advancedFiltersRef.current && !advancedFiltersRef.current.contains(event.target as Node)) {
+        setIsAdvancedFiltersOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const members = data?.members || [];
+
+  const visibleMembers = useMemo(() => {
+    return members.filter((m) => {
+      if (overallocatedOnly && m.status !== 'Overloaded') return false;
+      if (m.workloadPercentage < minUtilization) return false;
+      return true;
+    });
+  }, [members, overallocatedOnly, minUtilization]);
+
+  const resetAllFilters = () => {
+    setSearch('');
+    setDepartmentFilter('All');
+    setRoleFilter('All');
+    setStatusFilter('All');
+    setMinUtilization(0);
+    setOverallocatedOnly(false);
+  };
+
+  const handleExportReport = () => {
+    const rows = [
+      [
+        'Employee',
+        'Role',
+        'Department',
+        'Active Projects',
+        'Assigned Tasks',
+        'Weekly Hours',
+        'Max Weekly Hours',
+        'Workload %',
+        'Status',
+      ],
+      ...visibleMembers.map((m) => [
+        m.name,
+        m.role,
+        m.department,
+        String(m.activeProjectsCount),
+        String(m.assignedTasksCount),
+        String(m.weeklyHours),
+        String(m.maxWeeklyHours),
+        `${m.workloadPercentage}%`,
+        m.status,
+      ]),
+    ];
+    const csv = rows.map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'team-workload-report.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const getStatusBadge = (status: 'Overloaded' | 'Balanced' | 'Underallocated') => {
     switch (status) {
@@ -109,18 +185,61 @@ export function TeamWorkloadView({
           </button>
 
           <button
-            onClick={() => alert('Exporting workload report...')}
+            onClick={handleExportReport}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-sm transition-colors"
           >
             <Download className="w-4 h-4 text-slate-500" />
             <span>Export Report</span>
           </button>
 
-          <div className="relative">
-            <button className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-sm transition-colors">
+          <div className="relative" ref={moreActionsRef}>
+            <button
+              onClick={() => setIsMoreActionsOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-sm transition-colors"
+            >
               <span>••• More Actions</span>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
             </button>
+            {isMoreActionsOpen && (
+              <div className="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-20">
+                <button
+                  onClick={() => {
+                    setReloadKey((prev) => prev + 1);
+                    setIsMoreActionsOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
+                >
+                  Refresh Data
+                </button>
+                <button
+                  onClick={() => {
+                    handleExportReport();
+                    setIsMoreActionsOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
+                >
+                  Export Report
+                </button>
+                <button
+                  onClick={() => {
+                    resetAllFilters();
+                    setIsMoreActionsOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
+                >
+                  Reset All Filters
+                </button>
+                <button
+                  onClick={() => {
+                    onTabChange('kanban');
+                    setIsMoreActionsOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
+                >
+                  View Kanban Board
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -320,12 +439,7 @@ export function TeamWorkloadView({
           </select>
 
           <button
-            onClick={() => {
-              setSearch('');
-              setDepartmentFilter('All');
-              setRoleFilter('All');
-              setStatusFilter('All');
-            }}
+            onClick={resetAllFilters}
             className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -333,13 +447,50 @@ export function TeamWorkloadView({
           </button>
         </div>
 
-        <button
-          onClick={() => alert('Advanced Filters Modal')}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50"
-        >
-          <Filter className="w-3.5 h-3.5 text-slate-400" />
-          <span>Advanced Filters</span>
-        </button>
+        <div className="relative" ref={advancedFiltersRef}>
+          <button
+            onClick={() => setIsAdvancedFiltersOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50"
+          >
+            <Filter className="w-3.5 h-3.5 text-slate-400" />
+            <span>Advanced Filters</span>
+          </button>
+          {isAdvancedFiltersOpen && (
+            <div className="absolute right-0 mt-1 w-64 bg-white border border-slate-200 rounded-lg shadow-lg p-3 space-y-3 z-20">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Minimum Utilization: {minUtilization}%
+                </label>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={minUtilization}
+                  onChange={(e) => setMinUtilization(Number(e.target.value))}
+                  className="w-full"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={overallocatedOnly}
+                  onChange={(e) => setOverallocatedOnly(e.target.checked)}
+                />
+                <span>Show only overallocated members</span>
+              </label>
+              <button
+                onClick={() => {
+                  setMinUtilization(0);
+                  setOverallocatedOnly(false);
+                }}
+                className="w-full text-xs text-slate-500 hover:text-slate-800 text-left"
+              >
+                Clear advanced filters
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 5. Two-Column Layout: Left (8 cols Table) + Right (4 cols Widgets) */}
@@ -348,7 +499,7 @@ export function TeamWorkloadView({
         <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-800">
-              Team Allocation ({members.length} Members)
+              Team Allocation ({visibleMembers.length} Members)
             </h3>
             <span className="text-[11px] text-slate-500">Max standard capacity: 40h / week</span>
           </div>
@@ -368,7 +519,14 @@ export function TeamWorkloadView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {members.map((m) => (
+                {visibleMembers.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="py-6 text-center text-xs text-slate-400">
+                      No team members match the current filters.
+                    </td>
+                  </tr>
+                )}
+                {visibleMembers.map((m) => (
                   <tr key={m.id} className="hover:bg-slate-50/70 transition-colors">
                     {/* Employee */}
                     <td className="py-3 px-3.5">
@@ -425,13 +583,37 @@ export function TeamWorkloadView({
                     </td>
 
                     {/* Actions */}
-                    <td className="py-3 px-2 text-center">
+                    <td className="py-3 px-2 text-center relative">
                       <button
-                        onClick={() => alert(`Manage allocations for ${m.name}`)}
+                        onClick={() =>
+                          setOpenMemberMenuId((prev) => (prev === m.id ? null : m.id))
+                        }
                         className="text-slate-400 hover:text-slate-700 p-1"
                       >
                         •••
                       </button>
+                      {openMemberMenuId === m.id && (
+                        <div className="absolute right-2 mt-1 w-44 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-20 text-left">
+                          <button
+                            onClick={() => {
+                              onOpenAssignModal?.();
+                              setOpenMemberMenuId(null);
+                            }}
+                            className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
+                          >
+                            Adjust Allocation
+                          </button>
+                          <button
+                            onClick={() => {
+                              onTabChange('kanban');
+                              setOpenMemberMenuId(null);
+                            }}
+                            className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
+                          >
+                            View Tasks in Kanban
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

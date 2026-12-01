@@ -17,7 +17,7 @@ import {
   SessionModel,
   AuditLogModel,
 } from './access/index.js';
-import { SystemSettingsModel, HolidayModel, CounterModel } from './system/index.js';
+import { SystemSettingsModel, HolidayModel, CounterModel, WorkdayTemplateModel, HolidayCalendarModel } from './system/index.js';
 import {
   HRRecordModel,
   EmployeeConfidentialModel,
@@ -73,6 +73,8 @@ export const ALL_CRM_MODELS = [
   SystemSettingsModel,
   HolidayModel,
   CounterModel,
+  WorkdayTemplateModel,
+  HolidayCalendarModel,
   HRRecordModel,
   EmployeeConfidentialModel,
   EmployeeDocumentModel,

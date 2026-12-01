@@ -72,6 +72,32 @@ export const markDealLostController = asyncHandler(async (req: Request, res: Res
   sendSuccess(req, res, { deal }, { message: 'Opportunity marked as Closed Lost' });
 });
 
+export const createClientFromDealController = asyncHandler(async (req: Request, res: Response) => {
+  const actor = toActorContext(req);
+  const result = await service.createClientFromWonOpportunity(req.params.id, req.body || {}, actor);
+  sendSuccess(req, res, result, {
+    message: result.alreadyLinked
+      ? 'This opportunity is already linked to a client account.'
+      : 'Client created and opportunity linked successfully.',
+  });
+});
+
+export const linkClientController = asyncHandler(async (req: Request, res: Response) => {
+  const actor = toActorContext(req);
+  const clientId = req.body.clientId || req.body.existingClientId;
+  const result = await service.linkExistingClient(req.params.id, clientId, actor);
+  sendSuccess(
+    req,
+    res,
+    result,
+    {
+      message: result.alreadyLinked
+        ? 'Opportunity is already linked to this client account.'
+        : 'Opportunity linked to the existing client account successfully.',
+    }
+  );
+});
+
 export const addDealNoteController = asyncHandler(async (req: Request, res: Response) => {
   const actor = toActorContext(req);
   const result = await service.addDealNote(req.params.id, req.body.text, actor);

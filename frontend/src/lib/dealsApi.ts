@@ -70,6 +70,43 @@ export interface DealRecord {
     notes?: string;
     createdAt: string;
   }>;
+  linkedClient?: {
+    _id: string;
+    clientCode: string;
+    companyName: string;
+    status?: string;
+    accountOwnerName?: string;
+    location?: string;
+    contacts?: Array<{ fullName: string; email?: string; phone?: string; isPrimary?: boolean }>;
+  } | null;
+  linkedProject?: {
+    _id: string;
+    projectCode: string;
+    title: string;
+    status?: string;
+    clientName?: string;
+  } | null;
+  handoffPrefill?: {
+    companyName?: string;
+    contactName?: string;
+    email?: string;
+    phone?: string;
+    alternatePhone?: string;
+    website?: string;
+    industry?: string;
+    location?: string;
+    leadSource?: string;
+    accountOwnerName?: string;
+    linkedOpportunityId?: string;
+    leadId?: string | null;
+    leadCode?: string | null;
+  };
+  sourceLead?: {
+    _id: string;
+    leadCode?: string;
+    companyName?: string;
+    source?: string;
+  } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -278,6 +315,46 @@ export async function addDealTask(
 
 export async function fetchDealKpis(signal?: AbortSignal): Promise<{ kpis: DealKpis }> {
   return apiRequest('/deals/kpis', { method: 'GET', signal });
+}
+
+export interface CreateClientFromDealInput {
+  companyName: string;
+  contactName?: string;
+  email?: string;
+  phone?: string;
+  alternatePhone?: string;
+  website?: string;
+  industry?: string;
+  location?: string;
+  leadSource?: string;
+  accountOwnerName?: string;
+  gstin?: string;
+  idempotencyKey: string;
+  acknowledgeDuplicates?: boolean;
+}
+
+export async function createClientFromDeal(
+  id: string,
+  body: CreateClientFromDealInput,
+  signal?: AbortSignal
+): Promise<{ deal: DealRecord; client: any; created: boolean; alreadyLinked: boolean }> {
+  return apiRequest(`/deals/${id}/create-client`, {
+    method: 'POST',
+    body,
+    signal,
+  });
+}
+
+export async function linkDealClient(
+  id: string,
+  clientId: string,
+  signal?: AbortSignal
+): Promise<{ deal: DealRecord; client: any; alreadyLinked: boolean }> {
+  return apiRequest(`/deals/${id}/link-client`, {
+    method: 'POST',
+    body: { clientId },
+    signal,
+  });
 }
 
 export async function fetchForecastMetrics(signal?: AbortSignal): Promise<ForecastMetrics> {

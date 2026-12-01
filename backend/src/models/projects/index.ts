@@ -354,9 +354,12 @@ export interface ITask {
   title: string;
   description?: string;
   assignedTo: Types.ObjectId;
+  assignedToName?: string;
   createdByEmployeeId: Types.ObjectId;
+  createdByEmployeeName?: string;
   status: 'To Do' | 'In Progress' | 'In Review' | 'Completed' | 'Cancelled';
   priority: 'Urgent' | 'High' | 'Medium' | 'Low';
+  taskType: 'Follow-up Call' | 'Meeting' | 'Demo' | 'Email' | 'To-Do' | 'Project Task';
   category:
     | 'Lead Follow-up'
     | 'Deal Negotiation'
@@ -364,13 +367,37 @@ export interface ITask {
     | 'Project Deliverable'
     | 'Research & Prospecting'
     | 'Internal Operation';
+  startDate?: string;
   dueDate: string;
+  dueTime?: string;
   relatedEntity?: {
     entityType: 'Lead' | 'Deal' | 'Client' | 'Project' | 'Prospect' | 'General';
     entityId?: Types.ObjectId | null;
     label?: string;
   };
+  projectId?: Types.ObjectId | null;
+  milestoneId?: string | null;
+  participants?: Array<{
+    employeeId: Types.ObjectId;
+    employeeName: string;
+  }>;
+  reminder?: {
+    enabled: boolean;
+    minutesBefore?: number;
+    scheduledAt?: Date;
+    deliveredAt?: Date;
+    status: 'pending' | 'delivered' | 'failed' | 'cancelled';
+  };
+  recurrence?: {
+    enabled: boolean;
+    frequency: 'daily' | 'weekly' | 'monthly' | 'none';
+    interval?: number;
+    seriesId?: string;
+    nextOccurrenceAt?: Date;
+  };
   completedAt?: Date | null;
+  completedByEmployeeId?: Types.ObjectId | null;
+  completedByEmployeeName?: string;
   isDeleted: boolean;
   deletedAt?: Date | null;
 }
@@ -381,7 +408,9 @@ const TaskSchema = new Schema<ITask>(
     title: { type: String, required: true, trim: true, maxlength: 200 },
     description: { type: String, trim: true },
     assignedTo: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+    assignedToName: { type: String, trim: true },
     createdByEmployeeId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+    createdByEmployeeName: { type: String, trim: true },
     status: {
       type: String,
       required: true,
@@ -389,6 +418,12 @@ const TaskSchema = new Schema<ITask>(
       default: 'To Do',
     },
     priority: { type: String, enum: ['Urgent', 'High', 'Medium', 'Low'], default: 'Medium' },
+    taskType: {
+      type: String,
+      required: true,
+      enum: ['Follow-up Call', 'Meeting', 'Demo', 'Email', 'To-Do', 'Project Task'],
+      default: 'To-Do',
+    },
     category: {
       type: String,
       enum: [
@@ -401,7 +436,9 @@ const TaskSchema = new Schema<ITask>(
       ],
       default: 'Internal Operation',
     },
+    startDate: { type: String, validate: ISO_DATE_VALIDATOR },
     dueDate: { type: String, required: true, validate: ISO_DATE_VALIDATOR },
+    dueTime: { type: String, trim: true },
     relatedEntity: {
       entityType: {
         type: String,
@@ -411,7 +448,39 @@ const TaskSchema = new Schema<ITask>(
       entityId: { type: Schema.Types.ObjectId, default: null },
       label: { type: String, trim: true },
     },
+    projectId: { type: Schema.Types.ObjectId, ref: 'Project', default: null },
+    milestoneId: { type: String, trim: true },
+    participants: [
+      {
+        employeeId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+        employeeName: { type: String, required: true, trim: true },
+      },
+    ],
+    reminder: {
+      enabled: { type: Boolean, default: false },
+      minutesBefore: { type: Number, min: 0 },
+      scheduledAt: { type: Date },
+      deliveredAt: { type: Date },
+      status: {
+        type: String,
+        enum: ['pending', 'delivered', 'failed', 'cancelled'],
+        default: 'pending',
+      },
+    },
+    recurrence: {
+      enabled: { type: Boolean, default: false },
+      frequency: {
+        type: String,
+        enum: ['daily', 'weekly', 'monthly', 'none'],
+        default: 'none',
+      },
+      interval: { type: Number, min: 1 },
+      seriesId: { type: String, trim: true },
+      nextOccurrenceAt: { type: Date },
+    },
     completedAt: { type: Date, default: null },
+    completedByEmployeeId: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
+    completedByEmployeeName: { type: String, trim: true },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
   },
@@ -423,6 +492,13 @@ TaskSchema.index(
   { name: 'uniq_active_task_code', unique: true, partialFilterExpression: { isDeleted: false } }
 );
 TaskSchema.index({ assignedTo: 1, dueDate: 1, status: 1 }, { name: 'idx_task_assignee_due_status' });
+TaskSchema.index({ status: 1, dueDate: 1 }, { name: 'idx_task_status_due' });
+TaskSchema.index({ taskType: 1, status: 1 }, { name: 'idx_task_type_status' });
+TaskSchema.index({ 'relatedEntity.entityType': 1, 'relatedEntity.entityId': 1 }, { name: 'idx_task_related_entity' });
+TaskSchema.index({ projectId: 1, status: 1 }, { name: 'idx_task_project_status' });
+TaskSchema.index({ 'reminder.enabled': 1, 'reminder.scheduledAt': 1 }, { name: 'idx_task_reminder_schedule' });
+TaskSchema.index({ 'recurrence.seriesId': 1 }, { name: 'idx_task_recurrence_series' });
+TaskSchema.index({ createdByEmployeeId: 1, status: 1 }, { name: 'idx_task_creator_status' });
 
 export interface ITaskComment {
   taskId: Types.ObjectId;

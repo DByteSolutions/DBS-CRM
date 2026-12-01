@@ -634,6 +634,8 @@ export function OpportunitiesListView() {
           onClick={() => {
             setSelectedType('All Opportunities');
             setSelectedFilter('My Opportunities');
+            setAdvancedFilters((prev) => ({ ...prev, status: 'All' }));
+            setPage(1);
           }}
           className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs flex items-center gap-4 cursor-pointer hover:border-blue-200 transition"
         >
@@ -654,7 +656,11 @@ export function OpportunitiesListView() {
 
         {/* Card 2: Open Opportunities */}
         <div
-          onClick={() => setSelectedFilter('Open Opportunities')}
+          onClick={() => {
+            setSelectedFilter('Open Opportunities');
+            setAdvancedFilters((prev) => ({ ...prev, status: 'All' }));
+            setPage(1);
+          }}
           className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs flex items-center gap-4 cursor-pointer hover:border-blue-200 transition"
         >
           <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
@@ -676,6 +682,8 @@ export function OpportunitiesListView() {
         <div
           onClick={() => {
             setAdvancedFilters((prev) => ({ ...prev, status: 'Won' }));
+            setSelectedFilter('My Opportunities');
+            setPage(1);
           }}
           className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs flex items-center gap-4 cursor-pointer hover:border-emerald-200 transition"
         >
@@ -698,6 +706,8 @@ export function OpportunitiesListView() {
         <div
           onClick={() => {
             setAdvancedFilters((prev) => ({ ...prev, status: 'Lost' }));
+            setSelectedFilter('My Opportunities');
+            setPage(1);
           }}
           className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs flex items-center gap-4 cursor-pointer hover:border-rose-200 transition"
         >

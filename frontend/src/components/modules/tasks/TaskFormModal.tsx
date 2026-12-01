@@ -27,6 +27,7 @@ import {
   CreateTaskInput,
   UpdateTaskInput,
 } from '@/types/tasks';
+import { CreateTaskInput as ApiCreateTaskInput } from '@/lib/tasksApi';
 import { useTasks } from '@/context/TaskContext';
 import { useTeam } from '@/context/TeamContext';
 
@@ -35,6 +36,8 @@ interface TaskFormModalProps {
   onClose: () => void;
   taskToEdit?: Task | null;
   defaultAssignedEmployeeId?: string;
+  employees?: any[];
+  onSubmit?: (input: ApiCreateTaskInput) => void;
 }
 
 export function TaskFormModal({
@@ -42,9 +45,12 @@ export function TaskFormModal({
   onClose,
   taskToEdit,
   defaultAssignedEmployeeId,
+  employees = [],
+  onSubmit,
 }: TaskFormModalProps) {
   const { createTask, updateTask } = useTasks();
-  const { employees } = useTeam();
+  const { employees: teamEmployees } = useTeam();
+  const employeeList = employees.length > 0 ? employees : teamEmployees;
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -124,47 +130,60 @@ export function TaskFormModal({
     setIsSubmitting(true);
 
     try {
-      if (taskToEdit) {
-        const updates: UpdateTaskInput = {
-          title: title.trim(),
-          description: description.trim(),
-          priority,
-          assignedEmployeeId,
-          dueDate: dueDate || undefined,
-          dueTime: dueTime || undefined,
-          startDate: startDate || undefined,
-          category,
-          relatedEntity: relatedName.trim()
-            ? {
-                type: relatedType,
-                name: relatedName.trim(),
-                href: taskToEdit.relatedEntity?.href,
-              }
-            : undefined,
-          reminderPreference,
-          reassignmentReason: reassignmentReason.trim() || undefined,
-        };
-        updateTask(taskToEdit.id, updates);
+      const input: ApiCreateTaskInput = {
+        title: title.trim(),
+        description: description.trim(),
+        assignedTo: assignedEmployeeId,
+        assignedToName: employeeList.find((e) => e.id === assignedEmployeeId)?.fullName,
+        priority: priority === 'Low' ? 'Low' : priority === 'Medium' ? 'Medium' : 'High',
+        taskType: category === 'Lead Follow-up' ? 'Follow-up Call' : 'To-Do',
+        category,
+        dueDate: dueDate || new Date().toISOString().split('T')[0],
+        dueTime: dueTime || '09:00 AM',
+        startDate: startDate || undefined,
+        relatedEntity: relatedName.trim()
+          ? {
+              entityType: relatedType as 'Lead' | 'Deal' | 'Client' | 'Project' | 'Prospect' | 'General',
+              entityId: undefined,
+              label: relatedName.trim(),
+            }
+          : undefined,
+        reminder: reminderPreference !== 'None'
+          ? {
+              enabled: true,
+              minutesBefore: reminderPreference === '15_min_before' ? 15 : reminderPreference === '1_hour_before' ? 60 : 1440,
+            }
+          : { enabled: false },
+      };
+
+      if (onSubmit) {
+        onSubmit(input);
       } else {
-        const input: CreateTaskInput = {
-          title: title.trim(),
-          description: description.trim(),
-          priority,
-          assignedEmployeeId,
-          dueDate: dueDate || undefined,
-          dueTime: dueTime || undefined,
-          startDate: startDate || undefined,
-          category,
-          relatedEntity: relatedName.trim()
+        // Map API type to context type
+        const contextInput: CreateTaskInput = {
+          title: input.title,
+          description: input.description,
+          priority: input.priority || 'Medium',
+          assignedEmployeeId: input.assignedTo,
+          dueDate: input.dueDate,
+          dueTime: input.dueTime,
+          startDate: input.startDate,
+          category: input.category,
+          relatedEntity: input.relatedEntity
             ? {
-                type: relatedType,
-                name: relatedName.trim(),
+                type: input.relatedEntity.entityType || 'General',
+                name: input.relatedEntity.label || '',
               }
             : undefined,
-          reminderPreference,
-          notes: notes.trim() || undefined,
+          reminderPreference: input.reminder?.enabled
+            ? input.reminder.minutesBefore === 15
+              ? '15_min_before'
+              : input.reminder.minutesBefore === 60
+              ? '1_hour_before'
+              : '1_day_before'
+            : 'None',
         };
-        createTask(input);
+        createTask(contextInput);
       }
 
       onClose();

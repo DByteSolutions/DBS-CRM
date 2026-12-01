@@ -21,5 +21,19 @@ dealsRouter.patch('/:id', csrfGuard, requireModuleAccess('deals', 'edit'), ctrl.
 dealsRouter.patch('/:id/stage', csrfGuard, requireModuleAccess('deals', 'edit'), ctrl.changeDealStageController);
 dealsRouter.post('/:id/won', csrfGuard, requireModuleAccess('deals', 'edit'), ctrl.markDealWonController);
 dealsRouter.post('/:id/lost', csrfGuard, requireModuleAccess('deals', 'edit'), ctrl.markDealLostController);
+dealsRouter.post(
+  '/:id/link-client',
+  csrfGuard,
+  requireModuleAccess('deals', 'edit'),
+  requireModuleAccess('clients', 'view'),
+  ctrl.linkClientController
+);
+dealsRouter.post(
+  '/:id/create-client',
+  csrfGuard,
+  requireModuleAccess('deals', 'edit'),
+  requireModuleAccess('clients', 'create'),
+  ctrl.createClientFromDealController
+);
 dealsRouter.post('/:id/notes', csrfGuard, requireModuleAccess('deals', 'edit'), ctrl.addDealNoteController);
 dealsRouter.post('/:id/tasks', csrfGuard, requireModuleAccess('deals', 'edit'), ctrl.addDealTaskController);

@@ -38,6 +38,7 @@ import {
   fetchProjects,
   fetchProjectKpis,
   exportProjectsCsv,
+  updateProject,
 } from '@/lib/projectsApi';
 import {
   ProjectLayout2Item,
@@ -123,6 +124,28 @@ export function ProjectsLayout2View({
   });
 
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [isBulkStatusOpen, setIsBulkStatusOpen] = useState<boolean>(false);
+  const [isBulkUpdating, setIsBulkUpdating] = useState<boolean>(false);
+
+  const PROJECT_STATUS_OPTIONS = ['Planning', 'In Progress', 'On Hold', 'At Risk', 'Completed'];
+
+  // KPI tile click handler — filters the projects list by status
+  const handleKpiStatusClick = (status: string) => {
+    setStatusFilter(status);
+    setPage(1);
+  };
+
+  const sortedProjects = useMemo(() => {
+    const copy = [...projects];
+    copy.sort((a, b) => {
+      const left = (a.title || '').toLowerCase();
+      const right = (b.title || '').toLowerCase();
+      if (left < right) return sortOrder === 'asc' ? -1 : 1;
+      if (left > right) return sortOrder === 'asc' ? 1 : -1;
+      return 0;
+    });
+    return copy;
+  }, [projects, sortOrder]);
 
   const handleAddProjectType = (newType: string) => {
     if (!customProjectTypes.includes(newType)) {
@@ -235,6 +258,48 @@ export function ProjectsLayout2View({
     setSelectedRowIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
+  };
+
+  const handleBulkStatusUpdate = async (status: string) => {
+    if (selectedRowIds.length === 0) {
+      alert('Please select one or more projects first using the checkboxes.');
+      return;
+    }
+    try {
+      setIsBulkUpdating(true);
+      await Promise.all(selectedRowIds.map((id) => updateProject(id, { status })));
+      setIsBulkStatusOpen(false);
+      setIsMoreActionsOpen(false);
+      setSelectedRowIds([]);
+      await loadData();
+    } catch (err) {
+      console.error('Bulk status update failed:', err);
+      alert('Failed to update project statuses. Please try again.');
+    } finally {
+      setIsBulkUpdating(false);
+    }
+  };
+
+  const handleArchiveSelected = async () => {
+    if (selectedRowIds.length === 0) {
+      alert('Please select one or more projects first using the checkboxes.');
+      return;
+    }
+    if (!window.confirm(`Archive ${selectedRowIds.length} selected project(s)?`)) {
+      return;
+    }
+    try {
+      setIsBulkUpdating(true);
+      await Promise.all(selectedRowIds.map((id) => updateProject(id, { isDeleted: true })));
+      setIsMoreActionsOpen(false);
+      setSelectedRowIds([]);
+      await loadData();
+    } catch (err) {
+      console.error('Archive failed:', err);
+      alert('Failed to archive projects. Please try again.');
+    } finally {
+      setIsBulkUpdating(false);
+    }
   };
 
   const getStatusBadge = (status: string) => {
@@ -383,32 +448,43 @@ export function ProjectsLayout2View({
                 <button
                   type="button"
                   onClick={() => {
-                    setIsMoreActionsOpen(false);
                     if (selectedRowIds.length === 0) {
                       alert('Please select one or more projects first using the checkboxes.');
                       return;
                     }
-                    alert(`Selected ${selectedRowIds.length} projects for bulk status update.`);
+                    setIsBulkStatusOpen((prev) => !prev);
                   }}
-                  className="w-full text-left px-3 py-2 hover:bg-slate-50 text-slate-700 flex items-center gap-2"
+                  className="w-full text-left px-3 py-2 hover:bg-slate-50 text-slate-700 flex items-center justify-between gap-2"
                 >
-                  <CheckSquare className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Bulk Status Update</span>
+                  <span className="flex items-center gap-2">
+                    <CheckSquare className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Bulk Status Update</span>
+                  </span>
+                  <ChevronDown className="w-3 h-3 text-slate-400" />
                 </button>
+                {isBulkStatusOpen && (
+                  <div className="pl-7 pr-2 pb-1.5 space-y-0.5">
+                    {PROJECT_STATUS_OPTIONS.map((status) => (
+                      <button
+                        key={status}
+                        type="button"
+                        disabled={isBulkUpdating}
+                        onClick={() => handleBulkStatusUpdate(status)}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-blue-50 hover:text-blue-700 text-slate-600 transition-colors disabled:opacity-50"
+                      >
+                        {status}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsMoreActionsOpen(false);
-                    if (selectedRowIds.length === 0) {
-                      alert('Please select one or more projects first using the checkboxes.');
-                      return;
-                    }
-                    alert(`Archived ${selectedRowIds.length} selected projects.`);
-                  }}
-                  className="w-full text-left px-3 py-2 hover:bg-slate-50 text-rose-600 flex items-center gap-2 border-t border-slate-100"
+                  disabled={isBulkUpdating}
+                  onClick={handleArchiveSelected}
+                  className="w-full text-left px-3 py-2 hover:bg-slate-50 text-rose-600 flex items-center gap-2 border-t border-slate-100 disabled:opacity-50"
                 >
                   <X className="w-3.5 h-3.5 text-rose-500" />
-                  <span>Archive Selected</span>
+                  <span>{isBulkUpdating ? 'Archiving...' : 'Archive Selected'}</span>
                 </button>
               </div>
             )}
@@ -419,7 +495,10 @@ export function ProjectsLayout2View({
       {/* 2. Six KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
         {/* Total Projects */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between">
+        <div
+          onClick={() => handleKpiStatusClick('All')}
+          className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between cursor-pointer hover:border-blue-300 hover:shadow-md transition-all"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-slate-500">Total Projects</span>
             <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -435,7 +514,10 @@ export function ProjectsLayout2View({
         </div>
 
         {/* Active Projects */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between">
+        <div
+          onClick={() => handleKpiStatusClick('In Progress')}
+          className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between cursor-pointer hover:border-emerald-300 hover:shadow-md transition-all"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-slate-500">Active Projects</span>
             <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -451,7 +533,10 @@ export function ProjectsLayout2View({
         </div>
 
         {/* Planning */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between">
+        <div
+          onClick={() => handleKpiStatusClick('Planning')}
+          className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between cursor-pointer hover:border-purple-300 hover:shadow-md transition-all"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-slate-500">Planning</span>
             <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
@@ -467,7 +552,10 @@ export function ProjectsLayout2View({
         </div>
 
         {/* At Risk */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between">
+        <div
+          onClick={() => handleKpiStatusClick('At Risk')}
+          className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between cursor-pointer hover:border-rose-300 hover:shadow-md transition-all"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-slate-500">At Risk</span>
             <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
@@ -483,7 +571,10 @@ export function ProjectsLayout2View({
         </div>
 
         {/* Completed */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between">
+        <div
+          onClick={() => handleKpiStatusClick('Completed')}
+          className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between cursor-pointer hover:border-emerald-300 hover:shadow-md transition-all"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-slate-500">Completed</span>
             <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -499,7 +590,10 @@ export function ProjectsLayout2View({
         </div>
 
         {/* Overdue */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between">
+        <div
+          onClick={() => handleKpiStatusClick('At Risk')}
+          className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between cursor-pointer hover:border-rose-300 hover:shadow-md transition-all"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-slate-500">Overdue</span>
             <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
@@ -947,7 +1041,7 @@ export function ProjectsLayout2View({
                       </td>
                     </tr>
                   ) : (
-                    projects.map((proj) => {
+                    sortedProjects.map((proj) => {
                       const isSelected = selectedRowIds.includes(proj._id);
                       return (
                         <tr

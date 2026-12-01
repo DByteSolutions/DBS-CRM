@@ -1,10 +1,10 @@
 import { Types } from 'mongoose';
 import { randomUUID } from 'crypto';
 import { ProjectModel, IProject } from '../../models/projects/index.js';
-import { ClientModel } from '../../models/crm/index.js';
+import { ClientModel, DealModel } from '../../models/crm/index.js';
 import { EmployeeModel } from '../../models/identity/index.js';
 import { AuthActorContext } from '../leads/lead.service.js';
-import { NotFoundError, ValidationError } from '../../errors/AppError.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../errors/AppError.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 import { logger } from '../../utils/logger.js';
 
@@ -240,42 +240,124 @@ export async function createProject(payload: any, actor: AuthActorContext) {
   const nextNumber = String(count + 1).padStart(3, '0');
   const projectCode = payload.projectCode || `PRJ-2026-${nextNumber}`;
 
-  let clientName = payload.clientName;
-  let clientId = payload.clientId;
-  if (!clientId && clientName) {
-    const existingClient = await ClientModel.findOne({ companyName: clientName, isDeleted: false });
-    if (existingClient) {
-      clientId = existingClient._id;
-    } else {
-      clientId = new Types.ObjectId();
+  // Resolve the client strictly against Client Management — never fabricate a
+  // dangling ObjectId or silently attach an unrelated company name.
+  let resolvedClient: any = null;
+  if (payload.clientId) {
+    if (!Types.ObjectId.isValid(payload.clientId)) {
+      throw new ValidationError('Invalid client reference provided.');
     }
-  } else if (!clientId) {
-    clientId = new Types.ObjectId();
+    resolvedClient = await ClientModel.findOne({
+      _id: new Types.ObjectId(payload.clientId),
+      isDeleted: false,
+    }).lean();
+    if (!resolvedClient) {
+      throw new ValidationError('Selected client account does not exist or is not accessible.');
+    }
+  } else if (payload.clientName && String(payload.clientName).trim()) {
+    const name = String(payload.clientName).trim();
+    resolvedClient = await ClientModel.findOne({
+      companyName: { $regex: `^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+      isDeleted: false,
+    }).lean();
+    if (!resolvedClient) {
+      throw new ValidationError(
+        `No client account found matching "${name}". Please select a valid client from Client Management.`
+      );
+    }
+  } else {
+    throw new ValidationError('A valid client account is required to create a project.');
   }
 
-  let projectManagerId = payload.projectManagerId;
-  let projectManagerName = payload.projectManagerName || 'Aman Sharma';
-  if (!projectManagerId) {
-    const defaultEmployee = await EmployeeModel.findOne({ fullName: projectManagerName });
-    projectManagerId = defaultEmployee ? defaultEmployee._id : (actor.employeeId || new Types.ObjectId());
+  const clientId = resolvedClient._id;
+  const clientName = resolvedClient.companyName;
+
+  // Validate the originating Won opportunity: it must exist, be Won, belong to
+  // the selected client, and must not already have a project (idempotent guard).
+  let originatingDealId: Types.ObjectId | null = null;
+  if (payload.originatingDealId) {
+    if (!Types.ObjectId.isValid(payload.originatingDealId)) {
+      throw new ValidationError('Invalid originating opportunity reference.');
+    }
+    const deal = await DealModel.findOne({
+      _id: new Types.ObjectId(payload.originatingDealId),
+      isDeleted: false,
+    }).lean();
+    if (!deal) {
+      throw new ValidationError('Originating opportunity not found.');
+    }
+    const isWon = deal.status === 'Won' || deal.stage === 'Won' || deal.stage === 'Closed Won';
+    if (!isWon) {
+      throw new ValidationError('Projects can only originate from opportunities marked as Won.');
+    }
+    const dealClientId = deal.clientId || deal.convertedClientId;
+    if (!dealClientId) {
+      throw new ValidationError(
+        'This opportunity is not linked to a client account yet. Link it in Client Management before creating a project.'
+      );
+    }
+    if (String(dealClientId) !== String(clientId)) {
+      throw new ValidationError(
+        'The selected opportunity belongs to a different client account.'
+      );
+    }
+    const existingProject = await ProjectModel.findOne({
+      originatingDealId: deal._id,
+      isDeleted: false,
+    })
+      .select('projectCode')
+      .lean();
+    if (existingProject) {
+      throw new ConflictError(
+        `A project already exists for this opportunity (${existingProject.projectCode}).`
+      );
+    }
+    originatingDealId = deal._id;
   }
 
-  const project = await ProjectModel.create({
+  // Resolve the project manager against the employee directory.
+  let projectManagerId: Types.ObjectId;
+  let projectManagerName = payload.projectManagerName ? String(payload.projectManagerName).trim() : '';
+  if (payload.projectManagerId && Types.ObjectId.isValid(payload.projectManagerId)) {
+    const manager = await EmployeeModel.findOne({
+      _id: new Types.ObjectId(payload.projectManagerId),
+      isDeleted: false,
+    }).lean();
+    if (!manager) {
+      throw new ValidationError('Selected project manager not found.');
+    }
+    projectManagerId = manager._id;
+    if (!projectManagerName) projectManagerName = manager.fullName;
+  } else if (payload.projectManagerName) {
+    const defaultEmployee = await EmployeeModel.findOne({
+      fullName: payload.projectManagerName,
+      isDeleted: false,
+    });
+    projectManagerId = defaultEmployee ? defaultEmployee._id : (actor.employeeId ? new Types.ObjectId(actor.employeeId) : new Types.ObjectId());
+    if (!projectManagerName) projectManagerName = defaultEmployee?.fullName || 'Unassigned';
+  } else {
+    projectManagerId = actor.employeeId ? new Types.ObjectId(actor.employeeId) : new Types.ObjectId();
+    projectManagerName = projectManagerName || 'Unassigned';
+  }
+
+  let project;
+  try {
+    project = await ProjectModel.create({
     projectCode,
     title: payload.title,
     description: payload.description || '',
     projectType: payload.projectType || 'Web Development',
     clientId,
-    clientName: clientName || 'Corporate Client',
-    originatingDealId: payload.originatingDealId || null,
+    clientName,
+    originatingDealId,
     projectManagerId,
     projectManagerName,
     status: payload.status || 'Planning',
     priority: payload.priority || 'Medium',
     health: payload.health || 'On Track',
     currency: 'INR',
-    budgetPaise: payload.budgetPaise || 50000000,
-    estimatedCostPaise: payload.estimatedCostPaise || payload.budgetPaise || 50000000,
+    budgetPaise: payload.budgetPaise ?? 0,
+    estimatedCostPaise: payload.estimatedCostPaise ?? payload.budgetPaise ?? 0,
     actualCostPaise: payload.actualCostPaise || 0,
     startDate: payload.startDate || new Date().toISOString().slice(0, 10),
     deadline: payload.deadline || new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
@@ -307,7 +389,15 @@ export async function createProject(payload: any, actor: AuthActorContext) {
       },
     ],
     isDeleted: false,
-  });
+    });
+  } catch (err: any) {
+    if (err?.code === 11000) {
+      throw new ConflictError(
+        'A project with this code or originating opportunity already exists.'
+      );
+    }
+    throw err;
+  }
 
   await recordAuditEvent({
     actorUserId: actor.userId,
@@ -372,6 +462,12 @@ export async function updateProject(id: string, payload: any, actor: AuthActorCo
   if (payload.milestones) project.milestones = payload.milestones;
   if (payload.tasks) project.tasks = payload.tasks;
 
+  // Archive / restore support (soft delete toggle)
+  if (payload.isDeleted !== undefined) {
+    project.isDeleted = Boolean(payload.isDeleted);
+    project.deletedAt = payload.isDeleted ? new Date() : null;
+  }
+
   await project.save();
 
   await recordAuditEvent({
@@ -391,6 +487,150 @@ export async function updateProject(id: string, payload: any, actor: AuthActorCo
   });
 
   return project.toJSON();
+}
+
+function getInitials(name?: string): string {
+  if (!name) return 'UN';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return name.slice(0, 2).toUpperCase();
+}
+
+async function findActiveProject(projectId: string, actor: AuthActorContext) {
+  void actor;
+  const project = await ProjectModel.findOne({
+    $or: [
+      { _id: Types.ObjectId.isValid(projectId) ? projectId : null },
+      { projectCode: projectId.toUpperCase() },
+    ],
+    isDeleted: false,
+  });
+  if (!project) {
+    throw new NotFoundError(`Project "${projectId}" not found`);
+  }
+  return project;
+}
+
+export async function createProjectTask(projectId: string, payload: any, actor: AuthActorContext) {
+  const project = await findActiveProject(projectId, actor);
+  if (!payload.title || !String(payload.title).trim()) {
+    throw new ValidationError('Task title is required');
+  }
+
+  const assignedToName = payload.assignedToName || 'Unassigned';
+  const now = Date.now();
+  const task = {
+    taskId: payload.taskId || `task-${now}`,
+    taskCode: payload.taskCode || `TASK-${now}`,
+    title: String(payload.title).trim(),
+    phase: payload.phase || 'General',
+    itemType: 'Task' as const,
+    status: payload.status || 'To Do',
+    priority: payload.priority || 'Medium',
+    assignedToName,
+    assignedToInitials: getInitials(assignedToName),
+    startDate: payload.startDate || new Date().toISOString().slice(0, 10),
+    dueDate: payload.dueDate || new Date().toISOString().slice(0, 10),
+    durationDays: payload.durationDays || 1,
+    progressPercentage: payload.status === 'Completed' ? 100 : 0,
+    checklistCompleted: 0,
+    checklistTotal: payload.checklistTotal || 0,
+    estimatedHours: payload.estimatedHours || 0,
+  };
+
+  project.tasks = project.tasks || [];
+  project.tasks.push(task as any);
+
+  const completedCount = project.tasks.filter((t: any) => t.status === 'Completed').length;
+  project.tasksCompleted = completedCount;
+  project.tasksTotal = project.tasks.length;
+  if (project.tasksTotal > 0) {
+    project.progressPercentage = Math.round((completedCount / project.tasksTotal) * 100);
+  }
+
+  project.activities = project.activities || [];
+  project.activities.unshift({
+    activityId: `act-${now}`,
+    type: 'general' as const,
+    title: 'Task Added',
+    description: `Task "${task.title}" was added and assigned to ${assignedToName}.`,
+    timestamp: new Date(),
+    authorName: actor.fullName,
+    authorInitials: getInitials(actor.fullName),
+    authorRole: 'Team Member',
+  });
+
+  await project.save();
+  return { task, project: project.toJSON() };
+}
+
+export async function createProjectActivity(projectId: string, payload: any, actor: AuthActorContext) {
+  const project = await findActiveProject(projectId, actor);
+  if (!payload.title || !String(payload.title).trim()) {
+    throw new ValidationError('Activity title is required');
+  }
+
+  const now = Date.now();
+  const activity = {
+    activityId: `act-${now}`,
+    type: payload.type || 'general',
+    title: String(payload.title).trim(),
+    description: payload.description || '',
+    timestamp: new Date(),
+    authorName: payload.authorName || actor.fullName,
+    authorInitials: getInitials(payload.authorName || actor.fullName),
+    authorRole: payload.authorRole || 'Team Member',
+  };
+
+  project.activities = project.activities || [];
+  project.activities.unshift(activity as any);
+
+  await project.save();
+  return { activity, project: project.toJSON() };
+}
+
+export async function assignProjectMember(projectId: string, payload: any, actor: AuthActorContext) {
+  const project = await findActiveProject(projectId, actor);
+  if (!payload.name || !String(payload.name).trim()) {
+    throw new ValidationError('Member name is required');
+  }
+
+  const name = String(payload.name).trim();
+  const existingEmployee = await EmployeeModel.findOne({ fullName: name });
+  const employeeId = payload.employeeId || (existingEmployee ? existingEmployee._id : new Types.ObjectId());
+
+  project.teamMembers = project.teamMembers || [];
+  const existingIndex = project.teamMembers.findIndex(
+    (m: any) => String(m.employeeId) === String(employeeId) || m.name === name
+  );
+
+  const member = {
+    employeeId,
+    name,
+    role: payload.role || 'Team Member',
+    allocatedHoursPerWeek: payload.allocatedHoursPerWeek || 20,
+  };
+
+  if (existingIndex >= 0) {
+    project.teamMembers[existingIndex] = member as any;
+  } else {
+    project.teamMembers.push(member as any);
+  }
+
+  project.activities = project.activities || [];
+  project.activities.unshift({
+    activityId: `act-${Date.now()}`,
+    type: 'assigned' as const,
+    title: 'Member Assigned',
+    description: `${name} was assigned to the project as ${member.role} (${member.allocatedHoursPerWeek}h/week).`,
+    timestamp: new Date(),
+    authorName: actor.fullName,
+    authorInitials: getInitials(actor.fullName),
+    authorRole: 'Project Manager',
+  });
+
+  await project.save();
+  return { member, project: project.toJSON() };
 }
 
 export async function getKanbanTasks(projectId: string, _params: any, _actor: AuthActorContext) {

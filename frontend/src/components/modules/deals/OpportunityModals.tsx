@@ -1423,3 +1423,4 @@ export function SaveFilterModal({
   );
 }
 
+export { LinkClientModal } from './LinkClientHandoffModal';
