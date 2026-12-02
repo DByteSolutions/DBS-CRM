@@ -392,6 +392,11 @@ export function InternalChatWorkspace() {
         } else if (data.signalType === 'call_reject' || data.signalType === 'call_end') {
           setActiveCall(null);
           setIncomingCallSignals([]);
+          if (data.conversationId && data.conversationId === activeConvId) {
+            void Promise.all([loadActiveConversation(data.conversationId), loadConversations()]);
+          } else {
+            void loadConversations();
+          }
         } else {
           setIncomingCallSignals((prev) => [...prev, data]);
         }
@@ -1737,20 +1742,28 @@ export function InternalChatWorkspace() {
         onConnected={() => {
           setActiveCall((prev) => (prev ? { ...prev, status: 'connected' } : prev));
         }}
-        onEndCall={async (durationSec: number) => {
-          if (activeCall) {
-            await sendCallSignal(activeCall.conversationId, {
-              signalType: activeCall.direction === 'incoming' && activeCall.status === 'ringing' ? 'call_reject' : 'call_end',
-              callType: activeCall.callType,
-              targetEmployeeId: activeCall.peerEmployeeId,
-              data: { durationSec },
-            }).catch(() => {});
-            if (activeConvId === activeCall.conversationId) {
-              await Promise.all([loadActiveConversation(activeConvId), loadConversations()]);
-            }
-          }
+        onEndCall={(durationSec: number) => {
+          const endingCall = activeCall;
+          // Close the call popup immediately on first tap
           setIncomingCallSignals([]);
           setActiveCall(null);
+
+          if (endingCall) {
+            void (async () => {
+              await sendCallSignal(endingCall.conversationId, {
+                signalType:
+                  endingCall.direction === 'incoming' && endingCall.status === 'ringing'
+                    ? 'call_reject'
+                    : 'call_end',
+                callType: endingCall.callType,
+                targetEmployeeId: endingCall.peerEmployeeId,
+                data: { durationSec },
+              }).catch(() => {});
+              if (activeConvId === endingCall.conversationId) {
+                await Promise.all([loadActiveConversation(activeConvId), loadConversations()]);
+              }
+            })();
+          }
         }}
       />
     </div>
