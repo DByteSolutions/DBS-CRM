@@ -1,6 +1,7 @@
 import express, { Express, RequestHandler } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
 import { API_PREFIX } from './config/constants.js';
@@ -27,6 +28,19 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // Request ID & HTTP Security Headers
   app.use(requestIdMiddleware);
   app.use(helmet());
+  app.use(
+    compression({
+      filter: (req, res) => {
+        if (
+          req.headers.accept === 'text/event-stream' ||
+          (req.originalUrl || req.url).includes('/chat/stream')
+        ) {
+          return false;
+        }
+        return compression.filter(req, res);
+      },
+    })
+  );
 
   // Strict CORS Allowlist (No wildcards with credentials)
   app.use(

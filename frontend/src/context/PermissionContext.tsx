@@ -6,6 +6,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useState, useMemo, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import {
   CRMRole,
   EmployeeRoleAssignment,
@@ -283,9 +284,12 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     }
   }, [isAuthenticated, canManagePermissions, canViewHistory]);
 
+  const pathname = usePathname();
   useEffect(() => {
-    void reloadFromBackend();
-  }, [reloadFromBackend]);
+    if (pathname?.startsWith('/admin')) {
+      void reloadFromBackend();
+    }
+  }, [pathname, reloadFromBackend]);
 
   const resolveBackendRoleId = (uiRoleId: string): string => {
     return backendRoleIdMap[uiRoleId] || uiRoleId;

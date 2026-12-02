@@ -55,7 +55,9 @@ export async function getAssignedRoles(
   const activeRoles = await RoleModel.find({
     _id: { $in: roleIds },
     status: 'Active',
-  }).exec();
+  })
+    .lean<(IRole & { _id: Types.ObjectId })[]>()
+    .exec();
 
   const roleById = new Map<string, IRole & { _id: Types.ObjectId }>();
   for (const role of activeRoles) {

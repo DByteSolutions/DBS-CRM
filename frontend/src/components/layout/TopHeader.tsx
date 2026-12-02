@@ -31,8 +31,9 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
   const [recentChats, setRecentChats] = useState<ChatConversationSummary[]>([]);
   const [isActionBusy, setIsActionBusy] = useState(false);
 
+  const userId = user?.id;
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     let active = true;
     const loadUnread = () => {
       fetchConversations({ type: 'All' })
@@ -42,11 +43,11 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
         .catch(() => {});
     };
     loadUnread();
-    const timer = setInterval(loadUnread, 30000);
+    const timer = setInterval(loadUnread, 60000);
 
-    // Real-time SSE listener (skip on /chat since InternalChatWorkspace already holds an SSE stream)
+    // Real-time SSE listener (only open once per user session; /chat has its own stream)
     let es: EventSource | null = null;
-    if (!pathname.startsWith('/chat')) {
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/chat')) {
       es = new EventSource(getChatStreamUrl(), { withCredentials: true });
       es.addEventListener('new_message', () => {
         loadUnread();
@@ -70,7 +71,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
       es?.close();
       window.removeEventListener('chat-unread-updated', handleReadSync);
     };
-  }, [user, pathname]);
+  }, [userId]);
 
   const totalUnreadChats = recentChats.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
 

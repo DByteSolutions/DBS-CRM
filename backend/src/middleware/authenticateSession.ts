@@ -59,6 +59,7 @@ function createAuthenticateMiddleware(allowEnrollmentOnly: boolean) {
       }
 
       const user = await UserModel.findById(lookup.session.userId)
+        .select('-passwordHash -mfaSecretEncrypted -mfaBackupCodeHashes -passwordHistory')
         .lean<(IUser & { _id: Types.ObjectId }) | null>()
         .exec();
 

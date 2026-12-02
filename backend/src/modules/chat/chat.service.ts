@@ -110,58 +110,71 @@ export async function listConversationsForEmployee(
   const empMap = new Map<string, any>();
   employees.forEach((e: any) => empMap.set(e._id.toString(), e));
 
-  const enriched = await Promise.all(
-    conversations.map(async (conv: any) => {
+  const unreadByConv = new Map<string, number>();
+  if (conversations.length > 0) {
+    const unreadOr = conversations.map((conv: any) => {
       const mem = membershipByConv.get(conv._id.toString());
-      const convMembers = allMembers.filter(
-        (m: any) => m.conversationId.toString() === conv._id.toString()
-      );
-
-      let displayName = conv.name;
-      let peerOnline = false;
-      let peerEmployeeId: string | undefined;
-
-      if (conv.type === 'DIRECT') {
-        const peer = convMembers.find((m: any) => m.employeeId.toString() !== empId.toString());
-        if (peer) {
-          const emp = empMap.get(peer.employeeId.toString());
-          if (emp) displayName = emp.fullName;
-          peerEmployeeId = peer.employeeId.toString();
-          if (peerEmployeeId) peerOnline = isEmployeeOnline(peerEmployeeId);
-        }
-      }
-
-      // Compute unread count
-      const unreadQuery: any = {
-        conversationId: conv._id,
-        isDeleted: false,
-        senderEmployeeId: { $ne: empId },
-      };
-      if (mem?.lastReadAt) {
-        unreadQuery.createdAt = { $gt: mem.lastReadAt };
-      }
-      const unreadCount = await MessageModel.countDocuments(unreadQuery);
-
       return {
-        _id: conv._id.toString(),
-        type: conv.type,
-        name: displayName,
-        description: conv.description,
-        projectId: conv.projectId?.toString() || null,
-        teamId: conv.teamId?.toString() || null,
-        lastMessageAt: conv.lastMessageAt,
-        lastMessagePreview: conv.lastMessagePreview || 'No messages yet',
-        lastMessageSenderName: conv.lastMessageSenderName || '',
-        memberCount: convMembers.length,
-        unreadCount,
-        isPinned: Boolean(mem?.isPinned),
-        isMuted: Boolean(mem?.isMuted),
-        myRole: mem?.role || 'MEMBER',
-        peerEmployeeId,
-        isOnline: peerOnline,
+        conversationId: conv._id,
+        ...(mem?.lastReadAt ? { createdAt: { $gt: mem.lastReadAt } } : {}),
       };
-    })
-  );
+    });
+    const unreadAgg = await MessageModel.aggregate([
+      {
+        $match: {
+          isDeleted: false,
+          senderEmployeeId: { $ne: empId },
+          $or: unreadOr,
+        },
+      },
+      { $group: { _id: '$conversationId', count: { $sum: 1 } } },
+    ]);
+    for (const row of unreadAgg) {
+      unreadByConv.set(row._id.toString(), row.count);
+    }
+  }
+
+  const enriched = conversations.map((conv: any) => {
+    const mem = membershipByConv.get(conv._id.toString());
+    const convMembers = allMembers.filter(
+      (m: any) => m.conversationId.toString() === conv._id.toString()
+    );
+
+    let displayName = conv.name;
+    let peerOnline = false;
+    let peerEmployeeId: string | undefined;
+
+    if (conv.type === 'DIRECT') {
+      const peer = convMembers.find((m: any) => m.employeeId.toString() !== empId.toString());
+      if (peer) {
+        const emp = empMap.get(peer.employeeId.toString());
+        if (emp) displayName = emp.fullName;
+        peerEmployeeId = peer.employeeId.toString();
+        if (peerEmployeeId) peerOnline = isEmployeeOnline(peerEmployeeId);
+      }
+    }
+
+    const unreadCount = unreadByConv.get(conv._id.toString()) || 0;
+
+    return {
+      _id: conv._id.toString(),
+      type: conv.type,
+      name: displayName,
+      description: conv.description,
+      projectId: conv.projectId?.toString() || null,
+      teamId: conv.teamId?.toString() || null,
+      lastMessageAt: conv.lastMessageAt,
+      lastMessagePreview: conv.lastMessagePreview || 'No messages yet',
+      lastMessageSenderName: conv.lastMessageSenderName || '',
+      memberCount: convMembers.length,
+      unreadCount,
+      isPinned: Boolean(mem?.isPinned),
+      isMuted: Boolean(mem?.isMuted),
+      myRole: mem?.role || 'MEMBER',
+      peerEmployeeId,
+      isOnline: peerOnline,
+    };
+  });
 
   let result = enriched;
   if (filter?.unreadOnly) {
