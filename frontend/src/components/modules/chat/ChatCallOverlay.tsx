@@ -27,7 +27,8 @@ export interface ActiveCallSession {
 
 interface ChatCallOverlayProps {
   call: ActiveCallSession | null;
-  incomingSignal: any | null;
+  incomingSignals: any[];
+  onConsumeSignals: () => void;
   onAcceptIncoming: () => void;
   onConnected: () => void;
   onEndCall: (durationSec: number) => void;
@@ -37,7 +38,6 @@ const RTC_CONFIG: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
     ...(process.env.NEXT_PUBLIC_TURN_URL
       ? [
@@ -47,14 +47,31 @@ const RTC_CONFIG: RTCConfiguration = {
             credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL,
           },
         ]
-      : []),
+      : [
+          {
+            urls: 'turn:openrelay.metered.ca:80',
+            username: 'openrelayproject',
+            credential: 'openrelayproject',
+          },
+          {
+            urls: 'turn:openrelay.metered.ca:443',
+            username: 'openrelayproject',
+            credential: 'openrelayproject',
+          },
+          {
+            urls: 'turns:openrelay.metered.ca:443?transport=tcp',
+            username: 'openrelayproject',
+            credential: 'openrelayproject',
+          },
+        ]),
   ],
   iceCandidatePoolSize: 4,
 };
 
 export function ChatCallOverlay({
   call,
-  incomingSignal,
+  incomingSignals,
+  onConsumeSignals,
   onAcceptIncoming,
   onConnected,
   onEndCall,
@@ -427,8 +444,11 @@ export function ChatCallOverlay({
           } else if (st === 'connected' || st === 'completed') {
             setIceStatus('connected');
             onConnectedRef.current();
-          } else if (st === 'failed' || st === 'disconnected') {
+          } else if (st === 'failed') {
             setIceStatus('failed');
+            pc.restartIce?.();
+          } else if (st === 'disconnected') {
+            setIceStatus('checking');
           }
         };
 
@@ -488,37 +508,41 @@ export function ChatCallOverlay({
     handleOfferSignal,
   ]);
 
-  // Step 3: Handle incoming WebRTC signals (offer, answer, ice), buffering offer/ICE if pc isn't ready yet
+  // Step 3: Drain ALL incoming WebRTC signals in FIFO order (never drop batched ICE/offer/answer signals)
   useEffect(() => {
-    if (!incomingSignal || !call) return;
+    if (!call || incomingSignals.length === 0) return;
+    const batch = [...incomingSignals];
+    onConsumeSignals();
     const pc = pcRef.current;
 
     (async () => {
-      try {
-        if (incomingSignal.signalType === 'webrtc_offer') {
-          if (pc) {
-            await handleOfferSignal(pc, incomingSignal, call);
-          } else {
-            pendingOfferRef.current = incomingSignal;
+      for (const sig of batch) {
+        try {
+          if (sig.signalType === 'webrtc_offer') {
+            if (pc) {
+              await handleOfferSignal(pc, sig, call);
+            } else {
+              pendingOfferRef.current = sig;
+            }
+          } else if (sig.signalType === 'webrtc_answer' && pc) {
+            await pc.setRemoteDescription(new RTCSessionDescription(sig.data));
+            for (const ice of pendingIceRef.current) {
+              await pc.addIceCandidate(new RTCIceCandidate(ice)).catch(() => {});
+            }
+            pendingIceRef.current = [];
+          } else if (sig.signalType === 'webrtc_ice' && sig.data) {
+            if (pc && pc.remoteDescription) {
+              await pc.addIceCandidate(new RTCIceCandidate(sig.data));
+            } else {
+              pendingIceRef.current.push(sig.data);
+            }
           }
-        } else if (incomingSignal.signalType === 'webrtc_answer' && pc) {
-          await pc.setRemoteDescription(new RTCSessionDescription(incomingSignal.data));
-          for (const ice of pendingIceRef.current) {
-            await pc.addIceCandidate(new RTCIceCandidate(ice)).catch(() => {});
-          }
-          pendingIceRef.current = [];
-        } else if (incomingSignal.signalType === 'webrtc_ice' && incomingSignal.data) {
-          if (pc && pc.remoteDescription) {
-            await pc.addIceCandidate(new RTCIceCandidate(incomingSignal.data));
-          } else {
-            pendingIceRef.current.push(incomingSignal.data);
-          }
+        } catch {
+          // Ignore transient signaling errors
         }
-      } catch {
-        // Ignore transient signaling errors
       }
     })();
-  }, [incomingSignal, call, handleOfferSignal]);
+  }, [incomingSignals, call, handleOfferSignal, onConsumeSignals]);
 
   if (!call) return null;
 

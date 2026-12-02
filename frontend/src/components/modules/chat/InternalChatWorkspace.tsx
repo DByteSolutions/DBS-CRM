@@ -158,7 +158,7 @@ export function InternalChatWorkspace() {
   >(null);
   const [sseConnected, setSseConnected] = useState(true);
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
-  const [incomingCallSignal, setIncomingCallSignal] = useState<any | null>(null);
+  const [incomingCallSignals, setIncomingCallSignals] = useState<any[]>([]);
   const [showAllMembers, setShowAllMembers] = useState(false);
   const [showAllFiles, setShowAllFiles] = useState(false);
   const [showAllTasks, setShowAllTasks] = useState(false);
@@ -391,8 +391,9 @@ export function InternalChatWorkspace() {
           setActiveCall((prev) => (prev ? { ...prev, status: 'connecting' } : prev));
         } else if (data.signalType === 'call_reject' || data.signalType === 'call_end') {
           setActiveCall(null);
+          setIncomingCallSignals([]);
         } else {
-          setIncomingCallSignal(data);
+          setIncomingCallSignals((prev) => [...prev, data]);
         }
       } catch {}
     });
@@ -505,7 +506,7 @@ export function InternalChatWorkspace() {
 
   const handleStartCall = async (callType: 'audio' | 'video') => {
     if (!activeConvId || !activeSummary) return;
-    setIncomingCallSignal(null);
+    setIncomingCallSignals([]);
     setActiveCall({
       conversationId: activeConvId,
       conversationName: activeSummary.name,
@@ -1722,7 +1723,8 @@ export function InternalChatWorkspace() {
 
       <ChatCallOverlay
         call={activeCall}
-        incomingSignal={incomingCallSignal}
+        incomingSignals={incomingCallSignals}
+        onConsumeSignals={() => setIncomingCallSignals([])}
         onAcceptIncoming={async () => {
           if (!activeCall) return;
           setActiveCall({ ...activeCall, status: 'connecting' });
@@ -1747,7 +1749,7 @@ export function InternalChatWorkspace() {
               await Promise.all([loadActiveConversation(activeConvId), loadConversations()]);
             }
           }
-          setIncomingCallSignal(null);
+          setIncomingCallSignals([]);
           setActiveCall(null);
         }}
       />
