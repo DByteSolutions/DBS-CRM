@@ -5,11 +5,13 @@ import { requireModuleAccess } from '../../middleware/authorizeModule.js';
 import { csrfGuard } from '../../middleware/csrfGuard.js';
 import { validateRequest } from '../../middleware/validate.js';
 import {
+  createEmployeeController,
   getEmployeeByIdController,
   listEmployeesController,
   updateEmployeeController,
 } from './employees.controller.js';
 import {
+  createEmployeeBodySchema,
   listEmployeesQuerySchema,
   updateEmployeeDirectoryBodySchema,
 } from './employees.validation.js';
@@ -23,6 +25,14 @@ employeesRouter.get(
   requireModuleAccess('teams', 'view'),
   validateRequest({ query: listEmployeesQuerySchema }),
   listEmployeesController
+);
+
+employeesRouter.post(
+  '/',
+  csrfGuard,
+  requireModuleAccess('hr_records', 'create'),
+  validateRequest({ body: createEmployeeBodySchema }),
+  createEmployeeController
 );
 
 employeesRouter.get(

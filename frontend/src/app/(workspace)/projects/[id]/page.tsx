@@ -108,13 +108,21 @@ export default function ProjectDetailPage({ params }: ProjectDetailPageProps) {
     <PageContainer>
       <div className="space-y-4 pb-20">
         {/* Breadcrumb return link */}
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <Link href="/projects" className="hover:text-blue-600 transition-colors flex items-center gap-1">
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Projects</span>
+        <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="flex items-center gap-2">
+            <Link href="/projects" className="hover:text-blue-600 transition-colors flex items-center gap-1">
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Projects</span>
+            </Link>
+            <span>/</span>
+            <span className="font-mono text-slate-600">{project.projectCode}</span>
+          </div>
+          <Link
+            href={`/chat?project=${project._id}`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-2xs transition-colors"
+          >
+            <span>Open Project Chat</span>
           </Link>
-          <span>/</span>
-          <span className="font-mono text-slate-600">{project.projectCode}</span>
         </div>
 
         {/* 1. Exact Reference 3 Top Banner */}

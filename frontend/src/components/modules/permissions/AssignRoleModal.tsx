@@ -33,9 +33,15 @@ export function AssignRoleModal({ isOpen, onClose, employeeId }: AssignRoleModal
     assignRoleToEmployee,
     removeEmployeeRole,
     changePrimaryRole,
+    createRole,
   } = usePermissions();
 
   const [selectedNewRoleId, setSelectedNewRoleId] = useState<string>('');
+  const [addingRole, setAddingRole] = useState(false);
+  const [newRoleName, setNewRoleName] = useState('');
+  const [newRoleCategory, setNewRoleCategory] = useState<CRMRole['category']>('Custom');
+  const [newRoleTemplateId, setNewRoleTemplateId] = useState('');
+  const [creatingRole, setCreatingRole] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -94,6 +100,36 @@ export function AssignRoleModal({ isOpen, onClose, employeeId }: AssignRoleModal
     }
   };
 
+  const handleCreateInlineRole = async () => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    if (newRoleName.trim().length < 2) {
+      setErrorMsg('Role name must be at least 2 characters.');
+      return;
+    }
+    try {
+      setCreatingRole(true);
+      const res = await createRole({
+        name: newRoleName.trim(),
+        description: 'Custom organizational permission role.',
+        category: newRoleCategory,
+        templateRoleId: newRoleTemplateId || undefined,
+      });
+      if (!res.success || !res.roleId) {
+        setErrorMsg(res.error || 'Failed to create role.');
+        return;
+      }
+      setSelectedNewRoleId(res.roleId);
+      setAddingRole(false);
+      setNewRoleName('');
+      setNewRoleTemplateId('');
+      setSuccessMsg('Custom role created and selected. Click Assign to apply it.');
+      setTimeout(() => setSuccessMsg(null), 3500);
+    } finally {
+      setCreatingRole(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in">
       <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden flex flex-col max-h-[90vh]">
@@ -148,7 +184,37 @@ export function AssignRoleModal({ isOpen, onClose, employeeId }: AssignRoleModal
                 const isPrimary = r.roleId === employeeAssignment.primaryRoleId;
                 const roleDef = roles.find((item) => item.id === r.roleId);
 
-                return (
+                const handleCreateInlineRole = async () => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    if (newRoleName.trim().length < 2) {
+      setErrorMsg('Role name must be at least 2 characters.');
+      return;
+    }
+    try {
+      setCreatingRole(true);
+      const res = await createRole({
+        name: newRoleName.trim(),
+        description: 'Custom organizational permission role.',
+        category: newRoleCategory,
+        templateRoleId: newRoleTemplateId || undefined,
+      });
+      if (!res.success || !res.roleId) {
+        setErrorMsg(res.error || 'Failed to create role.');
+        return;
+      }
+      setSelectedNewRoleId(res.roleId);
+      setAddingRole(false);
+      setNewRoleName('');
+      setNewRoleTemplateId('');
+      setSuccessMsg('Custom role created and selected. Click Assign to apply it.');
+      setTimeout(() => setSuccessMsg(null), 3500);
+    } finally {
+      setCreatingRole(false);
+    }
+  };
+
+  return (
                   <div
                     key={r.roleId}
                     className={`flex items-center justify-between p-3 rounded-lg border transition ${
@@ -229,10 +295,84 @@ export function AssignRoleModal({ isOpen, onClose, employeeId }: AssignRoleModal
 
           {/* Add Additional Role Section */}
           <div className="pt-3 border-t border-slate-200">
-            <span className="block font-bold text-slate-900 text-xs uppercase tracking-wider mb-2">
-              Assign Additional Role
-            </span>
-            {availableRolesToAdd.length === 0 ? (
+            <div className="flex items-center justify-between mb-2">
+              <span className="block font-bold text-slate-900 text-xs uppercase tracking-wider">
+                Assign Additional Role
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddingRole((p) => !p);
+                  setErrorMsg(null);
+                }}
+                className="text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer"
+              >
+                {addingRole ? 'Cancel' : '+ Add New Role'}
+              </button>
+            </div>
+
+            {addingRole ? (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Role Name *
+                    </label>
+                    <input
+                      type="text"
+                      value={newRoleName}
+                      onChange={(e) => setNewRoleName(e.target.value)}
+                      placeholder="e.g. AI & ML Lead"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Category
+                    </label>
+                    <select
+                      value={newRoleCategory}
+                      onChange={(e) => setNewRoleCategory(e.target.value as CRMRole['category'])}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs outline-none"
+                    >
+                      <option value="Custom">Custom</option>
+                      <option value="Sales & Commercial">Sales &amp; Commercial</option>
+                      <option value="Engineering & Delivery">Engineering &amp; Delivery</option>
+                      <option value="Human Resources">Human Resources</option>
+                      <option value="Finance & Billing">Finance &amp; Billing</option>
+                      <option value="Operations">Operations</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Copy Permissions From (Optional)
+                    </label>
+                    <select
+                      value={newRoleTemplateId}
+                      onChange={(e) => setNewRoleTemplateId(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs outline-none"
+                    >
+                      <option value="">-- Start with blank permissions --</option>
+                      {roles.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={creatingRole}
+                    onClick={handleCreateInlineRole}
+                    className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {creatingRole ? 'Creating...' : 'Create & Select'}
+                  </button>
+                </div>
+              </div>
+            ) : availableRolesToAdd.length === 0 ? (
               <p className="text-slate-500 italic text-xs">
                 All available active roles have already been assigned to this employee.
               </p>
@@ -240,7 +380,13 @@ export function AssignRoleModal({ isOpen, onClose, employeeId }: AssignRoleModal
               <div className="flex items-center gap-2">
                 <select
                   value={selectedNewRoleId}
-                  onChange={(e) => setSelectedNewRoleId(e.target.value)}
+                  onChange={(e) => {
+                    if (e.target.value === '__add_new_role__') {
+                      setAddingRole(true);
+                      return;
+                    }
+                    setSelectedNewRoleId(e.target.value);
+                  }}
                   className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 >
                   <option value="">-- Select a role to assign --</option>
@@ -249,6 +395,7 @@ export function AssignRoleModal({ isOpen, onClose, employeeId }: AssignRoleModal
                       {r.name} {r.isSystem ? '(System)' : '(Custom)'} — {r.category}
                     </option>
                   ))}
+                  <option value="__add_new_role__">+ Add new role...</option>
                 </select>
                 <button
                   type="button"

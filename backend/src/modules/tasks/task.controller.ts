@@ -43,7 +43,9 @@ function toActorContext(req: Request): AuthActorContext {
  */
 export const getTaskKpisHandler = asyncHandler(async (req: Request, res: Response) => {
   const actor = toActorContext(req);
-  const kpis = await getTaskKpis(actor.employeeId);
+  const scope = req.query.scope as string | undefined;
+  const filterEmployeeId = scope === 'my' ? actor.employeeId : undefined;
+  const kpis = await getTaskKpis(filterEmployeeId, actor.employeeId);
   sendSuccess(req, res, { kpis });
 });
 
@@ -54,6 +56,7 @@ export const getTaskKpisHandler = asyncHandler(async (req: Request, res: Respons
 export const queryTasksHandler = asyncHandler(async (req: Request, res: Response) => {
   const {
     employeeId,
+    createdByEmployeeId,
     status,
     taskType,
     category,
@@ -61,6 +64,9 @@ export const queryTasksHandler = asyncHandler(async (req: Request, res: Response
     relatedEntityType,
     dueDateFrom,
     dueDateTo,
+    overdueOnly,
+    hasReminder,
+    hasRecurrence,
     searchQuery,
     page = '1',
     limit = '50',
@@ -76,6 +82,7 @@ export const queryTasksHandler = asyncHandler(async (req: Request, res: Response
   };
 
   if (employeeId) filters.employeeId = new Types.ObjectId(employeeId as string);
+  if (createdByEmployeeId) filters.createdByEmployeeId = new Types.ObjectId(createdByEmployeeId as string);
   if (status) filters.status = status as string;
   if (taskType) filters.taskType = taskType as string;
   if (category) filters.category = category as string;
@@ -83,6 +90,9 @@ export const queryTasksHandler = asyncHandler(async (req: Request, res: Response
   if (relatedEntityType) filters.relatedEntityType = relatedEntityType as string;
   if (dueDateFrom) filters.dueDateFrom = dueDateFrom as string;
   if (dueDateTo) filters.dueDateTo = dueDateTo as string;
+  if (overdueOnly === 'true') filters.overdueOnly = true;
+  if (hasReminder === 'true') filters.hasReminder = true;
+  if (hasRecurrence === 'true') filters.hasRecurrence = true;
   if (searchQuery) filters.searchQuery = searchQuery as string;
 
   const result = await queryTasks(filters);
@@ -149,6 +159,7 @@ export const updateTaskHandler = asyncHandler(async (req: Request, res: Response
     description: req.body.description,
     assignedTo: req.body.assignedTo ? new Types.ObjectId(req.body.assignedTo) : undefined,
     assignedToName: req.body.assignedToName,
+    status: req.body.status,
     priority: req.body.priority,
     taskType: req.body.taskType,
     category: req.body.category,

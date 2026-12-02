@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { ExportFormat, exportCsvTextAsFormat, exportTabularData } from '@/lib/exportUtils';
 import {
   Search,
   Filter,
@@ -484,14 +486,35 @@ export function CollectedDataView({ onNavigateTab }: CollectedDataViewProps) {
                 )}
               </div>
 
-              <a
-                href="/api/v1/data-collection/prospects/export"
-                download
-                className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5 text-slate-500" />
-                <span>Export</span>
-              </a>
+              <ExportDropdown
+                onExport={async (format: ExportFormat) => {
+                  try {
+                    const res = await fetch('/api/v1/data-collection/prospects/export', {
+                      credentials: 'include',
+                    });
+                    if (res.ok) {
+                      const csvText = await res.text();
+                      if (csvText.trim()) {
+                        exportCsvTextAsFormat(csvText, 'collected-prospects', 'Collected Prospects Export', format);
+                        return;
+                      }
+                    }
+                  } catch {}
+                  exportTabularData({
+                    filenamePrefix: 'collected-prospects',
+                    title: 'Collected Prospects Export',
+                    headers: ['Company / Name', 'Email', 'Phone', 'Source', 'Status'],
+                    rows: prospects.map((p: any) => [
+                      p.companyName || p.fullName || '—',
+                      p.email || '—',
+                      p.phone || '—',
+                      p.source || '—',
+                      p.status || '—',
+                    ]),
+                    format,
+                  });
+                }}
+              />
             </div>
           </div>
 

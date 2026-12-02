@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   UserPlus,
   Search,
@@ -100,7 +101,10 @@ export default function AdminAccountsPage() {
     void loadAccounts();
   }, [loadAccounts]);
 
-  const openProvisionModal = async () => {
+  const searchParams = useSearchParams();
+  const preselectEmpId = searchParams.get('employeeId');
+
+  const openProvisionModal = useCallback(async (preferredEmployeeId?: string | null) => {
     setShowProvision(true);
     setError(null);
     try {
@@ -109,11 +113,21 @@ export default function AdminAccountsPage() {
         (e) => e.employmentStatus !== 'Exited' && e.employmentStatus !== 'Inactive'
       );
       setEligibleEmployees(activeEligible);
-      setSelectedEmployeeId(activeEligible[0]?.id ?? '');
+      if (preferredEmployeeId && activeEligible.some((e) => e.id === preferredEmployeeId)) {
+        setSelectedEmployeeId(preferredEmployeeId);
+      } else {
+        setSelectedEmployeeId(activeEligible[0]?.id ?? '');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load eligible employees.');
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (preselectEmpId) {
+      void openProvisionModal(preselectEmpId);
+    }
+  }, [preselectEmpId, openProvisionModal]);
 
   const handleProvisionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -226,7 +240,7 @@ export default function AdminAccountsPage() {
 
         <button
           type="button"
-          onClick={openProvisionModal}
+          onClick={() => openProvisionModal()}
           className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition-colors"
         >
           <UserPlus className="w-4 h-4" />

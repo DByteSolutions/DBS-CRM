@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { ExportFormat, exportCsvTextAsFormat, exportTabularData } from '@/lib/exportUtils';
 import {
   Users,
   UserPlus,
@@ -1059,14 +1061,34 @@ export function LeadsDashboardView() {
                   <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
                 </button>
 
-                <a
-                  href={exportUrl}
-                  download
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-2xs flex items-center gap-1.5"
-                >
-                  <Download className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Export</span>
-                </a>
+                <ExportDropdown
+                  onExport={async (format: ExportFormat) => {
+                    try {
+                      const res = await fetch(exportUrl, { credentials: 'include' });
+                      if (res.ok) {
+                        const csvText = await res.text();
+                        if (csvText.trim()) {
+                          exportCsvTextAsFormat(csvText, 'leads-export', 'Lead Management Export', format);
+                          return;
+                        }
+                      }
+                    } catch {}
+                    exportTabularData({
+                      filenamePrefix: 'leads-export',
+                      title: 'Lead Management Export',
+                      headers: ['Lead Name', 'Company', 'Email', 'Phone', 'Stage', 'Owner'],
+                      rows: leads.map((l: any) => [
+                        l.fullName || l.name || '—',
+                        l.companyName || '—',
+                        l.email || '—',
+                        l.phone || '—',
+                        l.stage || l.status || '—',
+                        l.ownerName || '—',
+                      ]),
+                      format,
+                    });
+                  }}
+                />
               </div>
             </div>
 

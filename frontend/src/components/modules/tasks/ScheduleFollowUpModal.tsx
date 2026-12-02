@@ -60,7 +60,7 @@ export function ScheduleFollowUpModal({ isOpen, onClose, onSubmit, employees, pr
       setSelectedRecord(prefill?.relatedEntityName || '');
       setAssignedTo(prefill?.assignedToId || employees[0]?.id || '');
       setFollowUpDate(new Date().toISOString().split('T')[0]);
-      setFollowUpTime('04:30 PM');
+      setFollowUpTime('16:30');
       setPriority('Medium');
       setReminder('30 min before');
       setPurpose('');
@@ -102,11 +102,11 @@ export function ScheduleFollowUpModal({ isOpen, onClose, onSubmit, employees, pr
       category: relatedTo === 'Lead' ? 'Lead Follow-up' : relatedTo === 'Client' ? 'Client Check-in' : 'Internal Operation',
       dueDate: followUpDate,
       dueTime: followUpTime,
-      relatedEntity: selectedRecord
+      relatedEntity: selectedRecord.trim()
         ? {
-            entityType: relatedTo as 'Lead' | 'Deal' | 'Client' | 'Project' | 'Prospect' | 'General',
+            entityType: (relatedTo === 'Opportunity' ? 'Deal' : relatedTo) as 'Lead' | 'Deal' | 'Client' | 'Project' | 'Prospect' | 'General',
             entityId: prefill?.relatedEntityId,
-            label: selectedRecord,
+            label: selectedRecord.trim(),
           }
         : undefined,
       reminder: {
@@ -202,14 +202,13 @@ export function ScheduleFollowUpModal({ isOpen, onClose, onSubmit, employees, pr
                     </label>
                   ))}
                 </div>
-                <select
+                <input
+                  type="text"
                   value={selectedRecord}
                   onChange={(e) => setSelectedRecord(e.target.value)}
+                  placeholder={`Enter ${relatedTo} name or reference...`}
                   className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                >
-                  <option value="">Select {relatedTo}...</option>
-                  <option value={prefill?.relatedEntityName || 'Proxy'}>{prefill?.relatedEntityName || 'Proxy'}</option>
-                </select>
+                />
               </div>
 
               {/* Assigned To */}

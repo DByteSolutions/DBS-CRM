@@ -26,12 +26,17 @@ interface TasksDashboardLayoutProps {
   children: React.ReactNode;
   kpis: TaskKpiMetrics;
   activeTab: string;
+  activeKpiFilter?: string;
+  activeTaskType?: string;
+  activeSavedView?: string;
+  customSavedViews?: Array<{ id: string; name: string }>;
   onTabChange: (tab: string) => void;
   onCreateTask: () => void;
   onScheduleFollowUp: () => void;
   onKpiClick?: (kpiType: string) => void;
   onTaskTypeClick?: (taskType: string) => void;
   onSavedViewClick?: (viewName: string) => void;
+  onOpenSaveViewModal?: () => void;
   onExport?: (format: string) => void;
   onMoreActions?: (action: string) => void;
 }
@@ -40,37 +45,41 @@ export function TasksDashboardLayout({
   children,
   kpis,
   activeTab,
+  activeKpiFilter = '',
+  activeTaskType = 'All Tasks',
+  activeSavedView = '',
+  customSavedViews = [],
   onTabChange,
   onCreateTask,
   onScheduleFollowUp,
   onKpiClick,
   onTaskTypeClick,
   onSavedViewClick,
+  onOpenSaveViewModal,
   onExport,
   onMoreActions,
 }: TasksDashboardLayoutProps) {
-  const [selectedTaskType, setSelectedTaskType] = useState('All Tasks');
-  const [selectedSavedView, setSelectedSavedView] = useState('My Open Tasks');
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
 
+  const byType = kpis.byTaskType || {};
   const taskTypes = [
     { name: 'All Tasks', count: kpis.totalTasks, icon: LayoutDashboard },
-    { name: 'Follow-up Call', count: kpis.followUpsDue, icon: Phone },
-    { name: 'Meeting', count: 0, icon: Users },
-    { name: 'Demo', count: 0, icon: Briefcase },
-    { name: 'Email', count: 0, icon: FileText },
-    { name: 'To-Do', count: Math.max(0, kpis.totalTasks - kpis.followUpsDue), icon: CheckSquare },
-    { name: 'Project Task', count: 0, icon: Briefcase },
+    { name: 'Follow-up Call', count: byType['Follow-up Call'] ?? kpis.followUpsDue, icon: Phone },
+    { name: 'Meeting', count: byType['Meeting'] ?? 0, icon: Users },
+    { name: 'Demo', count: byType['Demo'] ?? 0, icon: Briefcase },
+    { name: 'Email', count: byType['Email'] ?? 0, icon: FileText },
+    { name: 'To-Do', count: byType['To-Do'] ?? 0, icon: CheckSquare },
+    { name: 'Project Task', count: byType['Project Task'] ?? 0, icon: Briefcase },
   ];
 
   const savedViews = [
-    { name: 'My Open Tasks', count: kpis.totalTasks - kpis.completed, icon: LayoutDashboard },
+    { name: 'My Open Tasks', count: Math.max(0, kpis.totalTasks - kpis.completed), icon: LayoutDashboard },
     { name: 'Due Today', count: kpis.dueToday, icon: Clock },
     { name: 'Overdue', count: kpis.overdue, icon: AlertTriangle },
-    { name: 'Created by Me', count: Math.floor(kpis.totalTasks * 0.3), icon: Users },
+    { name: 'Created by Me', count: kpis.createdByMe ?? 0, icon: Users },
     { name: 'Completed', count: kpis.completed, icon: CheckCircle },
+    ...customSavedViews.map((v) => ({ name: v.name, count: kpis.totalTasks, icon: Filter })),
   ];
 
   const mainTabs = [
@@ -82,12 +91,10 @@ export function TasksDashboardLayout({
   ];
 
   const handleTaskTypeClick = (typeName: string) => {
-    setSelectedTaskType(typeName);
     onTaskTypeClick?.(typeName);
   };
 
   const handleSavedViewClick = (viewName: string) => {
-    setSelectedSavedView(viewName);
     onSavedViewClick?.(viewName);
   };
 
@@ -176,27 +183,36 @@ export function TasksDashboardLayout({
               <MoreHorizontal className="w-4 h-4" />
             </button>
             {showMoreMenu && (
-              <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-50">
-                <button
-                  onClick={() => handleMoreOption('refresh')}
-                  className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left flex items-center gap-2"
-                >
-                  <Filter className="w-4 h-4" />
-                  Refresh Data
-                </button>
-                <button
-                  onClick={() => handleMoreOption('settings')}
-                  className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
-                >
-                  Task Settings
-                </button>
-                <button
-                  onClick={() => handleMoreOption('help')}
-                  className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
-                >
-                  Help & Documentation
-                </button>
-              </div>
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowMoreMenu(false)} />
+                <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-50">
+                  <button
+                    onClick={() => handleMoreOption('refresh')}
+                    className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left flex items-center gap-2"
+                  >
+                    <Filter className="w-4 h-4" />
+                    Refresh Data
+                  </button>
+                  <button
+                    onClick={() => handleMoreOption('clear-filters')}
+                    className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
+                  >
+                    Clear All Filters
+                  </button>
+                  <button
+                    onClick={() => handleMoreOption('calendar')}
+                    className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
+                  >
+                    Open Calendar View
+                  </button>
+                  <button
+                    onClick={() => handleMoreOption('reports')}
+                    className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
+                  >
+                    Task Analytics Report
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -214,7 +230,9 @@ export function TasksDashboardLayout({
         ].map((kpi) => (
           <Card
             key={kpi.label}
-            className="flex-1 min-w-[140px] cursor-pointer transition-all hover:shadow-md hover:-translate-y-0.5"
+            className={`flex-1 min-w-[140px] cursor-pointer transition-all hover:shadow-md hover:-translate-y-0.5 ${
+              activeKpiFilter === kpi.type ? 'ring-2 ring-blue-500 border-blue-300' : ''
+            }`}
             onClick={() => onKpiClick?.(kpi.type)}
           >
             <CardContent className="flex items-center gap-3 py-4">
@@ -264,8 +282,8 @@ export function TasksDashboardLayout({
                   key={type.name}
                   onClick={() => handleTaskTypeClick(type.name)}
                   className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${
-                    selectedTaskType === type.name
-                      ? 'bg-blue-50 text-blue-700'
+                    (activeTaskType || 'All Tasks') === type.name
+                      ? 'bg-blue-50 text-blue-700 font-medium'
                       : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >
@@ -284,8 +302,13 @@ export function TasksDashboardLayout({
                 <CardTitle className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                   SAVED VIEWS
                 </CardTitle>
-                <button className="p-1 hover:bg-slate-100 rounded">
-                  <Plus className="w-3 h-3 text-slate-400" />
+                <button
+                  type="button"
+                  onClick={onOpenSaveViewModal}
+                  title="Save Current View"
+                  className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-blue-600 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
             </CardHeader>
@@ -295,8 +318,8 @@ export function TasksDashboardLayout({
                   key={view.name}
                   onClick={() => handleSavedViewClick(view.name)}
                   className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${
-                    selectedSavedView === view.name
-                      ? 'bg-blue-50 text-blue-700'
+                    activeSavedView === view.name
+                      ? 'bg-blue-50 text-blue-700 font-medium'
                       : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >
@@ -312,103 +335,6 @@ export function TasksDashboardLayout({
         {/* Main Content */}
         <div className="min-w-0">{children}</div>
       </div>
-
-      {/* Advanced Filters Modal */}
-      {showAdvancedFilters && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-slate-900">Advanced Filters</h2>
-              <button onClick={() => setShowAdvancedFilters(false)} className="p-2 hover:bg-slate-100 rounded-lg">
-                <X className="w-5 h-5 text-slate-400" />
-              </button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Date Range</label>
-                  <div className="flex gap-2">
-                    <input type="date" className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-                    <input type="date" className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Created By</label>
-                  <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm">
-                    <option value="">All Users</option>
-                    <option value="me">Me</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Assigned To</label>
-                  <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm">
-                    <option value="">All Employees</option>
-                    <option value="me">Me</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Task Type</label>
-                  <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm">
-                    <option value="">All Types</option>
-                    <option value="Follow-up Call">Follow-up Call</option>
-                    <option value="Meeting">Meeting</option>
-                    <option value="Demo">Demo</option>
-                    <option value="Email">Email</option>
-                    <option value="To-Do">To-Do</option>
-                    <option value="Project Task">Project Task</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Priority</label>
-                  <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm">
-                    <option value="">All Priorities</option>
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Status</label>
-                  <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm">
-                    <option value="">All Status</option>
-                    <option value="To Do">To Do</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Completed">Completed</option>
-                  </select>
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" className="rounded border-slate-300" />
-                  <span className="text-sm text-slate-700">Overdue only</span>
-                </label>
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" className="rounded border-slate-300" />
-                  <span className="text-sm text-slate-700">Has reminder</span>
-                </label>
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" className="rounded border-slate-300" />
-                  <span className="text-sm text-slate-700">Recurring tasks</span>
-                </label>
-              </div>
-            </div>
-            <div className="px-6 py-4 border-t border-slate-200 flex items-center justify-end gap-3 bg-slate-50">
-              <button
-                onClick={() => setShowAdvancedFilters(false)}
-                className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 font-medium text-sm hover:bg-slate-100"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => setShowAdvancedFilters(false)}
-                className="px-4 py-2 rounded-lg bg-blue-600 text-white font-medium text-sm hover:bg-blue-700"
-              >
-                Apply Filters
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </PageContainer>
   );
 }

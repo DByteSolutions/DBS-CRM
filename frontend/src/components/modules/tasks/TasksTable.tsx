@@ -7,27 +7,84 @@ import {
   Users,
   Briefcase,
   FileText,
-  AlertTriangle,
-  Clock,
-  ChevronRight,
   MoreHorizontal,
-  Calendar,
   User,
   Building2,
   Search,
   Filter,
+  RotateCcw,
+  Trash2,
+  CheckCircle2,
+  Eye,
+  Edit2,
+  CalendarClock,
+  RotateCw,
 } from 'lucide-react';
 import { Task } from '@/lib/tasksApi';
 
 interface TasksTableProps {
   tasks: Task[];
+  loading?: boolean;
+  total?: number;
+  page?: number;
+  totalPages?: number;
+  onPageChange?: (page: number) => void;
+  searchQuery: string;
+  onSearchChange: (val: string) => void;
+  statusFilter: string;
+  onStatusFilterChange: (val: string) => void;
+  taskTypeFilter: string;
+  onTaskTypeFilterChange: (val: string) => void;
+  relatedToFilter: string;
+  onRelatedToFilterChange: (val: string) => void;
+  ownerFilter: string;
+  onOwnerFilterChange: (val: string) => void;
+  dueDateFilter: string;
+  onDueDateFilterChange: (val: string) => void;
+  employees?: Array<{ id: string; fullName: string }>;
+  onClearFilters?: () => void;
   onTaskClick: (task: Task) => void;
   onCompleteTask: (taskId: string) => void;
+  onReopenTask: (taskId: string) => void;
   onEditTask: (task: Task) => void;
+  onRescheduleTask: (task: Task) => void;
+  onDeleteTask: (taskId: string) => void;
+  onBulkComplete?: (taskIds: string[]) => Promise<void>;
+  onBulkDelete?: (taskIds: string[]) => Promise<void>;
   onAdvancedFilters?: () => void;
 }
 
-export function TasksTable({ tasks, onTaskClick, onCompleteTask, onEditTask, onAdvancedFilters }: TasksTableProps) {
+export function TasksTable({
+  tasks,
+  loading = false,
+  total = tasks.length,
+  page = 1,
+  totalPages = 1,
+  onPageChange,
+  searchQuery,
+  onSearchChange,
+  statusFilter,
+  onStatusFilterChange,
+  taskTypeFilter,
+  onTaskTypeFilterChange,
+  relatedToFilter,
+  onRelatedToFilterChange,
+  ownerFilter,
+  onOwnerFilterChange,
+  dueDateFilter,
+  onDueDateFilterChange,
+  employees = [],
+  onClearFilters,
+  onTaskClick,
+  onCompleteTask,
+  onReopenTask,
+  onEditTask,
+  onRescheduleTask,
+  onDeleteTask,
+  onBulkComplete,
+  onBulkDelete,
+  onAdvancedFilters,
+}: TasksTableProps) {
   const [selectedTasks, setSelectedTasks] = useState<Set<string>>(new Set());
   const [rowActionFor, setRowActionFor] = useState<string | null>(null);
 
@@ -123,55 +180,147 @@ export function TasksTable({ tasks, onTaskClick, onCompleteTask, onEditTask, onA
   return (
     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden w-full">
       {/* Search and Filters */}
-      <div className="p-4 border-b border-slate-200 flex items-center gap-4 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search tasks by subject, lead, client, opportunity..."
-            className="pl-10 pr-4 py-2 w-full text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          />
+      <div className="p-4 border-b border-slate-200 space-y-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Search tasks by subject, code, lead, client, opportunity..."
+              className="pl-10 pr-4 py-2 w-full text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={onAdvancedFilters}
+            className="flex items-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium cursor-pointer"
+          >
+            <Filter className="w-4 h-4" />
+            Advanced Filters
+          </button>
         </div>
-        <select className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-          <option value="">Status</option>
-          <option value="To Do">To Do</option>
-          <option value="In Progress">In Progress</option>
-          <option value="Completed">Completed</option>
-        </select>
-        <select className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-          <option value="">Task Type</option>
-          <option value="Follow-up Call">Follow-up Call</option>
-          <option value="Meeting">Meeting</option>
-          <option value="Demo">Demo</option>
-          <option value="Email">Email</option>
-          <option value="To-Do">To-Do</option>
-          <option value="Project Task">Project Task</option>
-        </select>
-        <select className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-          <option value="">Related To</option>
-          <option value="Lead">Lead</option>
-          <option value="Opportunity">Opportunity</option>
-          <option value="Client">Client</option>
-          <option value="Project">Project</option>
-        </select>
-        <select className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-          <option value="">Owner</option>
-          <option value="me">Me</option>
-          <option value="team">My Team</option>
-        </select>
-        <select className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-          <option value="">Due Date</option>
-          <option value="today">Today</option>
-          <option value="week">This Week</option>
-          <option value="month">This Month</option>
-        </select>
-        <button
-          onClick={onAdvancedFilters}
-          className="flex items-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
-        >
-          <Filter className="w-4 h-4" />
-          Advanced Filters
-        </button>
+
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              value={statusFilter}
+              onChange={(e) => onStatusFilterChange(e.target.value)}
+              className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            >
+              <option value="">Status: All</option>
+              <option value="To Do">To Do</option>
+              <option value="In Progress">In Progress</option>
+              <option value="In Review">In Review</option>
+              <option value="Completed">Completed</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+            <select
+              value={taskTypeFilter}
+              onChange={(e) => onTaskTypeFilterChange(e.target.value)}
+              className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            >
+              <option value="">Task Type: All</option>
+              <option value="Follow-up Call">Follow-up Call</option>
+              <option value="Meeting">Meeting</option>
+              <option value="Demo">Demo</option>
+              <option value="Email">Email</option>
+              <option value="To-Do">To-Do</option>
+              <option value="Project Task">Project Task</option>
+            </select>
+            <select
+              value={relatedToFilter}
+              onChange={(e) => onRelatedToFilterChange(e.target.value)}
+              className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            >
+              <option value="">Related To: All</option>
+              <option value="Lead">Lead</option>
+              <option value="Deal">Opportunity / Deal</option>
+              <option value="Client">Client</option>
+              <option value="Project">Project</option>
+            </select>
+            <select
+              value={ownerFilter}
+              onChange={(e) => onOwnerFilterChange(e.target.value)}
+              className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            >
+              <option value="">Owner: All</option>
+              <option value="me">Me</option>
+              {employees.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.fullName}
+                </option>
+              ))}
+            </select>
+            <select
+              value={dueDateFilter}
+              onChange={(e) => onDueDateFilterChange(e.target.value)}
+              className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            >
+              <option value="">Due Date: All</option>
+              <option value="today">Today</option>
+              <option value="week">This Week</option>
+              <option value="month">This Month</option>
+              <option value="overdue">Overdue</option>
+            </select>
+          </div>
+
+          {onClearFilters && (
+            <button
+              type="button"
+              onClick={onClearFilters}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-800 px-2 py-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Clear All</span>
+            </button>
+          )}
+        </div>
+
+        {/* Bulk Actions Bar */}
+        {selectedTasks.size > 0 && (
+          <div className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-xs">
+            <span className="font-semibold text-blue-800">
+              {selectedTasks.size} task{selectedTasks.size > 1 ? 's' : ''} selected
+            </span>
+            <div className="flex items-center gap-2">
+              {onBulkComplete && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onBulkComplete(Array.from(selectedTasks));
+                    setSelectedTasks(new Set());
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700 font-medium cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Mark Complete
+                </button>
+              )}
+              {onBulkDelete && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onBulkDelete(Array.from(selectedTasks));
+                    setSelectedTasks(new Set());
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-rose-600 text-white hover:bg-rose-700 font-medium cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete Selected
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedTasks(new Set())}
+                className="px-2 py-1 text-slate-600 hover:text-slate-900 font-medium cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Table */}
@@ -278,11 +427,22 @@ export function TasksTable({ tasks, onTaskClick, onCompleteTask, onEditTask, onA
                         <div className="absolute right-0 mt-1 w-48 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-20">
                           <button
                             onClick={() => {
+                              onTaskClick(task);
+                              setRowActionFor(null);
+                            }}
+                            className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left flex items-center gap-2"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-slate-400" />
+                            View Details
+                          </button>
+                          <button
+                            onClick={() => {
                               onEditTask(task);
                               setRowActionFor(null);
                             }}
-                            className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
+                            className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left flex items-center gap-2"
                           >
+                            <Edit2 className="w-3.5 h-3.5 text-slate-400" />
                             Edit Task
                           </button>
                           {task.status !== 'Completed' && (
@@ -291,38 +451,42 @@ export function TasksTable({ tasks, onTaskClick, onCompleteTask, onEditTask, onA
                                 onCompleteTask(task._id);
                                 setRowActionFor(null);
                               }}
-                              className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
+                              className="w-full px-4 py-2 text-sm text-emerald-700 hover:bg-emerald-50 text-left flex items-center gap-2"
                             >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
                               Mark Complete
                             </button>
                           )}
                           {task.status === 'Completed' && (
                             <button
                               onClick={() => {
-                                // TODO: Implement reopen task
+                                onReopenTask(task._id);
                                 setRowActionFor(null);
                               }}
-                              className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
+                              className="w-full px-4 py-2 text-sm text-amber-700 hover:bg-amber-50 text-left flex items-center gap-2"
                             >
+                              <RotateCw className="w-3.5 h-3.5" />
                               Reopen Task
                             </button>
                           )}
                           <button
                             onClick={() => {
-                              // TODO: Implement reschedule
+                              onRescheduleTask(task);
                               setRowActionFor(null);
                             }}
-                            className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
+                            className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left flex items-center gap-2"
                           >
+                            <CalendarClock className="w-3.5 h-3.5 text-slate-400" />
                             Reschedule
                           </button>
                           <button
                             onClick={() => {
-                              // TODO: Implement delete
+                              onDeleteTask(task._id);
                               setRowActionFor(null);
                             }}
-                            className="w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50 text-left"
+                            className="w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50 text-left flex items-center gap-2"
                           >
+                            <Trash2 className="w-3.5 h-3.5" />
                             Delete
                           </button>
                         </div>
@@ -332,6 +496,20 @@ export function TasksTable({ tasks, onTaskClick, onCompleteTask, onEditTask, onA
                 </td>
               </tr>
             ))}
+            {!loading && tasks.length === 0 && (
+              <tr>
+                <td colSpan={10} className="px-4 py-10 text-center text-sm text-slate-500">
+                  No tasks match the current filters.
+                </td>
+              </tr>
+            )}
+            {loading && (
+              <tr>
+                <td colSpan={10} className="px-4 py-6 text-center text-xs text-slate-400">
+                  Updating tasks...
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -339,13 +517,23 @@ export function TasksTable({ tasks, onTaskClick, onCompleteTask, onEditTask, onA
       {/* Pagination */}
       <div className="px-4 py-3 border-t border-slate-200 flex items-center justify-between">
         <div className="text-sm text-slate-500">
-          Showing {tasks.length} of {tasks.length} tasks
+          Showing {tasks.length} of {total} tasks {totalPages > 1 ? `(Page ${page} of ${totalPages})` : ''}
         </div>
         <div className="flex items-center gap-2">
-          <button className="px-3 py-1 text-sm border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-50" disabled>
+          <button
+            type="button"
+            onClick={() => onPageChange?.(Math.max(1, page - 1))}
+            disabled={page <= 1}
+            className="px-3 py-1 text-sm border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+          >
             Previous
           </button>
-          <button className="px-3 py-1 text-sm border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-50" disabled>
+          <button
+            type="button"
+            onClick={() => onPageChange?.(Math.min(totalPages, page + 1))}
+            disabled={page >= totalPages}
+            className="px-3 py-1 text-sm border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+          >
             Next
           </button>
         </div>

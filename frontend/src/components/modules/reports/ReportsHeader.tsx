@@ -1,8 +1,10 @@
 'use client';
 
 import React from 'react';
-import { Download, RefreshCw, Calendar as CalendarIcon } from 'lucide-react';
+import { RefreshCw, Calendar as CalendarIcon } from 'lucide-react';
 import { ReportPeriod, REPORT_PERIODS, DateRange } from '@/types/reports';
+import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { ExportFormat } from '@/lib/exportUtils';
 
 interface ReportsHeaderProps {
   selectedPeriod: ReportPeriod;
@@ -11,7 +13,7 @@ interface ReportsHeaderProps {
   customEndDate?: string;
   onCustomDateChange?: (start: string, end: string) => void;
   dateRange: DateRange;
-  onExport: () => void;
+  onExport: (format: ExportFormat) => void;
   onReset: () => void;
 }
 
@@ -94,16 +96,8 @@ export const ReportsHeader: React.FC<ReportsHeaderProps> = ({
           <span className="hidden sm:inline">Reset</span>
         </button>
 
-        {/* Export CSV Button */}
-        <button
-          type="button"
-          onClick={onExport}
-          className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700"
-          title="Export currently filtered report to CSV"
-        >
-          <Download className="h-3.5 w-3.5" />
-          <span>Export CSV</span>
-        </button>
+        {/* Export Dropdown (CSV, Excel, PDF) */}
+        <ExportDropdown onExport={onExport} />
       </div>
     </div>
   );

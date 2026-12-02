@@ -13,6 +13,8 @@ export interface TaskKpiMetrics {
   overdue: number;
   completed: number;
   followUpsDue: number;
+  createdByMe?: number;
+  byTaskType?: Record<string, number>;
 }
 
 export interface CreateTaskInput {
@@ -52,6 +54,7 @@ export interface UpdateTaskInput {
   description?: string;
   assignedTo?: Types.ObjectId;
   assignedToName?: string;
+  status?: 'To Do' | 'In Progress' | 'In Review' | 'Completed' | 'Cancelled';
   priority?: 'Urgent' | 'High' | 'Medium' | 'Low';
   taskType?: 'Follow-up Call' | 'Meeting' | 'Demo' | 'Email' | 'To-Do' | 'Project Task';
   category?: 'Lead Follow-up' | 'Deal Negotiation' | 'Client Check-in' | 'Project Deliverable' | 'Research & Prospecting' | 'Internal Operation';
@@ -78,6 +81,18 @@ export interface UpdateTaskInput {
 }
 
 /**
+ * Get current YYYY-MM-DD in Asia/Kolkata
+ */
+function getTodayKolkataStr(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+/**
  * Get current date in Asia/Kolkata for comparison
  */
 function getKolkataDate(): Date {
@@ -88,9 +103,7 @@ function getKolkataDate(): Date {
  * Check if a date is today in Asia/Kolkata
  */
 function isTodayKolkata(dateStr: string): boolean {
-  const date = new Date(dateStr);
-  const today = getKolkataDate();
-  return date.toDateString() === today.toDateString();
+  return dateStr?.slice(0, 10) === getTodayKolkataStr();
 }
 
 /**
@@ -98,9 +111,7 @@ function isTodayKolkata(dateStr: string): boolean {
  */
 function isOverdueKolkata(dateStr: string, status: string): boolean {
   if (status === 'Completed' || status === 'Cancelled') return false;
-  const date = new Date(dateStr);
-  const today = getKolkataDate();
-  return date < today;
+  return Boolean(dateStr && dateStr.slice(0, 10) < getTodayKolkataStr());
 }
 
 /**
@@ -116,43 +127,53 @@ async function generateTaskCode(): Promise<string> {
 /**
  * Get task KPI metrics for an employee
  */
-export async function getTaskKpis(employeeId?: Types.ObjectId): Promise<TaskKpiMetrics> {
+export async function getTaskKpis(
+  employeeId?: Types.ObjectId,
+  actorEmployeeId?: Types.ObjectId
+): Promise<TaskKpiMetrics> {
   const baseFilter: any = { isDeleted: false };
   if (employeeId) {
     baseFilter.assignedTo = employeeId;
   }
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todayStr = today.toISOString().split('T')[0];
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowStr = tomorrow.toISOString().split('T')[0];
+  const todayStr = getTodayKolkataStr();
 
-  const [total, dueToday, upcoming, overdue, completed, followUps] = await Promise.all([
-    TaskModel.countDocuments({ ...baseFilter, status: { $ne: 'Completed' } }),
+  const [total, dueToday, upcoming, overdue, completed, followUps, createdByMe, typeCounts] = await Promise.all([
+    TaskModel.countDocuments({ ...baseFilter }),
     TaskModel.countDocuments({
       ...baseFilter,
-      status: { $ne: 'Completed' },
+      status: { $nin: ['Completed', 'Cancelled'] },
       dueDate: todayStr,
     }),
     TaskModel.countDocuments({
       ...baseFilter,
-      status: { $ne: 'Completed' },
+      status: { $nin: ['Completed', 'Cancelled'] },
       dueDate: { $gt: todayStr },
     }),
     TaskModel.countDocuments({
       ...baseFilter,
-      status: { $ne: 'Completed' },
+      status: { $nin: ['Completed', 'Cancelled'] },
       dueDate: { $lt: todayStr },
     }),
     TaskModel.countDocuments({ ...baseFilter, status: 'Completed' }),
     TaskModel.countDocuments({
       ...baseFilter,
-      status: { $ne: 'Completed' },
+      status: { $nin: ['Completed', 'Cancelled'] },
       taskType: 'Follow-up Call',
     }),
+    actorEmployeeId
+      ? TaskModel.countDocuments({ isDeleted: false, createdByEmployeeId: actorEmployeeId })
+      : Promise.resolve(0),
+    TaskModel.aggregate([
+      { $match: { ...baseFilter } },
+      { $group: { _id: '$taskType', count: { $sum: 1 } } },
+    ]),
   ]);
+
+  const byTaskType: Record<string, number> = {};
+  for (const row of typeCounts) {
+    if (row._id) byTaskType[row._id] = row.count;
+  }
 
   return {
     totalTasks: total,
@@ -161,6 +182,8 @@ export async function getTaskKpis(employeeId?: Types.ObjectId): Promise<TaskKpiM
     overdue,
     completed,
     followUpsDue: followUps,
+    createdByMe,
+    byTaskType,
   };
 }
 
@@ -169,6 +192,7 @@ export async function getTaskKpis(employeeId?: Types.ObjectId): Promise<TaskKpiM
  */
 export async function queryTasks(filters: {
   employeeId?: Types.ObjectId;
+  createdByEmployeeId?: Types.ObjectId;
   status?: string;
   taskType?: string;
   category?: string;
@@ -176,6 +200,9 @@ export async function queryTasks(filters: {
   relatedEntityType?: string;
   dueDateFrom?: string;
   dueDateTo?: string;
+  overdueOnly?: boolean;
+  hasReminder?: boolean;
+  hasRecurrence?: boolean;
   searchQuery?: string;
   page?: number;
   limit?: number;
@@ -184,6 +211,7 @@ export async function queryTasks(filters: {
 }) {
   const {
     employeeId,
+    createdByEmployeeId,
     status,
     taskType,
     category,
@@ -191,6 +219,9 @@ export async function queryTasks(filters: {
     relatedEntityType,
     dueDateFrom,
     dueDateTo,
+    overdueOnly,
+    hasReminder,
+    hasRecurrence,
     searchQuery,
     page = 1,
     limit = 50,
@@ -202,6 +233,10 @@ export async function queryTasks(filters: {
 
   if (employeeId) {
     matchFilter.assignedTo = employeeId;
+  }
+
+  if (createdByEmployeeId) {
+    matchFilter.createdByEmployeeId = createdByEmployeeId;
   }
 
   if (status && status !== 'All' && status !== 'Overdue' && status !== 'Due Today') {
@@ -224,10 +259,24 @@ export async function queryTasks(filters: {
     matchFilter['relatedEntity.entityType'] = relatedEntityType;
   }
 
-  if (dueDateFrom || dueDateTo) {
+  if (overdueOnly || status === 'Overdue') {
+    matchFilter.status = { $nin: ['Completed', 'Cancelled'] };
+    matchFilter.dueDate = { $lt: getTodayKolkataStr() };
+  } else if (status === 'Due Today') {
+    matchFilter.status = { $nin: ['Completed', 'Cancelled'] };
+    matchFilter.dueDate = getTodayKolkataStr();
+  } else if (dueDateFrom || dueDateTo) {
     matchFilter.dueDate = {};
     if (dueDateFrom) matchFilter.dueDate.$gte = dueDateFrom;
     if (dueDateTo) matchFilter.dueDate.$lte = dueDateTo;
+  }
+
+  if (hasReminder) {
+    matchFilter['reminder.enabled'] = true;
+  }
+
+  if (hasRecurrence) {
+    matchFilter['recurrence.enabled'] = true;
   }
 
   if (searchQuery) {
@@ -235,31 +284,26 @@ export async function queryTasks(filters: {
       { title: { $regex: searchQuery, $options: 'i' } },
       { description: { $regex: searchQuery, $options: 'i' } },
       { taskCode: { $regex: searchQuery, $options: 'i' } },
+      { assignedToName: { $regex: searchQuery, $options: 'i' } },
       { 'relatedEntity.label': { $regex: searchQuery, $options: 'i' } },
     ];
   }
 
-  // Post-filter for Overdue and Due Today
-  let tasks = await TaskModel.find(matchFilter)
-    .sort({ [sortBy]: sortOrder })
-    .skip((page - 1) * limit)
-    .limit(limit)
-    .lean();
-
-  if (status === 'Overdue') {
-    tasks = tasks.filter((t) => isOverdueKolkata(t.dueDate, t.status));
-  } else if (status === 'Due Today') {
-    tasks = tasks.filter((t) => isTodayKolkata(t.dueDate) && t.status !== 'Completed');
-  }
-
-  const total = await TaskModel.countDocuments(matchFilter);
+  const [tasks, total] = await Promise.all([
+    TaskModel.find(matchFilter)
+      .sort({ [sortBy]: sortOrder })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    TaskModel.countDocuments(matchFilter),
+  ]);
 
   return {
     tasks,
     total,
     page,
     limit,
-    totalPages: Math.ceil(total / limit),
+    totalPages: Math.max(1, Math.ceil(total / limit)),
   };
 }
 
@@ -376,6 +420,20 @@ export async function updateTask(
   if (updates.priority !== undefined && updates.priority !== task.priority) {
     changes.push(`priority: ${task.priority} → ${updates.priority}`);
     task.priority = updates.priority;
+  }
+
+  if (updates.status !== undefined && updates.status !== task.status) {
+    changes.push(`status: ${task.status} → ${updates.status}`);
+    task.status = updates.status;
+    if (updates.status === 'Completed') {
+      task.completedAt = new Date();
+      task.completedByEmployeeId = actor.employeeId;
+      task.completedByEmployeeName = actor.fullName;
+    } else if (task.completedAt) {
+      task.completedAt = undefined;
+      task.completedByEmployeeId = undefined;
+      task.completedByEmployeeName = undefined;
+    }
   }
 
   if (updates.taskType !== undefined && updates.taskType !== task.taskType) {

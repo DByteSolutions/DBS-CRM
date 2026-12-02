@@ -24,6 +24,7 @@ export function ProtectedRouteGuard({
     isAuthenticated,
     mfaEnrollmentRequired,
     sessionExpired,
+    logout,
   } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
@@ -129,14 +130,36 @@ export function ProtectedRouteGuard({
               .
             </p>
           </div>
-          <div className="pt-2">
-            <Link
-              href={landingRoute}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Return to Permitted Workspace
-            </Link>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+            {landingRoute !== pathname ? (
+              <Link
+                href={landingRoute}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Return to Permitted Workspace
+              </Link>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => router.back()}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  Go Back
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void logout().then(() => router.replace('/login'));
+                  }}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  Sign Out
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

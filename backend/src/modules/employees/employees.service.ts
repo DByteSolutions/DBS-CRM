@@ -4,8 +4,17 @@ import { createSortParser } from '../../api/contracts/sorting.js';
 import { createSearchParser } from '../../api/contracts/filtering.js';
 import { parsePaginationQuery } from '../../api/contracts/pagination.js';
 import { buildPaginationMeta } from '../../api/contracts/response.js';
-import { NotFoundError, ValidationError } from '../../errors/AppError.js';
-import { EmployeeModel, IEmployee, IUser, UserModel } from '../../models/identity/index.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../errors/AppError.js';
+import {
+  EmployeeModel,
+  IEmployee,
+  IUser,
+  TeamMembershipModel,
+  TeamModel,
+  UserModel,
+} from '../../models/identity/index.js';
+import { CounterModel } from '../../models/system/index.js';
+import { deriveEmployeeInitials } from './employeeCreation.service.js';
 import { EmployeeRoleAssignmentModel } from '../../models/access/index.js';
 import { withDatabaseTransaction } from '../../database/transaction.js';
 import { recordSecurityAuditEvent } from '../auth/auth.audit.js';
@@ -14,6 +23,7 @@ import {
   toEmployeeDirectoryDto,
 } from './employees.dto.js';
 import {
+  CreateEmployeeBody,
   ListEmployeesQuery,
   UpdateEmployeeDirectoryBody,
 } from './employees.validation.js';
@@ -76,6 +86,148 @@ async function hydrateEmployeeDirectoryDtos(
       roleCodes: rolesMap.get(emp._id.toHexString()) ?? [],
     })
   );
+}
+
+function todayIstStr(): string {
+  return new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+export async function createCanonicalEmployee(
+  body: CreateEmployeeBody,
+  actor: AuthenticatedActor,
+  meta: { requestId?: string; ipAddress?: string }
+): Promise<EmployeeDirectoryDto> {
+  const normalizedEmail = body.workEmail.trim().toLowerCase();
+  const existing = await EmployeeModel.exists({
+    workEmail: normalizedEmail,
+    isDeleted: false,
+  });
+  if (existing) {
+    throw new ConflictError(
+      `An active employee with work email '${normalizedEmail}' already exists.`
+    );
+  }
+
+  let managerObjId: Types.ObjectId | null = null;
+  if (body.reportingManagerId) {
+    managerObjId = new Types.ObjectId(body.reportingManagerId);
+    const mgrExists = await EmployeeModel.exists({ _id: managerObjId, isDeleted: false });
+    if (!mgrExists) {
+      throw new NotFoundError('Selected reporting manager was not found.');
+    }
+  }
+
+  let teamObjId: Types.ObjectId | null = null;
+  if (body.teamId) {
+    teamObjId = new Types.ObjectId(body.teamId);
+    const teamExists = await TeamModel.exists({ _id: teamObjId, isDeleted: false });
+    if (!teamExists) {
+      throw new NotFoundError('Selected team was not found.');
+    }
+  }
+
+  const initials = deriveEmployeeInitials(body.fullName);
+  const joinDate = body.joinDate || todayIstStr();
+  const requestId = meta.requestId || `emp-create-${Date.now()}`;
+
+  // Ensure CounterModel is never behind existing EMP-DBS-NNN records
+  const existingCodes = await EmployeeModel.find({
+    employeeCode: /^EMP-DBS-\d+$/i,
+  })
+    .select('employeeCode')
+    .lean();
+  let maxSeq = 0;
+  for (const row of existingCodes) {
+    const num = Number(String(row.employeeCode || '').replace(/^EMP-DBS-/i, ''));
+    if (Number.isFinite(num) && num > maxSeq) maxSeq = num;
+  }
+  await CounterModel.updateOne(
+    { key: 'employee' },
+    { $setOnInsert: { prefix: 'EMP-DBS-' }, $max: { seq: maxSeq } },
+    { upsert: true }
+  );
+
+  const created = await withDatabaseTransaction(
+    async (dbSession) => {
+      const counter = await CounterModel.findOneAndUpdate(
+        { key: 'employee' },
+        { $setOnInsert: { prefix: 'EMP-DBS-' }, $inc: { seq: 1 } },
+        { returnDocument: 'after', upsert: true, session: dbSession }
+      ).exec();
+
+      const seqNum = counter?.seq ?? 1;
+      const prefix = counter?.prefix ?? 'EMP-DBS-';
+      const employeeCode = `${prefix}${String(seqNum).padStart(3, '0')}`;
+
+      const [saved] = await EmployeeModel.create(
+        [
+          {
+            employeeCode,
+            userId: null,
+            fullName: body.fullName.trim(),
+            workEmail: normalizedEmail,
+            workPhone: body.workPhone?.trim() || undefined,
+            department: body.department,
+            designation: body.designation.trim(),
+            employmentStatus: body.employmentStatus || 'Active',
+            reportingManagerId: managerObjId,
+            skills: [],
+            location: body.location.trim(),
+            joinDate,
+            initials,
+            isDeleted: false,
+          },
+        ],
+        { session: dbSession }
+      );
+
+      if (teamObjId) {
+        await TeamMembershipModel.create(
+          [
+            {
+              teamId: teamObjId,
+              employeeId: saved._id,
+              roleInTeam: 'Member',
+              isActive: true,
+              joinedAt: new Date(),
+            },
+          ],
+          { session: dbSession }
+        );
+      }
+
+      await recordSecurityAuditEvent(
+        {
+          actorUserId: actor.user.id,
+          actorEmployeeId: actor.employee?.id ?? null,
+          action: 'EMPLOYEE_IDENTITY_CREATED',
+          targetResource: 'employees',
+          targetId: saved._id.toHexString(),
+          requestId,
+          primaryRole: actor.user.primaryRole,
+          roleIds: actor.roleAssignments.map((r) => r.roleId),
+          ipAddress: meta.ipAddress,
+          metadata: {
+            employeeCode: saved.employeeCode,
+            department: saved.department,
+            designation: saved.designation,
+            teamId: teamObjId?.toHexString() ?? null,
+            reportingManagerId: managerObjId?.toHexString() ?? null,
+          },
+        },
+        dbSession
+      );
+
+      return saved;
+    },
+    { requestId }
+  );
+
+  return toEmployeeDirectoryDto({
+    employee: created.toObject() as EmployeeLean,
+    account: null,
+    roleCodes: [],
+  });
 }
 
 export async function listEmployeeDirectory(

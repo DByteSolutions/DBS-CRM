@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { ExportFormat, exportTabularData } from '@/lib/exportUtils';
 import {
   Network,
   UserCog,
@@ -87,27 +89,20 @@ export default function ReportingHierarchyPage() {
     return acc;
   };
 
-  const exportHierarchy = () => {
-    const rows = flattenNodes(hierarchy).map((n) => [
-      n.fullName,
-      n.designation || '',
-      n.department || '',
-      n.directReports.length,
-      n.employmentStatus,
-    ]);
-    const csv = [
-      ['Name', 'Designation', 'Department', 'Direct Reports', 'Status'],
-      ...rows,
-    ].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `reporting-hierarchy-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  const exportHierarchy = (format: ExportFormat = 'csv') => {
+    exportTabularData({
+      filenamePrefix: 'reporting-hierarchy',
+      title: 'Reporting Hierarchy Export',
+      headers: ['Name', 'Designation', 'Department', 'Direct Reports', 'Status'],
+      rows: flattenNodes(hierarchy).map((n) => [
+        n.fullName,
+        n.designation || '—',
+        n.department || '—',
+        n.directReports.length,
+        n.employmentStatus,
+      ]),
+      format,
+    });
   };
 
   const load = async () => {
@@ -239,14 +234,14 @@ export default function ReportingHierarchyPage() {
             <Button onClick={() => { if (hierarchy[0]) setSetManagerOpen(hierarchy[0]); }}>
               <UserCog className="w-4 h-4 mr-1.5" /> Set Reporting Manager
             </Button>
-            <Button variant="outline" onClick={exportHierarchy}><Download className="w-4 h-4 mr-1.5" /> Export</Button>
+            <ExportDropdown onExport={exportHierarchy} />
             <div className="relative">
               <Button variant="outline" onClick={() => setMoreOpen((s) => !s)}><MoreHorizontal className="w-4 h-4" /></Button>
               {moreOpen && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setMoreOpen(false)} />
                   <div className="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-lg z-20 py-1">
-                    <button onClick={() => { exportHierarchy(); setMoreOpen(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Download className="w-4 h-4 text-slate-400" /> Export CSV</button>
+                    <button onClick={() => { exportHierarchy('csv'); setMoreOpen(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Download className="w-4 h-4 text-slate-400" /> Export CSV</button>
                     <button onClick={() => { load(); setMoreOpen(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><RotateCcw className="w-4 h-4 text-slate-400" /> Refresh</button>
                   </div>
                 </>

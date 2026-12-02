@@ -66,12 +66,14 @@ export async function fetchEmployeeDirectory(params?: {
   page?: number;
   limit?: number;
   search?: string;
+  department?: string;
   hasAccount?: 'true' | 'false';
 }): Promise<{ items: EmployeeDirectoryRecord[]; pagination: PaginationMeta }> {
   const qs = new URLSearchParams();
   if (params?.page) qs.set('page', String(params.page));
   if (params?.limit) qs.set('limit', String(params.limit));
   if (params?.search) qs.set('search', params.search);
+  if (params?.department) qs.set('department', params.department);
   if (params?.hasAccount) qs.set('hasAccount', params.hasAccount);
   const query = qs.toString();
 
@@ -98,6 +100,34 @@ async function fetchPaginatedEmployees(
     items: json.data as EmployeeDirectoryRecord[],
     pagination: json.meta.pagination as PaginationMeta,
   };
+}
+
+export interface CreateCanonicalEmployeeInput {
+  fullName: string;
+  workEmail: string;
+  workPhone?: string;
+  designation: string;
+  department:
+    | 'Development'
+    | 'Sales & Business Development'
+    | 'Design'
+    | 'Project Operations'
+    | 'Human Resources'
+    | 'Finance';
+  teamId?: string | null;
+  reportingManagerId?: string | null;
+  location: string;
+  employmentStatus?: 'Active' | 'Probation' | 'Notice Period' | 'Inactive' | 'Exited';
+  joinDate?: string;
+}
+
+export async function createCanonicalEmployee(
+  payload: CreateCanonicalEmployeeInput
+): Promise<{ employee: EmployeeDirectoryRecord }> {
+  return apiRequest<{ employee: EmployeeDirectoryRecord }>('/employees', {
+    method: 'POST',
+    body: payload,
+  });
 }
 
 export async function fetchAdminAccounts(params?: {

@@ -51,6 +51,8 @@ import {
   ManageProjectColumnsModal,
   AdvancedProjectFiltersModal,
 } from './ProjectModals';
+import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { ExportFormat, exportTabularData } from '@/lib/exportUtils';
 
 interface ProjectsLayout2ViewProps {
   activeMainTab: 'projects' | 'kanban' | 'gantt' | 'timeline' | 'resources';
@@ -223,10 +225,30 @@ export function ProjectsLayout2View({
     loadData();
   }, [page, limit, search, selectedType, selectedSavedView, statusFilter, clientFilter, managerFilter, priorityFilter]);
 
-  const handleExport = async () => {
+  const handleExport = async (format: ExportFormat = 'csv') => {
     try {
       setIsExporting(true);
-      await exportProjectsCsv();
+      if (format === 'csv') {
+        await exportProjectsCsv();
+        return;
+      }
+      exportTabularData({
+        filenamePrefix: 'projects-export',
+        title: 'Project Management Export',
+        headers: ['Project Code', 'Project Name', 'Client', 'Manager', 'Status', 'Priority', 'Start Date', 'Due Date', 'Progress'],
+        rows: projects.map((p) => [
+          p.projectCode,
+          p.title,
+          p.clientName,
+          p.projectManagerName,
+          p.status,
+          p.priority,
+          p.startDate,
+          p.deadline,
+          `${p.progressPercentage ?? 0}%`,
+        ]),
+        format,
+      });
     } catch (err) {
       console.error('Export failed:', err);
     } finally {
@@ -401,15 +423,11 @@ export function ProjectsLayout2View({
             <span>Import</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleExport}
+          <ExportDropdown
+            onExport={handleExport}
             disabled={isExporting}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            <Download className="w-4 h-4 text-slate-500" />
-            <span>{isExporting ? 'Exporting...' : 'Export'}</span>
-          </button>
+            label={isExporting ? 'Exporting...' : 'Export'}
+          />
 
           <div className="relative">
             <button

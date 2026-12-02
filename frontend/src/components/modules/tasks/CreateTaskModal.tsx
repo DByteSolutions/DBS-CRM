@@ -17,13 +17,14 @@ import {
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
-import { CreateTaskInput } from '@/lib/tasksApi';
+import { CreateTaskInput, Task, UpdateTaskInput } from '@/lib/tasksApi';
 
 interface CreateTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (input: CreateTaskInput) => void;
+  onSubmit: (input: CreateTaskInput & UpdateTaskInput) => void;
   employees: any[];
+  editingTask?: Task | null;
   prefill?: {
     relatedEntityType?: string;
     relatedEntityId?: string;
@@ -50,7 +51,7 @@ const TASK_TYPE_COLORS: Record<string, string> = {
   indigo: 'border-indigo-500 bg-indigo-50 text-indigo-700',
 };
 
-export function CreateTaskModal({ isOpen, onClose, onSubmit, employees, prefill }: CreateTaskModalProps) {
+export function CreateTaskModal({ isOpen, onClose, onSubmit, employees, editingTask, prefill }: CreateTaskModalProps) {
   const [subject, setSubject] = useState('');
   const [taskType, setTaskType] = useState('Follow-up Call');
   const [relatedTo, setRelatedTo] = useState<'Lead' | 'Opportunity' | 'Client' | 'Project'>('Lead');
@@ -61,7 +62,7 @@ export function CreateTaskModal({ isOpen, onClose, onSubmit, employees, prefill 
   const [dueDate, setDueDate] = useState('');
   const [dueTime, setDueTime] = useState('');
   const [reminder, setReminder] = useState('30 min before');
-  const [status, setStatus] = useState('Pending');
+  const [status, setStatus] = useState('To Do');
   const [recurrence, setRecurrence] = useState('Does not repeat');
   const [participants, setParticipants] = useState<string[]>([]);
   const [description, setDescription] = useState('');
@@ -70,23 +71,69 @@ export function CreateTaskModal({ isOpen, onClose, onSubmit, employees, prefill 
 
   useEffect(() => {
     if (isOpen) {
-      setSubject('');
-      setTaskType('Follow-up Call');
-      setRelatedTo('Lead');
-      setSelectedRecord(prefill?.relatedEntityName || '');
-      setOwner(prefill?.assignedToId || employees[0]?.id || '');
-      setPriority('Medium');
-      setStartDate(new Date().toISOString().split('T')[0]);
-      setDueDate(new Date().toISOString().split('T')[0]);
-      setDueTime('04:30 PM');
-      setReminder('30 min before');
-      setStatus('Pending');
-      setRecurrence('Does not repeat');
-      setParticipants([]);
-      setDescription('');
+      if (editingTask) {
+        setSubject(editingTask.title || '');
+        setTaskType(editingTask.taskType || 'To-Do');
+        const entityType = editingTask.relatedEntity?.entityType;
+        setRelatedTo(
+          entityType === 'Deal'
+            ? 'Opportunity'
+            : entityType === 'Client' || entityType === 'Project' || entityType === 'Lead'
+            ? entityType
+            : 'Lead'
+        );
+        setSelectedRecord(editingTask.relatedEntity?.label || '');
+        setOwner(editingTask.assignedTo || employees[0]?.id || '');
+        setPriority(
+          editingTask.priority === 'Low' || editingTask.priority === 'High'
+            ? editingTask.priority
+            : 'Medium'
+        );
+        setStartDate(editingTask.startDate ? editingTask.startDate.slice(0, 10) : new Date().toISOString().split('T')[0]);
+        setDueDate(editingTask.dueDate ? editingTask.dueDate.slice(0, 10) : new Date().toISOString().split('T')[0]);
+        setDueTime(editingTask.dueTime || '16:30');
+        setReminder(
+          editingTask.reminder?.enabled
+            ? editingTask.reminder.minutesBefore === 5
+              ? '5 min before'
+              : editingTask.reminder.minutesBefore === 10
+              ? '10 min before'
+              : editingTask.reminder.minutesBefore === 15
+              ? '15 min before'
+              : editingTask.reminder.minutesBefore === 60
+              ? '1 hour before'
+              : editingTask.reminder.minutesBefore === 1440
+              ? '1 day before'
+              : '30 min before'
+            : 'No Reminder'
+        );
+        setStatus(editingTask.status || 'To Do');
+        setRecurrence(
+          editingTask.recurrence?.enabled && editingTask.recurrence.frequency
+            ? editingTask.recurrence.frequency.charAt(0).toUpperCase() + editingTask.recurrence.frequency.slice(1)
+            : 'Does not repeat'
+        );
+        setParticipants([]);
+        setDescription(editingTask.description || '');
+      } else {
+        setSubject('');
+        setTaskType('Follow-up Call');
+        setRelatedTo('Lead');
+        setSelectedRecord(prefill?.relatedEntityName || '');
+        setOwner(prefill?.assignedToId || employees[0]?.id || '');
+        setPriority('Medium');
+        setStartDate(new Date().toISOString().split('T')[0]);
+        setDueDate(new Date().toISOString().split('T')[0]);
+        setDueTime('16:30');
+        setReminder('30 min before');
+        setStatus('To Do');
+        setRecurrence('Does not repeat');
+        setParticipants([]);
+        setDescription('');
+      }
       setErrors({});
     }
-  }, [isOpen, prefill, employees]);
+  }, [isOpen, editingTask, prefill, employees]);
 
   const validate = () => {
     const errs: Record<string, string> = {};
@@ -109,28 +156,36 @@ export function CreateTaskModal({ isOpen, onClose, onSubmit, employees, prefill 
 
     setIsSubmitting(true);
 
-    const input: CreateTaskInput = {
+    const input: CreateTaskInput & UpdateTaskInput = {
       title: subject.trim(),
       description: description.trim(),
       assignedTo: owner,
       assignedToName: employees.find((e) => e.id === owner)?.fullName,
+      status: status as Task['status'],
       priority: priority === 'Low' ? 'Low' : priority === 'Medium' ? 'Medium' : 'High',
       taskType: taskType as any,
-      category: relatedTo === 'Lead' ? 'Lead Follow-up' : relatedTo === 'Client' ? 'Client Check-in' : 'Internal Operation',
+      category: relatedTo === 'Lead' ? 'Lead Follow-up' : relatedTo === 'Client' ? 'Client Check-in' : relatedTo === 'Opportunity' ? 'Deal Negotiation' : 'Internal Operation',
       startDate,
       dueDate,
       dueTime,
-      relatedEntity: selectedRecord
+      relatedEntity: selectedRecord.trim()
         ? {
-            entityType: relatedTo as any,
-            label: selectedRecord,
-            entityId: prefill?.relatedEntityId,
+            entityType: (relatedTo === 'Opportunity' ? 'Deal' : relatedTo) as any,
+            label: selectedRecord.trim(),
+            entityId: prefill?.relatedEntityId || editingTask?.relatedEntity?.entityId || undefined,
           }
         : undefined,
       reminder: {
         enabled: reminder !== 'No Reminder',
         minutesBefore: reminder === '5 min before' ? 5 : reminder === '10 min before' ? 10 : reminder === '15 min before' ? 15 : reminder === '30 min before' ? 30 : reminder === '1 hour before' ? 60 : 1440,
       },
+      recurrence: recurrence !== 'Does not repeat'
+        ? {
+            enabled: true,
+            frequency: recurrence.toLowerCase() as 'daily' | 'weekly' | 'monthly',
+            interval: 1,
+          }
+        : { enabled: false, frequency: 'none' },
       participants: participants.map((id) => ({
         employeeId: id,
         employeeName: employees.find((e) => e.id === id)?.fullName || '',
@@ -158,8 +213,12 @@ export function CreateTaskModal({ isOpen, onClose, onSubmit, employees, prefill 
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">Create Task</h2>
-            <p className="text-sm text-slate-500">Assign a task, set a follow-up, and keep your sales, client, and project work on track.</p>
+            <h2 className="text-xl font-bold text-slate-900">{editingTask ? 'Edit Task' : 'Create Task'}</h2>
+            <p className="text-sm text-slate-500">
+              {editingTask
+                ? 'Update task details, status, priority, or schedule.'
+                : 'Assign a task, set a follow-up, and keep your sales, client, and project work on track.'}
+            </p>
           </div>
           <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg">
             <X className="w-5 h-5 text-slate-400" />
@@ -224,14 +283,13 @@ export function CreateTaskModal({ isOpen, onClose, onSubmit, employees, prefill 
                     </label>
                   ))}
                 </div>
-                <select
+                <input
+                  type="text"
                   value={selectedRecord}
                   onChange={(e) => setSelectedRecord(e.target.value)}
+                  placeholder={`Enter ${relatedTo} name or reference...`}
                   className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                >
-                  <option value="">Select {relatedTo}...</option>
-                  <option value={prefill?.relatedEntityName || 'Proxy'}>{prefill?.relatedEntityName || 'Proxy'}</option>
-                </select>
+                />
               </div>
 
               {/* Task Owner */}
@@ -326,8 +384,9 @@ export function CreateTaskModal({ isOpen, onClose, onSubmit, employees, prefill 
                   onChange={(e) => setStatus(e.target.value)}
                   className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 >
-                  <option value="Pending">Pending</option>
+                  <option value="To Do">Pending (To Do)</option>
                   <option value="In Progress">In Progress</option>
+                  <option value="In Review">In Review</option>
                   <option value="Completed">Completed</option>
                 </select>
               </div>
@@ -471,7 +530,7 @@ export function CreateTaskModal({ isOpen, onClose, onSubmit, employees, prefill 
             ) : (
               <>
                 <CheckSquare className="w-4 h-4" />
-                Create Task
+                {editingTask ? 'Save Changes' : 'Create Task'}
               </>
             )}
           </button>

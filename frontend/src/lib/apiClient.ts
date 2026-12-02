@@ -87,7 +87,7 @@ export async function fetchCsrfToken(signal?: AbortSignal): Promise<string> {
   return data.csrfToken;
 }
 
-async function resolveCsrfTokenForMutation(signal?: AbortSignal): Promise<string> {
+export async function resolveCsrfTokenForMutation(signal?: AbortSignal): Promise<string> {
   const cookieToken = readCookieValue('dbs_csrf');
   if (cookieToken && cookieToken.length >= 16) {
     inMemoryCsrfToken = cookieToken;

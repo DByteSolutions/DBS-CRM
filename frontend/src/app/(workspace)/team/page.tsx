@@ -37,6 +37,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
+import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { ExportFormat, exportTabularData } from '@/lib/exportUtils';
 import {
   TeamRecord,
   TeamHierarchyNode,
@@ -515,29 +517,22 @@ export default function TeamManagementPage() {
   const toggleColumn = (key: string) =>
     setVisibleColumns((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
 
-  const exportTeams = () => {
-    const header = ['Team Name', 'Team Code', 'Parent Team', 'Direct Users', 'Cumulative Users', 'Team Lead', 'Status'];
-    const rows = teams.map((t) => [
-      t.name,
-      t.code || t.teamCode,
-      t.parentTeam?.name || '',
-      String(t.directMembersCount),
-      String(t.cumulativeMembersCount),
-      t.teamLead?.fullName || '',
-      t.isActive ? 'Active' : 'Inactive',
-    ]);
-    const csv = [header, ...rows]
-      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `teams-export-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  const exportTeams = (format: ExportFormat = 'csv') => {
+    exportTabularData({
+      filenamePrefix: 'teams-export',
+      title: 'Team Management Export',
+      headers: ['Team Name', 'Team Code', 'Parent Team', 'Direct Users', 'Cumulative Users', 'Team Lead', 'Status'],
+      rows: teams.map((t) => [
+        t.name,
+        t.code || t.teamCode,
+        t.parentTeam?.name || '—',
+        String(t.directMembersCount),
+        String(t.cumulativeMembersCount),
+        t.teamLead?.fullName || '—',
+        t.isActive ? 'Active' : 'Inactive',
+      ]),
+      format,
+    });
   };
 
   const handleArchive = async (teamId: string) => {
@@ -574,9 +569,7 @@ export default function TeamManagementPage() {
                 <Plus className="w-4 h-4 mr-1.5" /> Create Team
               </Button>
             </Link>
-            <Button variant="outline" onClick={exportTeams}>
-              <Download className="w-4 h-4 mr-1.5" /> Export Teams
-            </Button>
+            <ExportDropdown onExport={exportTeams} />
             <div className="relative">
               <Button variant="outline" onClick={() => setMoreActions((s) => !s)}>
                 <MoreHorizontal className="w-4 h-4 mr-1" /> More Actions
@@ -585,7 +578,7 @@ export default function TeamManagementPage() {
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setMoreActions(false)} />
                   <div className="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-lg z-20 py-1">
-                    <button onClick={() => { exportTeams(); setMoreActions(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Download className="w-4 h-4 text-slate-400" /> Export as CSV</button>
+                    <button onClick={() => { exportTeams('csv'); setMoreActions(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Download className="w-4 h-4 text-slate-400" /> Export as CSV</button>
                     <button onClick={() => { loadData(); setMoreActions(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><RefreshCw className="w-4 h-4 text-slate-400" /> Refresh</button>
                   </div>
                 </>

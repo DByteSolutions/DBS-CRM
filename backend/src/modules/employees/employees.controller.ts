@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import {
+  sendCreated,
   sendPaginated,
   sendSuccess,
 } from '../../api/contracts/response.js';
@@ -8,14 +9,28 @@ import {
   getTrustedActor,
 } from '../../api/controllers/controllerTypes.js';
 import {
+  createCanonicalEmployee,
   getEmployeeDirectoryById,
   listEmployeeDirectory,
   updateEmployeeDirectoryById,
 } from './employees.service.js';
 import {
+  CreateEmployeeBody,
   ListEmployeesQuery,
   UpdateEmployeeDirectoryBody,
 } from './employees.validation.js';
+
+export const createEmployeeController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const actor = getTrustedActor(req);
+    const body = req.body as CreateEmployeeBody;
+    const employee = await createCanonicalEmployee(body, actor, {
+      requestId: req.requestId,
+      ipAddress: req.ip,
+    });
+    sendCreated(req, res, { employee }, 'Canonical employee created successfully.');
+  }
+);
 
 export const listEmployeesController = asyncHandler(
   async (req: Request, res: Response) => {

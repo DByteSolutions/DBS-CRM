@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import { fetchTeamWorkload } from '@/lib/projectsApi';
 import { TeamWorkloadResponse, TeamWorkloadMember } from '@/types/projects';
+import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { ExportFormat, exportTabularData } from '@/lib/exportUtils';
 
 interface TeamWorkloadViewProps {
   onTabChange: (tab: 'projects' | 'kanban' | 'gantt' | 'timeline' | 'resources') => void;
@@ -94,9 +96,11 @@ export function TeamWorkloadView({
     setOverallocatedOnly(false);
   };
 
-  const handleExportReport = () => {
-    const rows = [
-      [
+  const handleExportReport = (format: ExportFormat = 'csv') => {
+    exportTabularData({
+      filenamePrefix: 'team-workload-report',
+      title: 'Team Workload & Resource Report',
+      headers: [
         'Employee',
         'Role',
         'Department',
@@ -107,7 +111,7 @@ export function TeamWorkloadView({
         'Workload %',
         'Status',
       ],
-      ...visibleMembers.map((m) => [
+      rows: visibleMembers.map((m) => [
         m.name,
         m.role,
         m.department,
@@ -118,17 +122,8 @@ export function TeamWorkloadView({
         `${m.workloadPercentage}%`,
         m.status,
       ]),
-    ];
-    const csv = rows.map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'team-workload-report.csv';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+      format,
+    });
   };
 
   const getStatusBadge = (status: 'Overloaded' | 'Balanced' | 'Underallocated') => {
@@ -184,13 +179,7 @@ export function TeamWorkloadView({
             <span>Assign Team Member</span>
           </button>
 
-          <button
-            onClick={handleExportReport}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-sm transition-colors"
-          >
-            <Download className="w-4 h-4 text-slate-500" />
-            <span>Export Report</span>
-          </button>
+          <ExportDropdown onExport={handleExportReport} />
 
           <div className="relative" ref={moreActionsRef}>
             <button

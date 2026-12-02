@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { ExportFormat, exportTabularData } from '@/lib/exportUtils';
 import {
   Building2,
   Users,
@@ -276,18 +278,38 @@ export function AccountsListView() {
     }
   };
 
-  // Export CSV handler
-  const handleExport = async () => {
+  // Export handler (CSV, Excel, PDF)
+  const handleExport = async (format: ExportFormat = 'csv') => {
     try {
-      await exportClientsCsv({
-        search: searchQuery,
-        accountType: selectedType !== 'All Accounts' ? selectedType : undefined,
-        savedView: selectedSavedView || undefined,
-        status: advancedFilters.status !== 'All' ? advancedFilters.status : undefined,
-        accountHealth: advancedFilters.accountHealth !== 'All' ? advancedFilters.accountHealth : undefined,
-        industry: advancedFilters.industry !== 'All' ? advancedFilters.industry : undefined,
-        location: advancedFilters.location || undefined,
-        ownerName: advancedFilters.ownerName !== 'All' ? advancedFilters.ownerName : undefined,
+      if (format === 'csv') {
+        await exportClientsCsv({
+          search: searchQuery,
+          accountType: selectedType !== 'All Accounts' ? selectedType : undefined,
+          savedView: selectedSavedView || undefined,
+          status: advancedFilters.status !== 'All' ? advancedFilters.status : undefined,
+          accountHealth: advancedFilters.accountHealth !== 'All' ? advancedFilters.accountHealth : undefined,
+          industry: advancedFilters.industry !== 'All' ? advancedFilters.industry : undefined,
+          location: advancedFilters.location || undefined,
+          ownerName: advancedFilters.ownerName !== 'All' ? advancedFilters.ownerName : undefined,
+        });
+        return;
+      }
+
+      exportTabularData({
+        filenamePrefix: 'clients-accounts',
+        title: 'Client Accounts Export',
+        headers: ['Account Name', 'Code', 'Account Type', 'Industry', 'Location', 'Owner', 'Status', 'Health'],
+        rows: clients.map((c) => [
+          c.companyName,
+          c.clientCode,
+          c.accountType,
+          c.industry || '—',
+          [ (c as any).billingCity, (c as any).billingState ].filter(Boolean).join(', ') || (c as any).location || '—',
+          (c as any).accountOwnerName || (c as any).ownerName || '—',
+          c.status,
+          c.accountHealth || '—',
+        ]),
+        format,
       });
     } catch (err: any) {
       alert(`Export error: ${err.message}`);
@@ -568,15 +590,7 @@ export function AccountsListView() {
             <span>Import</span>
           </Button>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExport}
-            className="text-xs font-semibold text-slate-700 bg-white border-slate-200 hover:bg-slate-50 shadow-xs flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export</span>
-          </Button>
+          <ExportDropdown onExport={handleExport} />
 
           <div className="relative">
             <Button

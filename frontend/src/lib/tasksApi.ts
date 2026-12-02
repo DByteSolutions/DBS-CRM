@@ -7,6 +7,8 @@ export interface TaskKpiMetrics {
   overdue: number;
   completed: number;
   followUpsDue: number;
+  createdByMe?: number;
+  byTaskType?: Record<string, number>;
 }
 
 export interface Task {
@@ -103,6 +105,7 @@ export interface UpdateTaskInput {
   description?: string;
   assignedTo?: string;
   assignedToName?: string;
+  status?: 'To Do' | 'In Progress' | 'In Review' | 'Completed' | 'Cancelled';
   priority?: 'Urgent' | 'High' | 'Medium' | 'Low';
   taskType?: 'Follow-up Call' | 'Meeting' | 'Demo' | 'Email' | 'To-Do' | 'Project Task';
   category?: 'Lead Follow-up' | 'Deal Negotiation' | 'Client Check-in' | 'Project Deliverable' | 'Research & Prospecting' | 'Internal Operation';
@@ -131,8 +134,8 @@ export interface UpdateTaskInput {
 /**
  * GET /api/v1/tasks/kpis
  */
-export async function fetchTaskKpis(): Promise<{ kpis: TaskKpiMetrics }> {
-  return apiRequest<{ kpis: TaskKpiMetrics }>('/tasks/kpis', {
+export async function fetchTaskKpis(scope: 'all' | 'my' = 'all'): Promise<{ kpis: TaskKpiMetrics }> {
+  return apiRequest<{ kpis: TaskKpiMetrics }>(`/tasks/kpis?scope=${scope}`, {
     method: 'GET',
   });
 }
@@ -142,6 +145,7 @@ export async function fetchTaskKpis(): Promise<{ kpis: TaskKpiMetrics }> {
  */
 export async function fetchTasks(params: {
   employeeId?: string;
+  createdByEmployeeId?: string;
   status?: string;
   taskType?: string;
   category?: string;
@@ -149,6 +153,9 @@ export async function fetchTasks(params: {
   relatedEntityType?: string;
   dueDateFrom?: string;
   dueDateTo?: string;
+  overdueOnly?: boolean;
+  hasReminder?: boolean;
+  hasRecurrence?: boolean;
   searchQuery?: string;
   page?: number;
   limit?: number;
@@ -157,6 +164,7 @@ export async function fetchTasks(params: {
 }): Promise<TasksQueryResult> {
   const searchParams = new URLSearchParams();
   if (params.employeeId) searchParams.set('employeeId', params.employeeId);
+  if (params.createdByEmployeeId) searchParams.set('createdByEmployeeId', params.createdByEmployeeId);
   if (params.status) searchParams.set('status', params.status);
   if (params.taskType) searchParams.set('taskType', params.taskType);
   if (params.category) searchParams.set('category', params.category);
@@ -164,6 +172,9 @@ export async function fetchTasks(params: {
   if (params.relatedEntityType) searchParams.set('relatedEntityType', params.relatedEntityType);
   if (params.dueDateFrom) searchParams.set('dueDateFrom', params.dueDateFrom);
   if (params.dueDateTo) searchParams.set('dueDateTo', params.dueDateTo);
+  if (params.overdueOnly) searchParams.set('overdueOnly', 'true');
+  if (params.hasReminder) searchParams.set('hasReminder', 'true');
+  if (params.hasRecurrence) searchParams.set('hasRecurrence', 'true');
   if (params.searchQuery) searchParams.set('searchQuery', params.searchQuery);
   if (params.page) searchParams.set('page', params.page.toString());
   if (params.limit) searchParams.set('limit', params.limit.toString());

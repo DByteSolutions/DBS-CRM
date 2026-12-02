@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { ExportFormat, exportCsvTextAsFormat } from '@/lib/exportUtils';
 import {
   TrendingUp,
   Target,
@@ -469,7 +471,7 @@ export function OpportunitiesListView() {
     }
   };
 
-  const handleExport = async () => {
+  const handleExport = async (format: ExportFormat = 'csv') => {
     try {
       let csvData = '';
       try {
@@ -483,7 +485,6 @@ export function OpportunitiesListView() {
         console.warn('Backend export fetch failed, falling back to client-side formatted export', err);
       }
 
-      // If backend csv is empty or failed, generate high-fidelity CSV directly from current filtered deals
       if (!csvData || csvData.trim().length < 20) {
         const headers = [
           'Opportunity Code',
@@ -516,15 +517,7 @@ export function OpportunitiesListView() {
         csvData = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
       }
 
-      const blob = new Blob([csvData], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `sales_opportunities_${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      exportCsvTextAsFormat(csvData, 'sales_opportunities', 'Sales Opportunities Export', format);
     } catch (err) {
       console.error('Export failed', err);
       alert('Failed to export opportunities. Please try again.');
@@ -772,14 +765,7 @@ export function OpportunitiesListView() {
           <span>Import</span>
         </button>
 
-        <button
-          type="button"
-          onClick={handleExport}
-          className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-200 rounded-xl shadow-2xs transition cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5 text-slate-500" />
-          <span>Export</span>
-        </button>
+        <ExportDropdown onExport={handleExport} />
       </div>
 
       {/* 4. Two-Column Layout (Left Panel & Right Table) */}

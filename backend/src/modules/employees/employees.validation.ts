@@ -40,7 +40,32 @@ export const updateEmployeeDirectoryBodySchema = z
   })
   .strict();
 
+export const createEmployeeBodySchema = z
+  .object({
+    fullName: z.string().trim().min(2, 'Full name is required').max(120),
+    workEmail: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email('A valid work email is required')
+      .max(254),
+    workPhone: z.string().trim().max(32).optional(),
+    designation: z.string().trim().min(2, 'Designation is required').max(120),
+    department: z.enum(EMPLOYEE_DEPARTMENTS),
+    teamId: objectIdSchema.nullable().optional(),
+    reportingManagerId: objectIdSchema.nullable().optional(),
+    location: z.string().trim().min(2, 'Work location is required').max(120).default('Gurugram'),
+    employmentStatus: z.enum(EMPLOYMENT_STATUSES).default('Active'),
+    joinDate: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'joinDate must be in YYYY-MM-DD format')
+      .optional(),
+  })
+  .strict();
+
 export type ListEmployeesQuery = z.infer<typeof listEmployeesQuerySchema>;
+export type CreateEmployeeBody = z.infer<typeof createEmployeeBodySchema>;
 export type UpdateEmployeeDirectoryBody = z.infer<
   typeof updateEmployeeDirectoryBodySchema
 >;
