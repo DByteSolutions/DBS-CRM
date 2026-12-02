@@ -29,7 +29,17 @@ export function registerChatSseClient(employeeId: string, clientId: string, res:
     broadcastPresenceUpdate(employeeId, 'online');
   }
 
+  // Keepalive comment every 20s so Render/Cloudflare/Vercel proxies do not drop SSE
+  const keepaliveTimer = setInterval(() => {
+    try {
+      res.write(': keepalive\n\n');
+    } catch {
+      clearInterval(keepaliveTimer);
+    }
+  }, 20_000);
+
   return () => {
+    clearInterval(keepaliveTimer);
     const existing = clientsByEmployee.get(employeeId);
     if (!existing) return;
     existing.delete(client);

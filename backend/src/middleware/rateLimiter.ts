@@ -40,11 +40,19 @@ export function createRateLimiter(options: RateLimiterPolicyOptions): RateLimitR
   });
 }
 
+const REALTIME_AND_SESSION_EXEMPT_REGEX =
+  /^\/(?:api\/)?v1\/(auth\/(me|csrf)|chat\/stream|chat\/conversations\/[^/]+\/(call-signal|typing))(\?|$)/;
+
 export const generalApiLimiter = createRateLimiter({
   windowMs: env.RATE_LIMIT_WINDOW_MS,
-  max: env.NODE_ENV === 'development' ? 100_000 : env.RATE_LIMIT_MAX_REQUESTS,
+  max:
+    env.NODE_ENV === 'development'
+      ? 100_000
+      : Math.max(env.RATE_LIMIT_MAX_REQUESTS, 2000),
   message: 'Too many API requests from this IP. Please slow down.',
-  skip: () => env.NODE_ENV === 'development',
+  skip: (req: Request) =>
+    env.NODE_ENV === 'development' ||
+    REALTIME_AND_SESSION_EXEMPT_REGEX.test(req.originalUrl || req.url),
 });
 
 // Differentiated policy definitions for upcoming Step 3.4+ endpoints

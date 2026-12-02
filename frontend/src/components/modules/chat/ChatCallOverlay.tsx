@@ -37,7 +37,19 @@ const RTC_CONFIG: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    ...(process.env.NEXT_PUBLIC_TURN_URL
+      ? [
+          {
+            urls: process.env.NEXT_PUBLIC_TURN_URL,
+            username: process.env.NEXT_PUBLIC_TURN_USERNAME,
+            credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL,
+          },
+        ]
+      : []),
   ],
+  iceCandidatePoolSize: 4,
 };
 
 export function ChatCallOverlay({
@@ -56,6 +68,8 @@ export function ChatCallOverlay({
   const [hasLocalVideo, setHasLocalVideo] = useState(false);
   const [hasLocalAudio, setHasLocalAudio] = useState(false);
   const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [iceStatus, setIceStatus] = useState<'idle' | 'checking' | 'connected' | 'failed'>('idle');
   const [micLevel, setMicLevel] = useState(0);
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -242,6 +256,8 @@ export function ChatCallOverlay({
     setHasLocalAudio(false);
     setHasLocalVideo(false);
     setHasRemoteVideo(false);
+    setAudioBlocked(false);
+    setIceStatus('idle');
     setMediaError(null);
     setMicMuted(false);
     setCamOff(false);
@@ -360,7 +376,6 @@ export function ChatCallOverlay({
         targetEmployeeId: signal.fromEmployeeId || activeCall.peerEmployeeId,
         data: answer,
       });
-      onConnectedRef.current();
     },
     []
   );
@@ -385,13 +400,15 @@ export function ChatCallOverlay({
 
         pc.ontrack = (event) => {
           const remoteStream = event.streams?.[0] || remoteStreamRef.current || new MediaStream();
-          if (!event.streams?.[0]) {
+          if (!remoteStream.getTracks().some((t) => t.id === event.track.id)) {
             remoteStream.addTrack(event.track);
           }
           remoteStreamRef.current = remoteStream;
 
           if (event.track.kind === 'video') {
             setHasRemoteVideo(true);
+            event.track.onunmute = () => setHasRemoteVideo(true);
+            event.track.onended = () => setHasRemoteVideo(false);
           }
           if (remoteVideoRef.current) {
             remoteVideoRef.current.srcObject = remoteStream;
@@ -399,13 +416,28 @@ export function ChatCallOverlay({
           }
           if (remoteAudioRef.current) {
             remoteAudioRef.current.srcObject = remoteStream;
-            remoteAudioRef.current.play().catch(() => {});
+            remoteAudioRef.current.play().catch(() => setAudioBlocked(true));
+          }
+        };
+
+        pc.oniceconnectionstatechange = () => {
+          const st = pc.iceConnectionState;
+          if (st === 'checking' || st === 'new') {
+            setIceStatus('checking');
+          } else if (st === 'connected' || st === 'completed') {
+            setIceStatus('connected');
+            onConnectedRef.current();
+          } else if (st === 'failed' || st === 'disconnected') {
+            setIceStatus('failed');
           }
         };
 
         pc.onconnectionstatechange = () => {
           if (pc.connectionState === 'connected') {
+            setIceStatus('connected');
             onConnectedRef.current();
+          } else if (pc.connectionState === 'failed') {
+            setIceStatus('failed');
           }
         };
 
@@ -475,7 +507,6 @@ export function ChatCallOverlay({
             await pc.addIceCandidate(new RTCIceCandidate(ice)).catch(() => {});
           }
           pendingIceRef.current = [];
-          onConnectedRef.current();
         } else if (incomingSignal.signalType === 'webrtc_ice' && incomingSignal.data) {
           if (pc && pc.remoteDescription) {
             await pc.addIceCandidate(new RTCIceCandidate(incomingSignal.data));
@@ -566,15 +597,20 @@ export function ChatCallOverlay({
                 ref={remoteVideoRef}
                 autoPlay
                 playsInline
-                className={`w-full h-full object-cover ${hasRemoteVideo ? 'block' : 'hidden'}`}
+                muted
+                className={`w-full h-full object-cover transition-opacity ${
+                  hasRemoteVideo ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                }`}
               />
               {!hasRemoteVideo && (
-                <div className="flex flex-col items-center justify-center gap-2 text-slate-400">
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-400">
                   <div className="w-16 h-16 rounded-full bg-blue-600/20 border-2 border-blue-500 text-blue-300 flex items-center justify-center text-xl font-bold">
                     {initials}
                   </div>
                   <span className="text-xs">
-                    {call.status === 'connected'
+                    {iceStatus === 'failed'
+                      ? 'Network blocked peer-to-peer media (NAT/firewall).'
+                      : call.status === 'connected'
                       ? 'Peer camera is off'
                       : call.direction === 'incoming' && call.status === 'ringing'
                       ? 'Incoming video call...'
@@ -639,6 +675,18 @@ export function ChatCallOverlay({
                 : `Connected • ${formatTimer(elapsedSec)}`}
             </p>
           </div>
+
+          {audioBlocked && (
+            <button
+              type="button"
+              onClick={() => {
+                remoteAudioRef.current?.play().then(() => setAudioBlocked(false)).catch(() => {});
+              }}
+              className="w-full text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg px-3 py-2 cursor-pointer"
+            >
+              Tap to Enable Call Audio
+            </button>
+          )}
 
           {mediaError && (
             <div className="w-full text-[11px] text-amber-300 bg-amber-950/60 border border-amber-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2">

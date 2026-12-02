@@ -44,19 +44,22 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
     loadUnread();
     const timer = setInterval(loadUnread, 30000);
 
-    // Real-time SSE listener so the red alert dot appears immediately when this user receives a message
-    const es = new EventSource(getChatStreamUrl(), { withCredentials: true });
-    es.addEventListener('new_message', () => {
-      loadUnread();
-    });
-    es.addEventListener('call_signal', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data);
-        if (data?.signalType === 'call_invite') {
-          loadUnread();
-        }
-      } catch {}
-    });
+    // Real-time SSE listener (skip on /chat since InternalChatWorkspace already holds an SSE stream)
+    let es: EventSource | null = null;
+    if (!pathname.startsWith('/chat')) {
+      es = new EventSource(getChatStreamUrl(), { withCredentials: true });
+      es.addEventListener('new_message', () => {
+        loadUnread();
+      });
+      es.addEventListener('call_signal', (ev) => {
+        try {
+          const data = JSON.parse((ev as MessageEvent).data);
+          if (data?.signalType === 'call_invite') {
+            loadUnread();
+          }
+        } catch {}
+      });
+    }
 
     const handleReadSync = () => loadUnread();
     window.addEventListener('chat-unread-updated', handleReadSync);
@@ -64,7 +67,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
     return () => {
       active = false;
       clearInterval(timer);
-      es.close();
+      es?.close();
       window.removeEventListener('chat-unread-updated', handleReadSync);
     };
   }, [user, pathname]);
