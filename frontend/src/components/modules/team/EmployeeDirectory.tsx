@@ -49,7 +49,7 @@ export function EmployeeDirectory({
   const [selectedTeam, setSelectedTeam] = useState<string | 'All'>('All');
   const [selectedStatus, setSelectedStatus] = useState<EmployeeStatus | 'All'>('All');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(10);
   const [sortField, setSortField] = useState<SortField>('fullName');
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
 
@@ -537,15 +537,16 @@ export function EmployeeDirectory({
       </div>
 
       {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="bg-white rounded-xl border border-slate-200/80 p-3 shadow-xs">
-          <Pagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onPageChange={setCurrentPage}
-          />
-        </div>
-      )}
+      <div className="bg-white rounded-xl border border-slate-200/80 p-3 shadow-xs">
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          totalItems={sortedEmployees.length}
+          pageSize={pageSize}
+          onPageSizeChange={setPageSize}
+        />
+      </div>
     </div>
   );
 }

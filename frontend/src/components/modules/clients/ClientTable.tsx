@@ -48,7 +48,7 @@ export function ClientTable({
   hasActiveFilters,
 }: ClientTableProps) {
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(10);
   const [sortField, setSortField] = useState<SortField>('lastActivity');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
 
@@ -521,15 +521,16 @@ export function ClientTable({
       </div>
 
       {/* Pagination Footer */}
-      {totalPages > 1 && (
-        <div className="bg-white rounded-xl border border-slate-200/80 p-3 shadow-xs">
-          <Pagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onPageChange={setCurrentPage}
-          />
-        </div>
-      )}
+      <div className="bg-white rounded-xl border border-slate-200/80 p-3 shadow-xs">
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          totalItems={sortedClients.length}
+          pageSize={pageSize}
+          onPageSizeChange={setPageSize}
+        />
+      </div>
     </div>
   );
 }

@@ -44,9 +44,9 @@ export function ProspectTable({
 }: ProspectTableProps) {
   const { role } = useRolePreview();
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(8);
   const [sortField, setSortField] = useState<SortField>('date');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
-  const pageSize = 8;
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -483,6 +483,9 @@ export function ProspectTable({
         currentPage={currentPage}
         totalPages={totalPages}
         onPageChange={setCurrentPage}
+        totalItems={sortedProspects.length}
+        pageSize={pageSize}
+        onPageSizeChange={setPageSize}
       />
     </div>
   );

@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { Pagination } from '@/components/ui/Pagination';
+import { useDismissable } from '@/hooks/useDismissable';
 import { ExportFormat, exportCsvTextAsFormat, exportTabularData } from '@/lib/exportUtils';
 import {
   Users,
@@ -27,8 +29,6 @@ import {
   Calendar,
   CheckSquare,
   Square,
-  ChevronLeft,
-  ChevronRight,
   ExternalLink,
   ChevronDown,
   Layers,
@@ -96,6 +96,20 @@ export function LeadsDashboardView() {
   const [isMyFiltersOpen, setIsMyFiltersOpen] = useState(false);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [isAdvancedFilterOpen, setIsAdvancedFilterOpen] = useState(false);
+
+  const moreActionsRef = useRef<HTMLDivElement>(null);
+  const moreActionsBtnRef = useRef<HTMLButtonElement>(null);
+  const myFiltersRef = useRef<HTMLDivElement>(null);
+  const myFiltersBtnRef = useRef<HTMLButtonElement>(null);
+  const sortMenuRef = useRef<HTMLDivElement>(null);
+  const sortMenuBtnRef = useRef<HTMLButtonElement>(null);
+
+  const closeMoreActions = useCallback(() => setIsMoreActionsOpen(false), []);
+  const closeMyFilters = useCallback(() => setIsMyFiltersOpen(false), []);
+  const closeSortMenu = useCallback(() => setIsSortMenuOpen(false), []);
+
+  useDismissable(isMyFiltersOpen, closeMyFilters, myFiltersRef, { returnFocusRef: myFiltersBtnRef });
+  useDismissable(isSortMenuOpen, closeSortMenu, sortMenuRef, { returnFocusRef: sortMenuBtnRef });
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
   const [sortField, setSortField] = useState<string>('updatedAt');
@@ -112,6 +126,7 @@ export function LeadsDashboardView() {
   const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
   const [isAddNoteOpen, setIsAddNoteOpen] = useState(false);
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
+  useDismissable(isMoreActionsOpen, closeMoreActions, moreActionsRef, { returnFocusRef: moreActionsBtnRef });
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isBulkStageOpen, setIsBulkStageOpen] = useState(false);
   const [isBulkAssignOpen, setIsBulkAssignOpen] = useState(false);
@@ -409,8 +424,9 @@ export function LeadsDashboardView() {
                 <span>Import</span>
               </button>
 
-              <div className="relative">
+              <div ref={moreActionsRef} className="relative">
                 <button
+                  ref={moreActionsBtnRef}
                   type="button"
                   onClick={() => setIsMoreActionsOpen((prev) => !prev)}
                   className={`px-3 py-2 text-xs font-semibold border rounded-xl shadow-2xs transition-colors flex items-center gap-1.5 focus:outline-none ${
@@ -425,11 +441,6 @@ export function LeadsDashboardView() {
                 </button>
 
                 {isMoreActionsOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-30"
-                      onClick={() => setIsMoreActionsOpen(false)}
-                    />
                     <div className="absolute right-0 top-full mt-2 w-60 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-2 z-40 divide-y divide-slate-100 text-xs animate-in fade-in zoom-in-95 duration-100">
                       <div className="px-3.5 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                         Bulk Operations ({selectedRowIds.size} selected)
@@ -523,7 +534,6 @@ export function LeadsDashboardView() {
                         </button>
                       </div>
                     </div>
-                  </>
                 )}
               </div>
             </div>
@@ -568,8 +578,9 @@ export function LeadsDashboardView() {
               </div>
 
               {/* My Filters Dropdown */}
-              <div className="relative">
+              <div ref={myFiltersRef} className="relative">
                 <button
+                  ref={myFiltersBtnRef}
                   type="button"
                   onClick={() => setIsMyFiltersOpen((prev) => !prev)}
                   className={`px-3 py-1.5 text-xs font-semibold border rounded-xl flex items-center gap-1.5 transition-colors ${
@@ -583,11 +594,6 @@ export function LeadsDashboardView() {
                 </button>
 
                 {isMyFiltersOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-30"
-                      onClick={() => setIsMyFiltersOpen(false)}
-                    />
                     <div className="absolute left-0 top-full mt-1.5 w-56 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-1.5 z-40 text-xs animate-in fade-in zoom-in-95 duration-100">
                       <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 mb-1">
                         Saved Views & Presets
@@ -618,7 +624,6 @@ export function LeadsDashboardView() {
                         );
                       })}
                     </div>
-                  </>
                 )}
               </div>
 
@@ -994,8 +999,9 @@ export function LeadsDashboardView() {
                 </button>
 
                 {/* Sort Dropdown */}
-                <div className="relative">
+                <div ref={sortMenuRef} className="relative">
                   <button
+                    ref={sortMenuBtnRef}
                     type="button"
                     onClick={() => setIsSortMenuOpen((prev) => !prev)}
                     className={`px-3 py-1.5 text-xs font-semibold border rounded-xl shadow-2xs flex items-center gap-1.5 transition-colors ${
@@ -1010,11 +1016,6 @@ export function LeadsDashboardView() {
                   </button>
 
                   {isSortMenuOpen && (
-                    <>
-                      <div
-                        className="fixed inset-0 z-30"
-                        onClick={() => setIsSortMenuOpen(false)}
-                      />
                       <div className="absolute right-0 top-full mt-1.5 w-52 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-1.5 z-40 text-xs animate-in fade-in zoom-in-95 duration-100">
                         <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 mb-1">
                           Sort Leads By
@@ -1042,7 +1043,6 @@ export function LeadsDashboardView() {
                           );
                         })}
                       </div>
-                    </>
                   )}
                 </div>
 
@@ -1492,66 +1492,15 @@ export function LeadsDashboardView() {
             </div>
 
             {/* Pagination Controls */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-100 text-xs text-slate-600 select-none">
-              <div>
-                Showing <strong className="font-semibold text-navy-900">
-                  {totalCount === 0 ? 0 : (currentPage - 1) * pageSize + 1} – {Math.min(currentPage * pageSize, totalCount)}
-                </strong> of{' '}
-                <strong className="font-semibold text-navy-900">{totalCount.toLocaleString('en-IN')}</strong> leads
-              </div>
-
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-slate-500">Rows per page:</span>
-                  <select
-                    value={pageSize}
-                    onChange={(e) => {
-                      setPageSize(Number(e.target.value));
-                      setCurrentPage(1);
-                    }}
-                    className="border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white text-navy-900 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  >
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                  </select>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={currentPage <= 1}
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                  </button>
-
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                    <button
-                      key={pageNum}
-                      type="button"
-                      onClick={() => setCurrentPage(pageNum)}
-                      className={`w-7 h-7 rounded-lg text-xs font-semibold transition-colors ${
-                        currentPage === pageNum
-                          ? 'bg-blue-600 text-white shadow-xs font-bold'
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      {pageNum}
-                    </button>
-                  ))}
-
-                  <button
-                    type="button"
-                    disabled={currentPage >= totalPages}
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
+            <div className="px-5 py-3.5 border-t border-slate-100">
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
+                totalItems={totalCount}
+                pageSize={pageSize}
+                onPageSizeChange={setPageSize}
+              />
             </div>
           </div>
         </div>

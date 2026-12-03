@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { Pagination } from '@/components/ui/Pagination';
 import { ExportFormat, exportCsvTextAsFormat, exportTabularData } from '@/lib/exportUtils';
 import {
   Search,
@@ -14,8 +15,6 @@ import {
   Eye,
   Edit,
   MoreHorizontal,
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
   Check,
   X,
@@ -780,51 +779,15 @@ export function CollectedDataView({ onNavigateTab }: CollectedDataViewProps) {
           </div>
 
           {/* Pagination Footer */}
-          <div className="px-5 py-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 bg-slate-50/20">
-            <div>
-              Showing {totalCount > 0 ? (currentPage - 1) * pageSize + 1 : 0} –{' '}
-              {Math.min(currentPage * pageSize, totalCount)} of {totalCount} records
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1.5">
-                <span>Rows per page:</span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  className="px-2 py-1 text-xs border border-slate-200 rounded-md bg-white font-medium focus:outline-none"
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                </select>
-              </div>
-
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="p-1.5 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <span className="px-2 font-semibold text-slate-700">
-                  {currentPage} of {totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  className="p-1.5 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
+          <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/20">
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+              totalItems={totalCount}
+              pageSize={pageSize}
+              onPageSizeChange={setPageSize}
+            />
           </div>
         </div>
       </div>

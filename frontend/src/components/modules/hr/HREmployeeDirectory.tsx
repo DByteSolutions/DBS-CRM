@@ -19,9 +19,11 @@ import { useTeam } from '@/context/TeamContext';
 import { useRolePreview } from '@/context/RolePreviewContext';
 import { formatINR } from '@/lib/currency';
 import { getEmploymentStatusBadge } from '@/lib/hrSelectors';
+import { Pagination } from '@/components/ui/Pagination';
 import { HREmploymentStatusModal } from './HREmploymentStatusModal';
 import { HRRecordFormModal } from './HRRecordFormModal';
 import { HRCompensationModal } from './HRCompensationModal';
+import { fetchEmployeeDirectory, EmployeeDirectoryRecord } from '@/lib/accountsApi';
 
 interface HREmployeeDirectoryProps {
   externalStatusFilter?: string;
@@ -33,45 +35,88 @@ export const HREmployeeDirectory: React.FC<HREmployeeDirectoryProps> = ({
   const { hrRecords, documents } = useHR();
   const { employees } = useTeam();
   const { role } = useRolePreview();
+  const [directoryEmployees, setDirectoryEmployees] = useState<EmployeeDirectoryRecord[]>([]);
 
-  // Map employees by canonical ID
+  React.useEffect(() => {
+    fetchEmployeeDirectory({ limit: 100 })
+      .then((res) => setDirectoryEmployees(res.items || []))
+      .catch(() => {});
+  }, []);
+
+  // Map employees by canonical ID (combining TeamContext + real MongoDB directory)
   const employeeMap = useMemo(() => {
-    return new Map(employees.map((e) => [e.id, e]));
-  }, [employees]);
+    const map = new Map<string, {
+      id: string;
+      employeeCode: string;
+      fullName: string;
+      workEmail: string;
+      department: string;
+      designation: string;
+      initials: string;
+      reportingManagerId?: string | null;
+      reportingManagerName?: string | null;
+    }>(employees.map((e) => [e.id, e]));
+    directoryEmployees.forEach((d) => {
+      map.set(d.id, {
+        id: d.id,
+        employeeCode: d.employeeCode,
+        fullName: d.fullName,
+        workEmail: d.workEmail,
+        department: d.department,
+        designation: d.designation,
+        initials: d.initials,
+        reportingManagerId: d.reportingManager?.id || null,
+        reportingManagerName: d.reportingManager?.fullName || null,
+      });
+    });
+    return map;
+  }, [employees, directoryEmployees]);
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedDepartment, setSelectedDepartment] = useState<string>('All');
   const [selectedStatus, setSelectedStatus] = useState<string>(externalStatusFilter || 'All');
+  const [multiStatusFilter, setMultiStatusFilter] = useState<string[] | null>(null); // For 'active' KPI filter
   const [selectedDocFilter, setSelectedDocFilter] = useState<string>('All');
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(8);
 
   // Modal states
   const [statusModalRecord, setStatusModalRecord] = useState<EmployeeHRRecord | null>(null);
   const [compModalRecord, setCompModalRecord] = useState<EmployeeHRRecord | null>(null);
   const [isAddRecordOpen, setIsAddRecordOpen] = useState<boolean>(false);
 
-  // Clear open modals on role switch
+  // Clear open modals on role switch or filter change
   React.useEffect(() => {
     setStatusModalRecord(null);
     setCompModalRecord(null);
     setIsAddRecordOpen(false);
-  }, [role]);
+  }, [role, multiStatusFilter]);
 
   // Sync external filter if passed
   React.useEffect(() => {
     if (externalStatusFilter) {
-      if (['active', 'probation', 'notice'].includes(externalStatusFilter)) {
+      if (externalStatusFilter === 'active') {
+        // "Active Staff" KPI includes Active, Probation, and Notice Period
+        setMultiStatusFilter(['Active', 'Probation', 'Notice Period']);
+        setSelectedStatus('All');
+      } else if (['probation', 'notice'].includes(externalStatusFilter)) {
         const map: Record<string, string> = {
-          active: 'Active',
           probation: 'Probation',
           notice: 'Notice Period',
         };
+        setMultiStatusFilter(null);
         setSelectedStatus(map[externalStatusFilter] || 'All');
       } else if (externalStatusFilter === 'all') {
+        setMultiStatusFilter(null);
         setSelectedStatus('All');
       }
     }
   }, [externalStatusFilter]);
+
+  React.useEffect(() => {
+    setPage(1);
+  }, [searchQuery, selectedDepartment, selectedStatus, selectedDocFilter, multiStatusFilter]);
 
   // Unique departments for filter
   const departments = useMemo(() => {
@@ -123,7 +168,12 @@ export const HREmployeeDirectory: React.FC<HREmployeeDirectoryProps> = ({
       }
 
       // Employment Status
-      if (selectedStatus !== 'All' && rec.employmentStatus !== selectedStatus) {
+      if (multiStatusFilter) {
+        // Multi-status filter (e.g., when 'active' KPI is clicked)
+        if (!multiStatusFilter.includes(rec.employmentStatus)) {
+          return false;
+        }
+      } else if (selectedStatus !== 'All' && rec.employmentStatus !== selectedStatus) {
         return false;
       }
 
@@ -144,7 +194,7 @@ export const HREmployeeDirectory: React.FC<HREmployeeDirectoryProps> = ({
 
       return true;
     });
-  }, [hrRecords, searchQuery, selectedDepartment, selectedStatus, selectedDocFilter, employeeDocSummary, employeeMap]);
+  }, [hrRecords, searchQuery, selectedDepartment, selectedStatus, selectedDocFilter, employeeDocSummary, employeeMap, multiStatusFilter]);
 
   return (
     <div className="space-y-4">
@@ -180,7 +230,10 @@ export const HREmployeeDirectory: React.FC<HREmployeeDirectoryProps> = ({
           {/* Status Filter */}
           <select
             value={selectedStatus}
-            onChange={(e) => setSelectedStatus(e.target.value)}
+            onChange={(e) => {
+              setSelectedStatus(e.target.value);
+              setMultiStatusFilter(null); // Reset multi-status filter on manual change
+            }}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-hidden"
           >
             <option value="All">Status: All</option>
@@ -242,7 +295,9 @@ export const HREmployeeDirectory: React.FC<HREmployeeDirectoryProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredRecords.map((rec) => {
+                filteredRecords
+                  .slice((page - 1) * pageSize, page * pageSize)
+                  .map((rec) => {
                   const emp = employeeMap.get(rec.employeeId);
                   const fullName = emp?.fullName || rec.employeeId;
                   const employeeCode = emp?.employeeCode || '';
@@ -402,15 +457,19 @@ export const HREmployeeDirectory: React.FC<HREmployeeDirectoryProps> = ({
           </table>
         </div>
 
-        {/* Footer info */}
-        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/60 px-4 py-3 text-xs text-slate-500">
-          <span>
-            Showing <strong className="text-slate-800">{filteredRecords.length}</strong> of{' '}
-            <strong className="text-slate-800">{hrRecords.length}</strong> confidential personnel records
-          </span>
-          <span className="text-[11px] text-slate-400">
-            Protected under IT Act 2000 & Company Non-Disclosure Policy
-          </span>
+        {/* Footer info & Pagination */}
+        <div className="border-t border-slate-200 bg-slate-50/60 px-4 py-3">
+          <div className="mb-2 text-[11px] text-slate-400">
+            Protected under IT Act 2000 &amp; Company Non-Disclosure Policy
+          </div>
+          <Pagination
+            currentPage={page}
+            totalPages={Math.max(1, Math.ceil(filteredRecords.length / pageSize))}
+            onPageChange={setPage}
+            totalItems={filteredRecords.length}
+            pageSize={pageSize}
+            onPageSizeChange={setPageSize}
+          />
         </div>
       </div>
 

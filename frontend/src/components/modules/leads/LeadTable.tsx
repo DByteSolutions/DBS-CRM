@@ -44,9 +44,9 @@ export function LeadTable({
 }: LeadTableProps) {
   const { role } = useRolePreview();
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(8);
   const [sortField, setSortField] = useState<SortField>('lastUpdated');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
-  const pageSize = 8;
 
   // Sorting Handler
   const handleSort = (field: SortField) => {
@@ -503,6 +503,9 @@ export function LeadTable({
         currentPage={currentPage}
         totalPages={totalPages}
         onPageChange={setCurrentPage}
+        totalItems={sortedLeads.length}
+        pageSize={pageSize}
+        onPageSizeChange={setPageSize}
       />
     </div>
   );

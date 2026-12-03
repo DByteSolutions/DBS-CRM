@@ -43,7 +43,7 @@ export function TaskListView({
   onOpenEditModal,
 }: TaskListViewProps) {
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
   const [sortField, setSortField] = useState<SortField>('dueDate');
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
 
@@ -383,8 +383,9 @@ export function TaskListView({
           currentPage={currentPage}
           totalPages={totalPages}
           onPageChange={setCurrentPage}
-          totalItems={tasks.length}
+          totalItems={sortedTasks.length}
           pageSize={pageSize}
+          onPageSizeChange={setPageSize}
         />
       </div>
     </div>
