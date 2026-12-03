@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { useDismissable } from '@/hooks/useDismissable';
 import {
   FolderKanban,
   Plus,
@@ -107,6 +108,9 @@ export function ProjectsLayout2View({
   const [isMyFiltersOpen, setIsMyFiltersOpen] = useState<boolean>(false);
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState<boolean>(false);
   const [openRowActionId, setOpenRowActionId] = useState<string | null>(null);
+  const activeRowMenuRef = useRef<HTMLDivElement>(null);
+  const closeRowMenu = useCallback(() => setOpenRowActionId(null), []);
+  useDismissable(Boolean(openRowActionId), closeRowMenu, activeRowMenuRef);
 
   // Dynamic Project Types & Saved Views added via (+) icon modal
   const [customProjectTypes, setCustomProjectTypes] = useState<string[]>([]);
@@ -1188,7 +1192,10 @@ export function ProjectsLayout2View({
                                 >
                                   <Eye className="w-3.5 h-3.5" />
                                 </button>
-                                <div className="relative">
+                                <div
+                                  ref={openRowActionId === proj._id ? activeRowMenuRef : undefined}
+                                  className="relative"
+                                >
                                   <button
                                     type="button"
                                     onClick={() => setOpenRowActionId((prev) => (prev === proj._id ? null : proj._id))}

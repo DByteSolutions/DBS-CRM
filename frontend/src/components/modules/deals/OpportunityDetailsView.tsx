@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useDismissable } from '@/hooks/useDismissable';
 import {
   Layers,
   ArrowLeft,
@@ -77,6 +78,12 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
   const [isLinkClientModalOpen, setIsLinkClientModalOpen] = useState(false);
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const [showActionsDropdown, setShowActionsDropdown] = useState(false);
+  const actionsDropdownRef = useRef<HTMLDivElement>(null);
+  const actionsTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeActionsDropdown = useCallback(() => setShowActionsDropdown(false), []);
+  useDismissable(showActionsDropdown, closeActionsDropdown, actionsDropdownRef, {
+    returnFocusRef: actionsTriggerRef,
+  });
 
   // New Note state
   const [noteText, setNoteText] = useState('');
@@ -238,8 +245,10 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
 
-            <div className="relative">
+            <div ref={actionsDropdownRef} className="relative">
               <button
+                ref={actionsTriggerRef}
+                type="button"
                 onClick={() => setShowActionsDropdown(!showActionsDropdown)}
                 className="flex items-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition"
               >

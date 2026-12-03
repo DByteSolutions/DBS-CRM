@@ -23,6 +23,32 @@ export interface EmployeeDirectoryRecord {
     lastLoginAt: string | null;
   } | null;
   roleCodes: string[];
+  reportingManagerId?: string | null;
+  reportingManager?: { id: string; fullName: string; employeeCode: string } | null;
+  team?: { id: string; name: string; code: string } | null;
+  hrStatus?: 'Enrolled' | 'Not Enrolled';
+  isOnLeave?: boolean;
+  onboarding?: {
+    step1Employee: boolean;
+    step2Hr: boolean;
+    step3Account: boolean;
+    step4Permissions: boolean;
+    accountActivated: boolean;
+    completedSteps: number;
+    isComplete: boolean;
+  };
+}
+
+export interface EmployeeDirectorySummary {
+  totalEmployees: number;
+  active: number;
+  pendingOnboarding: number;
+  onLeave: number;
+  inactive: number;
+  hrPending: number;
+  accountPending: number;
+  permissionsPending: number;
+  activationPending: number;
 }
 
 export interface AdminAccountRecord {
@@ -67,18 +93,81 @@ export async function fetchEmployeeDirectory(params?: {
   limit?: number;
   search?: string;
   department?: string;
+  employmentStatus?: string;
   hasAccount?: 'true' | 'false';
+  teamId?: string;
+  roleCode?: string;
+  hrStatus?: 'Enrolled' | 'Not Enrolled';
+  reportingManagerId?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
 }): Promise<{ items: EmployeeDirectoryRecord[]; pagination: PaginationMeta }> {
   const qs = new URLSearchParams();
   if (params?.page) qs.set('page', String(params.page));
   if (params?.limit) qs.set('limit', String(params.limit));
   if (params?.search) qs.set('search', params.search);
   if (params?.department) qs.set('department', params.department);
+  if (params?.employmentStatus) qs.set('employmentStatus', params.employmentStatus);
   if (params?.hasAccount) qs.set('hasAccount', params.hasAccount);
+  if (params?.teamId) qs.set('teamId', params.teamId);
+  if (params?.roleCode) qs.set('roleCode', params.roleCode);
+  if (params?.hrStatus) qs.set('hrStatus', params.hrStatus);
+  if (params?.reportingManagerId) qs.set('reportingManagerId', params.reportingManagerId);
+  if (params?.sortBy) qs.set('sortBy', params.sortBy);
+  if (params?.sortOrder) qs.set('sortOrder', params.sortOrder);
   const query = qs.toString();
 
   const res = await fetchPaginatedEmployees(query ? `/employees?${query}` : '/employees');
   return res;
+}
+
+export async function fetchEmployeeDirectorySummary(): Promise<EmployeeDirectorySummary> {
+  return apiRequest<EmployeeDirectorySummary>('/employees/summary', { method: 'GET' });
+}
+
+export async function fetchEmployeeDirectoryById(
+  employeeId: string
+): Promise<{ employee: EmployeeDirectoryRecord }> {
+  return apiRequest<{ employee: EmployeeDirectoryRecord }>(`/employees/${employeeId}`, {
+    method: 'GET',
+  });
+}
+
+export async function updateEmployeeDirectoryRecord(
+  employeeId: string,
+  payload: {
+    fullName?: string;
+    workPhone?: string;
+    designation?: string;
+    location?: string;
+    employmentStatus?: string;
+    reportingManagerId?: string | null;
+  }
+): Promise<{ employee: EmployeeDirectoryRecord }> {
+  return apiRequest<{ employee: EmployeeDirectoryRecord }>(`/employees/${employeeId}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+}
+
+export async function bulkUpdateEmployeeStatus(payload: {
+  employeeIds: string[];
+  employmentStatus: string;
+}): Promise<{ updated: number; failed: Array<{ id: string; reason: string }> }> {
+  return apiRequest<{ updated: number; failed: Array<{ id: string; reason: string }> }>(
+    '/employees/bulk-status',
+    { method: 'PATCH', body: payload }
+  );
+}
+
+export async function bulkUpdateEmployeeTeam(payload: {
+  employeeIds: string[];
+  teamId: string;
+}): Promise<{ updated: number; failed: Array<{ id: string; reason: string }> }> {
+  return apiRequest<{ updated: number; failed: Array<{ id: string; reason: string }> }>(
+    '/employees/bulk-team',
+    { method: 'POST', body: payload }
+  );
 }
 
 async function fetchPaginatedEmployees(
@@ -209,6 +298,36 @@ export async function revokeAdminAccountSessions(params: {
     {
       method: 'POST',
       body: { reason: params.reason },
+    }
+  );
+}
+
+export async function fetchHrRecordsApi(): Promise<{ records: any[] }> {
+  return apiRequest<{ records: any[] }>('/employees/hr-records', { method: 'GET' });
+}
+
+export async function upsertHrRecordApi(
+  employeeId: string,
+  payload: {
+    employmentStatus: string;
+    workArrangement: string;
+    leaveStatus?: string;
+    employmentType: string;
+    dateOfJoining: string;
+    probationEndDate?: string;
+    exitDate?: string;
+    noticePeriodDays: number;
+    workLocation: string;
+    annualCtcINR: number;
+    monthlyGrossINR: number;
+  },
+  isUpdate: boolean = false
+): Promise<{ record: any }> {
+  return apiRequest<{ record: any }>(
+    `/employees/${encodeURIComponent(employeeId)}/hr-record`,
+    {
+      method: isUpdate ? 'PATCH' : 'POST',
+      body: payload,
     }
   );
 }

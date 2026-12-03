@@ -165,9 +165,9 @@ export default function AdminAuditPage() {
         startDate: startDate || undefined,
         endDate: endDate || undefined,
       });
-      setAuditLogs(res.items);
-      setAuditTotal(res.pagination.totalCount);
-      setAuditTotalPages(res.pagination.totalPages);
+      setAuditLogs(Array.isArray(res?.items) ? res.items : []);
+      setAuditTotal(res?.pagination?.totalCount ?? 0);
+      setAuditTotalPages(Math.max(1, res?.pagination?.totalPages ?? 1));
     } catch (err) {
       setAuditError(err instanceof Error ? err.message : 'Failed to fetch audit logs.');
     } finally {

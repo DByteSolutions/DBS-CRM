@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   Calendar,
@@ -21,6 +21,7 @@ import {
 import { PageContainer } from '@/components/layout/PageContainer';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { TaskKpiMetrics } from '@/lib/tasksApi';
+import { useDismissable } from '@/hooks/useDismissable';
 
 interface TasksDashboardLayoutProps {
   children: React.ReactNode;
@@ -61,6 +62,16 @@ export function TasksDashboardLayout({
 }: TasksDashboardLayoutProps) {
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+  const exportBtnRef = useRef<HTMLButtonElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+
+  const closeExportMenu = useCallback(() => setShowExportMenu(false), []);
+  const closeMoreMenu = useCallback(() => setShowMoreMenu(false), []);
+
+  useDismissable(showExportMenu, closeExportMenu, exportMenuRef, { returnFocusRef: exportBtnRef });
+  useDismissable(showMoreMenu, closeMoreMenu, moreMenuRef, { returnFocusRef: moreBtnRef });
 
   const byType = kpis.byTaskType || {};
   const taskTypes = [
@@ -144,8 +155,9 @@ export function TasksDashboardLayout({
             <Clock className="w-4 h-4" />
             Schedule Follow-up
           </button>
-          <div className="relative">
+          <div ref={exportMenuRef} className="relative">
             <button
+              ref={exportBtnRef}
               onClick={handleExport}
               className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 font-medium text-sm"
             >
@@ -175,44 +187,42 @@ export function TasksDashboardLayout({
               </div>
             )}
           </div>
-          <div className="relative">
+          <div ref={moreMenuRef} className="relative">
             <button
+              ref={moreBtnRef}
               onClick={handleMoreActions}
               className="p-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50"
             >
               <MoreHorizontal className="w-4 h-4" />
             </button>
             {showMoreMenu && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setShowMoreMenu(false)} />
-                <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-50">
-                  <button
-                    onClick={() => handleMoreOption('refresh')}
-                    className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left flex items-center gap-2"
-                  >
-                    <Filter className="w-4 h-4" />
-                    Refresh Data
-                  </button>
-                  <button
-                    onClick={() => handleMoreOption('clear-filters')}
-                    className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
-                  >
-                    Clear All Filters
-                  </button>
-                  <button
-                    onClick={() => handleMoreOption('calendar')}
-                    className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
-                  >
-                    Open Calendar View
-                  </button>
-                  <button
-                    onClick={() => handleMoreOption('reports')}
-                    className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
-                  >
-                    Task Analytics Report
-                  </button>
-                </div>
-              </>
+              <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-50">
+                <button
+                  onClick={() => handleMoreOption('refresh')}
+                  className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left flex items-center gap-2"
+                >
+                  <Filter className="w-4 h-4" />
+                  Refresh Data
+                </button>
+                <button
+                  onClick={() => handleMoreOption('clear-filters')}
+                  className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
+                >
+                  Clear All Filters
+                </button>
+                <button
+                  onClick={() => handleMoreOption('calendar')}
+                  className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
+                >
+                  Open Calendar View
+                </button>
+                <button
+                  onClick={() => handleMoreOption('reports')}
+                  className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left"
+                >
+                  Task Analytics Report
+                </button>
+              </div>
             )}
           </div>
         </div>

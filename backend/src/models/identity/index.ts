@@ -20,6 +20,44 @@ export interface IUser {
   resetPasswordExpiresAt?: Date | null;
   lastLoginAt?: Date | null;
   lastLoginIp?: string;
+  preferences?: {
+    notifications?: {
+      enabled?: boolean;
+      projectTaskUpdates?: boolean;
+      teamEmployeeUpdates?: boolean;
+      systemSecurityAlerts?: boolean;
+    };
+    emailAlerts?: {
+      dailySummary?: boolean;
+      projectUpdates?: boolean;
+      employeeHrUpdates?: boolean;
+      securityAlerts?: boolean;
+    };
+    inApp?: {
+      mentionsAssignments?: boolean;
+      approvalsRequests?: boolean;
+      announcements?: boolean;
+    };
+    display?: {
+      language?: string;
+      timezone?: string;
+      dateFormat?: string;
+      currencyDisplay?: string;
+      theme?: 'light' | 'dark' | 'system';
+    };
+    dashboardDefault?: string;
+    tableDensity?: 'comfortable' | 'standard' | 'compact';
+  };
+  securityPreferences?: {
+    notifyNewLogins?: boolean;
+    requireMfaAllLogins?: boolean;
+  };
+  recoveryOptions?: {
+    recoveryEmail?: string;
+    recoveryEmailVerified?: boolean;
+    recoveryPhone?: string;
+    recoveryPhoneVerified?: boolean;
+  };
   isDeleted: boolean;
   deletedAt?: Date | null;
   createdAt: Date;
@@ -62,6 +100,48 @@ const UserSchema = new Schema<IUser>(
     resetPasswordExpiresAt: { type: Date, default: null },
     lastLoginAt: { type: Date, default: null },
     lastLoginIp: { type: String, select: false },
+    preferences: {
+      notifications: {
+        enabled: { type: Boolean, default: true },
+        projectTaskUpdates: { type: Boolean, default: true },
+        teamEmployeeUpdates: { type: Boolean, default: true },
+        systemSecurityAlerts: { type: Boolean, default: true },
+      },
+      emailAlerts: {
+        dailySummary: { type: Boolean, default: true },
+        projectUpdates: { type: Boolean, default: true },
+        employeeHrUpdates: { type: Boolean, default: false },
+        securityAlerts: { type: Boolean, default: true },
+      },
+      inApp: {
+        mentionsAssignments: { type: Boolean, default: true },
+        approvalsRequests: { type: Boolean, default: true },
+        announcements: { type: Boolean, default: false },
+      },
+      display: {
+        language: { type: String, trim: true, default: 'English (India)' },
+        timezone: { type: String, trim: true, default: 'Asia/Kolkata' },
+        dateFormat: { type: String, trim: true, default: 'DD MMM, YYYY' },
+        currencyDisplay: { type: String, trim: true, default: 'INR' },
+        theme: { type: String, enum: ['light', 'dark', 'system'], default: 'light' },
+      },
+      dashboardDefault: { type: String, trim: true, default: '/dashboard' },
+      tableDensity: {
+        type: String,
+        enum: ['comfortable', 'standard', 'compact'],
+        default: 'comfortable',
+      },
+    },
+    securityPreferences: {
+      notifyNewLogins: { type: Boolean, default: true },
+      requireMfaAllLogins: { type: Boolean, default: true },
+    },
+    recoveryOptions: {
+      recoveryEmail: { type: String, trim: true, lowercase: true, maxlength: 254 },
+      recoveryEmailVerified: { type: Boolean, default: false },
+      recoveryPhone: { type: String, trim: true, maxlength: 32 },
+      recoveryPhoneVerified: { type: Boolean, default: false },
+    },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
   },
@@ -115,6 +195,26 @@ export interface IEmployee {
   joinDate: string;
   initials: string;
   avatarUrl?: string;
+  alternatePhone?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  address?: {
+    line1?: string;
+    line2?: string;
+    city?: string;
+    state?: string;
+    pinCode?: string;
+    country?: string;
+  };
+  workArrangement?: 'In Office' | 'Remote' | 'Hybrid';
+  employmentType?:
+    | 'Full-time Permanent'
+    | 'Full-time Contract'
+    | 'Part-time'
+    | 'Internship'
+    | 'Contract'
+    | 'Intern'
+    | 'Consultant';
   isDeleted: boolean;
   deletedAt?: Date | null;
   createdAt: Date;
@@ -154,6 +254,35 @@ const EmployeeSchema = new Schema<IEmployee>(
     joinDate: { type: String, required: true, trim: true },
     initials: { type: String, required: true, trim: true, maxlength: 4 },
     avatarUrl: { type: String, trim: true },
+    alternatePhone: { type: String, trim: true, maxlength: 32 },
+    dateOfBirth: { type: String, trim: true, maxlength: 32 },
+    gender: { type: String, trim: true, maxlength: 32 },
+    address: {
+      line1: { type: String, trim: true, maxlength: 200 },
+      line2: { type: String, trim: true, maxlength: 200 },
+      city: { type: String, trim: true, maxlength: 100 },
+      state: { type: String, trim: true, maxlength: 100 },
+      pinCode: { type: String, trim: true, maxlength: 20 },
+      country: { type: String, trim: true, maxlength: 100 },
+    },
+    workArrangement: {
+      type: String,
+      enum: ['In Office', 'Remote', 'Hybrid'],
+      default: 'In Office',
+    },
+    employmentType: {
+      type: String,
+      enum: [
+        'Full-time Permanent',
+        'Full-time Contract',
+        'Part-time',
+        'Internship',
+        'Contract',
+        'Intern',
+        'Consultant',
+      ],
+      default: 'Full-time Permanent',
+    },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
   },

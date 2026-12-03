@@ -189,6 +189,15 @@ export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
     allowedRoles: ['SUPER_ADMIN', 'FINANCE'],
   },
   {
+    id: 'admin-profile',
+    label: 'Admin Profile',
+    href: '/admin/profile',
+    iconName: 'UserCheck',
+    description: 'Administrator personal profile, security, preferences, portal settings, and active sessions',
+    section: 'admin',
+    allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER', 'PROJECT_MANAGER', 'HR', 'FINANCE'],
+  },
+  {
     id: 'admin-permissions',
     label: 'Roles & Permissions',
     href: '/admin/permissions',

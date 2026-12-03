@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { useDismissable } from '@/hooks/useDismissable';
 import { ExportFormat, exportTabularData } from '@/lib/exportUtils';
 import {
   Building2,
@@ -141,6 +142,9 @@ export function AccountsListView() {
   const [isAddNoteModalOpen, setIsAddNoteModalOpen] = useState(false);
   const [isActionDropdownOpen, setIsActionDropdownOpen] = useState(false);
   const [openRowActionId, setOpenRowActionId] = useState<string | null>(null);
+  const activeRowMenuRef = useRef<HTMLDivElement>(null);
+  const closeRowMenu = useCallback(() => setOpenRowActionId(null), []);
+  useDismissable(Boolean(openRowActionId), closeRowMenu, activeRowMenuRef);
 
   // Custom Account Types & Saved Views added via (+) icon modal
   const [isAddAccountTypeOpen, setIsAddAccountTypeOpen] = useState(false);
@@ -1060,19 +1064,24 @@ export function AccountsListView() {
                             className="py-3 px-3 text-right relative"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <button
-                              onClick={() =>
-                                setOpenRowActionId(
-                                  openRowActionId === client._id ? null : client._id
-                                )
-                              }
-                              className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                            <div
+                              ref={openRowActionId === client._id ? activeRowMenuRef : undefined}
+                              className="relative inline-block"
                             >
-                              <MoreHorizontal className="w-4 h-4" />
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenRowActionId(
+                                    openRowActionId === client._id ? null : client._id
+                                  )
+                                }
+                                className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                              >
+                                <MoreHorizontal className="w-4 h-4" />
+                              </button>
 
-                            {openRowActionId === client._id && (
-                              <div className="absolute right-2 top-8 w-44 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1 text-xs text-left">
+                              {openRowActionId === client._id && (
+                                <div className="absolute right-0 top-7 w-44 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1 text-xs text-left">
                                 <Link
                                   href={`/clients/${client._id}`}
                                   className="w-full px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium"
@@ -1136,7 +1145,8 @@ export function AccountsListView() {
                                   <span>Add Note</span>
                                 </button>
                               </div>
-                            )}
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );

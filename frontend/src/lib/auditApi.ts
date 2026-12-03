@@ -1,5 +1,5 @@
 import { PaginationMeta } from '@dream-byte/shared';
-import { apiRequest } from './apiClient';
+import { apiRequest, getApiBaseUrl } from './apiClient';
 
 export interface AuditLogRecord {
   id: string;
@@ -88,9 +88,29 @@ export async function fetchAuditLogs(
   const query = qs.toString();
   const endpoint = query ? `/admin/audit?${query}` : '/admin/audit';
 
-  return apiRequest<{ items: AuditLogRecord[]; pagination: PaginationMeta }>(endpoint, {
+  const res = await fetch(`${getApiBaseUrl()}${endpoint}`, {
     method: 'GET',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
   });
+  const payload = await res.json();
+  if (!res.ok) {
+    throw new Error(payload?.message || 'Failed to fetch audit logs.');
+  }
+  const rawItems = Array.isArray(payload?.data)
+    ? payload.data
+    : Array.isArray(payload?.data?.items)
+      ? payload.data.items
+      : [];
+  return {
+    items: rawItems,
+    pagination: payload?.meta?.pagination ?? {
+      page: params.page || 1,
+      limit: params.limit || 20,
+      totalCount: rawItems.length,
+      totalPages: 1,
+    },
+  };
 }
 
 export async function fetchAuditLogDetail(id: string): Promise<AuditLogRecord> {
@@ -138,9 +158,29 @@ export async function fetchOutboxEvents(params: {
   const query = qs.toString();
   const endpoint = query ? `/admin/events?${query}` : '/admin/events';
 
-  return apiRequest<{ items: OutboxEventRecord[]; pagination: PaginationMeta }>(endpoint, {
+  const res = await fetch(`${getApiBaseUrl()}${endpoint}`, {
     method: 'GET',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
   });
+  const payload = await res.json();
+  if (!res.ok) {
+    throw new Error(payload?.message || 'Failed to fetch outbox events.');
+  }
+  const rawItems = Array.isArray(payload?.data)
+    ? payload.data
+    : Array.isArray(payload?.data?.items)
+      ? payload.data.items
+      : [];
+  return {
+    items: rawItems,
+    pagination: payload?.meta?.pagination ?? {
+      page: params.page || 1,
+      limit: params.limit || 20,
+      totalCount: rawItems.length,
+      totalPages: 1,
+    },
+  };
 }
 
 export async function retryOutboxEvent(id: string): Promise<{

@@ -12,6 +12,7 @@ export interface AuthUserPublicDto {
   primaryRole: UserRole;
   status: string;
   mfaEnabled: boolean;
+  themePreference: 'light' | 'dark' | 'system';
   employee: {
     id: string;
     employeeCode: string;
@@ -19,6 +20,7 @@ export interface AuthUserPublicDto {
     workEmail: string;
     department: string;
     designation: string;
+    avatarUrl?: string;
   };
 }
 
@@ -47,6 +49,7 @@ export function toAuthUserPublicDto(actor: AuthenticatedActor): AuthUserPublicDt
     primaryRole: actor.user.primaryRole,
     status: actor.user.status,
     mfaEnabled: actor.user.mfaEnabled,
+    themePreference: actor.user.themePreference ?? 'light',
     employee: {
       id: actor.employee.id,
       employeeCode: actor.employee.employeeCode,
@@ -54,6 +57,7 @@ export function toAuthUserPublicDto(actor: AuthenticatedActor): AuthUserPublicDt
       workEmail: actor.employee.workEmail,
       department: actor.employee.department,
       designation: actor.employee.designation,
+      ...(actor.employee.avatarUrl ? { avatarUrl: actor.employee.avatarUrl } : {}),
     },
   };
 }

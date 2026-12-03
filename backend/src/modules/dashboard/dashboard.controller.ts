@@ -5,7 +5,12 @@ import {
   getWorkspaceDashboard,
   getWorkspacePreferences,
   updateWorkspacePreferences,
+  globalSearchWorkspace,
 } from './dashboard.service.js';
+import {
+  AdminDashboardRange,
+  getSuperAdminDashboardData,
+} from './adminDashboard.service.js';
 
 export const getWorkspaceDashboardHandler = asyncHandler(async (req: Request, res: Response) => {
   const actor = getTrustedActor(req);
@@ -38,3 +43,23 @@ export const updateWorkspacePreferencesHandler = asyncHandler(
     sendSuccess(req, res, prefs);
   }
 );
+
+export const globalSearchWorkspaceHandler = asyncHandler(async (req: Request, res: Response) => {
+  const actor = getTrustedActor(req);
+  const q = typeof req.query.q === 'string' ? req.query.q : '';
+  const data = await globalSearchWorkspace(q, actor);
+  sendSuccess(req, res, data);
+});
+
+export const getSuperAdminOverviewHandler = asyncHandler(async (req: Request, res: Response) => {
+  const actor = getTrustedActor(req);
+  const allowedRanges = new Set(['today', '7d', '30d', 'this_month', '90d', 'custom']);
+  const rawRange = typeof req.query.range === 'string' ? req.query.range : '30d';
+  const range = (allowedRanges.has(rawRange) ? rawRange : '30d') as AdminDashboardRange;
+  const from = typeof req.query.from === 'string' ? req.query.from : undefined;
+  const to = typeof req.query.to === 'string' ? req.query.to : undefined;
+  const trendMetric = req.query.trendMetric === 'open_pipeline' ? 'open_pipeline' : 'won_deals';
+
+  const data = await getSuperAdminDashboardData(actor, { range, from, to, trendMetric });
+  sendSuccess(req, res, data);
+});

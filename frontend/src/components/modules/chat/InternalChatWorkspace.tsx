@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useDismissable } from '@/hooks/useDismissable';
 import {
   MessageSquare,
   Plus,
@@ -151,6 +152,30 @@ export function InternalChatWorkspace() {
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
   const [isShareTaskOpen, setIsShareTaskOpen] = useState(false);
   const [showAttachmentMenu, setShowAttachmentMenu] = useState(false);
+
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const emojiPopoverRef = useRef<HTMLDivElement>(null);
+  const emojiBtnRef = useRef<HTMLButtonElement>(null);
+  const mentionPopoverRef = useRef<HTMLDivElement>(null);
+  const mentionBtnRef = useRef<HTMLButtonElement>(null);
+  const attachPopoverRef = useRef<HTMLDivElement>(null);
+  const attachLeftBtnRef = useRef<HTMLButtonElement>(null);
+  const attachRightBtnRef = useRef<HTMLButtonElement>(null);
+
+  const emojiRefs = useMemo(() => [emojiPopoverRef, emojiBtnRef], []);
+  const mentionRefs = useMemo(() => [mentionPopoverRef, mentionBtnRef], []);
+  const attachRefs = useMemo(() => [attachPopoverRef, attachLeftBtnRef, attachRightBtnRef], []);
+
+  const closeMoreMenu = useCallback(() => setMoreMenuOpen(false), []);
+  const closeEmojiPicker = useCallback(() => setShowEmojiPicker(false), []);
+  const closeMentionPicker = useCallback(() => setShowMentionPicker(false), []);
+  const closeAttachmentMenu = useCallback(() => setShowAttachmentMenu(false), []);
+
+  useDismissable(moreMenuOpen, closeMoreMenu, moreMenuRef, { returnFocusRef: moreBtnRef });
+  useDismissable(showEmojiPicker, closeEmojiPicker, emojiRefs, { returnFocusRef: emojiBtnRef });
+  useDismissable(showMentionPicker, closeMentionPicker, mentionRefs, { returnFocusRef: mentionBtnRef });
+  useDismissable(showAttachmentMenu, closeAttachmentMenu, attachRefs, { returnFocusRef: attachLeftBtnRef });
   const [isShareCurrentLocationOpen, setIsShareCurrentLocationOpen] = useState(false);
   const [isChooseLocationOpen, setIsChooseLocationOpen] = useState(false);
   const [viewLocationData, setViewLocationData] = useState<
@@ -891,8 +916,9 @@ export function InternalChatWorkspace() {
                     <Info className="w-4 h-4" />
                   </button>
 
-                  <div className="relative">
+                  <div ref={moreMenuRef} className="relative">
                     <button
+                      ref={moreBtnRef}
                       type="button"
                       onClick={() => setMoreMenuOpen((p) => !p)}
                       className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
@@ -900,9 +926,7 @@ export function InternalChatWorkspace() {
                       <MoreVertical className="w-4 h-4" />
                     </button>
                     {moreMenuOpen && (
-                      <>
-                        <div className="fixed inset-0 z-20" onClick={() => setMoreMenuOpen(false)} />
-                        <div className="absolute right-0 mt-1 w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-1 z-30 text-xs">
+                      <div className="absolute right-0 mt-1 w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-1 z-30 text-xs">
                           <button
                             type="button"
                             onClick={async () => {
@@ -936,7 +960,6 @@ export function InternalChatWorkspace() {
                             Share Existing Task
                           </button>
                         </div>
-                      </>
                     )}
                   </div>
                 </div>
@@ -1305,7 +1328,10 @@ export function InternalChatWorkspace() {
               <form onSubmit={handleSend} className="p-3 border-t border-slate-200 bg-white relative">
                 {/* Mention Picker */}
                 {showMentionPicker && details?.members && (
-                  <div className="absolute bottom-14 left-4 w-56 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-30 max-h-44 overflow-y-auto text-xs">
+                  <div
+                    ref={mentionPopoverRef}
+                    className="absolute bottom-14 left-4 w-56 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-30 max-h-44 overflow-y-auto text-xs"
+                  >
                     {details.members.map((m) => (
                       <button
                         key={m.employeeId}
@@ -1328,7 +1354,10 @@ export function InternalChatWorkspace() {
 
                 {/* Emoji Picker */}
                 {showEmojiPicker && (
-                  <div className="absolute bottom-14 right-14 bg-white border border-slate-200 rounded-xl shadow-lg p-2 z-30 flex gap-1.5">
+                  <div
+                    ref={emojiPopoverRef}
+                    className="absolute bottom-14 right-14 bg-white border border-slate-200 rounded-xl shadow-lg p-2 z-30 flex gap-1.5"
+                  >
                     {QUICK_EMOJIS.map((em) => (
                       <button
                         key={em}
@@ -1347,7 +1376,10 @@ export function InternalChatWorkspace() {
 
                 {/* Attachment / Location Menu */}
                 {showAttachmentMenu && (
-                  <div className="absolute bottom-14 left-3 w-64 bg-white border border-slate-200 rounded-xl shadow-xl p-1.5 z-30 space-y-0.5">
+                  <div
+                    ref={attachPopoverRef}
+                    className="absolute bottom-14 left-3 w-64 bg-white border border-slate-200 rounded-xl shadow-xl p-1.5 z-30 space-y-0.5"
+                  >
                     <button
                       type="button"
                       onClick={() => {
@@ -1420,6 +1452,7 @@ export function InternalChatWorkspace() {
 
                 <div className="flex items-center gap-2 border border-slate-200 rounded-xl px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-400">
                   <button
+                    ref={attachLeftBtnRef}
                     type="button"
                     onClick={() => setShowAttachmentMenu((p) => !p)}
                     title="Add Attachment or Location"
@@ -1439,6 +1472,7 @@ export function InternalChatWorkspace() {
                   />
 
                   <button
+                    ref={mentionBtnRef}
                     type="button"
                     onClick={() => setShowMentionPicker((p) => !p)}
                     title="Mention Employee (@)"
@@ -1448,6 +1482,7 @@ export function InternalChatWorkspace() {
                   </button>
 
                   <button
+                    ref={emojiBtnRef}
                     type="button"
                     onClick={() => setShowEmojiPicker((p) => !p)}
                     title="Insert Emoji"
@@ -1463,6 +1498,7 @@ export function InternalChatWorkspace() {
                     className="hidden"
                   />
                   <button
+                    ref={attachRightBtnRef}
                     type="button"
                     onClick={() => setShowAttachmentMenu((p) => !p)}
                     title="Attach File or Location"

@@ -25,6 +25,7 @@ export interface ISystemSettings {
     themeAccent: string;
     faviconTitle: string;
     lightLogoMode: boolean;
+    portalLogoUrl?: string;
   };
   regional: {
     currency: 'INR';
@@ -114,6 +115,7 @@ const SystemSettingsSchema = new Schema<ISystemSettings>(
       themeAccent: { type: String, required: true, default: '#4f46e5' },
       faviconTitle: { type: String, required: true, trim: true },
       lightLogoMode: { type: Boolean, default: false },
+      portalLogoUrl: { type: String, trim: true },
     },
     regional: {
       currency: { type: String, enum: ['INR'], required: true, default: 'INR' },

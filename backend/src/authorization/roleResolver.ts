@@ -192,6 +192,7 @@ export async function resolveAuthenticatedActor(
       isEmailVerified: user.isEmailVerified,
       mfaEnabled: user.totpEnabled,
       lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : undefined,
+      themePreference: user.preferences?.display?.theme ?? 'light',
     },
     employee: {
       id: employee._id.toHexString(),
@@ -201,6 +202,7 @@ export async function resolveAuthenticatedActor(
       department: employee.department,
       designation: employee.designation,
       employmentStatus: employee.employmentStatus,
+      ...(employee.avatarUrl ? { avatarUrl: employee.avatarUrl } : {}),
     },
     roleAssignments,
     effectiveGrants,

@@ -16,8 +16,8 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <RolePreviewProvider>
-      <div className="min-h-screen bg-surface-light flex flex-col font-sans">
-        {/* Responsive Sidebar (Desktop persistent + Mobile drawer) */}
+      <div className="min-h-screen flex flex-col font-sans text-[#202844] dark:text-[#F1F5F9]">
+        {/* Floating Light Sidebar (Desktop persistent + Mobile drawer) */}
         <AppSidebar
           isCollapsed={isCollapsed}
           onToggleCollapse={() => setIsCollapsed(!isCollapsed)}
@@ -25,14 +25,14 @@ export function AppShell({ children }: AppShellProps) {
           onCloseMobile={() => setIsMobileOpen(false)}
         />
 
-        {/* Content Area offset by Sidebar */}
+        {/* Content Area offset by Floating Sidebar */}
         <div
           className={cn(
             'flex-1 flex flex-col transition-all duration-300 ease-in-out min-w-0',
-            isCollapsed ? 'lg:pl-20' : 'lg:pl-[280px]'
+            isCollapsed ? 'lg:pl-[96px]' : 'lg:pl-[282px]'
           )}
         >
-          {/* Top Sticky Header */}
+          {/* Floating Top Header */}
           <TopHeader onOpenMobile={() => setIsMobileOpen(true)} />
 
           {/* Main Page Content */}

@@ -11,6 +11,7 @@ import {
   ActiveRoleAssignment,
   AuthAssuranceLevel,
   EffectiveGrants,
+  ThemePreference,
   UserRole,
 } from '@dream-byte/shared';
 import {
@@ -28,6 +29,7 @@ export interface AuthUserProfile {
   primaryRole: UserRole;
   status: string;
   mfaEnabled: boolean;
+  themePreference?: ThemePreference;
   employee: {
     id: string;
     employeeCode: string;
@@ -35,6 +37,7 @@ export interface AuthUserProfile {
     workEmail: string;
     department: string;
     designation: string;
+    avatarUrl?: string;
   };
 }
 

@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { MAIN_NAV_ITEMS, ADMIN_NAV_ITEMS } from '@/lib/navigation';
 import { filterNavByPermissions } from '@/lib/authNavigation';
 import { useAuth } from '@/context/AuthContext';
@@ -11,77 +12,127 @@ interface SidebarNavigationProps {
   onNavigate?: () => void;
 }
 
+interface NavGroupDef {
+  key: string;
+  title: string;
+  ids: string[];
+}
+
+const SIDEBAR_GROUPS: NavGroupDef[] = [
+  {
+    key: 'workspace',
+    title: 'WORKSPACE',
+    ids: ['dashboard', 'calendar', 'chat'],
+  },
+  {
+    key: 'sales',
+    title: 'SALES',
+    ids: ['data-collection', 'leads', 'deals'],
+  },
+  {
+    key: 'delivery',
+    title: 'CLIENTS & DELIVERY',
+    ids: ['clients', 'projects', 'tasks'],
+  },
+  {
+    key: 'people',
+    title: 'TEAM & PEOPLE',
+    ids: ['team', 'admin-employees', 'admin-attendance', 'admin-resumes', 'admin-documents'],
+  },
+  {
+    key: 'finance',
+    title: 'FINANCE',
+    ids: ['admin-finance', 'admin-quotations', 'admin-invoices'],
+  },
+  {
+    key: 'analytics',
+    title: 'ANALYTICS',
+    ids: ['reports'],
+  },
+  {
+    key: 'administration',
+    title: 'ADMINISTRATION',
+    ids: ['admin-overview', 'admin-accounts', 'admin-permissions', 'admin-settings', 'admin-audit'],
+  },
+];
+
 export function SidebarNavigation({ isCollapsed, onNavigate }: SidebarNavigationProps) {
   const { user, effectiveGrants } = useAuth();
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
-  const mainItems = filterNavByPermissions(MAIN_NAV_ITEMS, effectiveGrants, user?.primaryRole);
-  const adminItems = filterNavByPermissions(ADMIN_NAV_ITEMS, effectiveGrants, user?.primaryRole);
+  const groupedSections = useMemo(() => {
+    const mainItems = filterNavByPermissions(MAIN_NAV_ITEMS, effectiveGrants, user?.primaryRole);
+    const adminItems = filterNavByPermissions(ADMIN_NAV_ITEMS, effectiveGrants, user?.primaryRole);
+    const allAllowed = [...mainItems, ...adminItems];
+    const byId = new Map(allAllowed.map((item) => [item.id, item]));
+    const placedIds = new Set<string>();
 
-  const adminSectionTitle =
-    user?.primaryRole === 'SUPER_ADMIN'
-      ? 'Super Admin'
-      : user?.primaryRole === 'HR'
-      ? 'HR Management'
-      : user?.primaryRole === 'FINANCE'
-      ? 'Finance & Accounts'
-      : user?.primaryRole === 'SALES_MANAGER'
-      ? 'Sales Management'
-      : 'Management';
+    const sections = SIDEBAR_GROUPS.map((grp) => {
+      const items = grp.ids
+        .map((id) => {
+          const found = byId.get(id);
+          if (found) placedIds.add(id);
+          return found;
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+      return { key: grp.key, title: grp.title, items };
+    }).filter((s) => s.items.length > 0);
 
-  const isSuperAdmin = user?.primaryRole === 'SUPER_ADMIN';
+    // Preserve any uncategorized permitted items safely
+    const remaining = allAllowed.filter((item) => !placedIds.has(item.id));
+    if (remaining.length > 0) {
+      sections.push({ key: 'other', title: 'MORE', items: remaining });
+    }
+    return sections;
+  }, [effectiveGrants, user?.primaryRole]);
+
+  const toggleGroup = (key: string) => {
+    setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   return (
-    <nav className="flex-1 px-3 py-4 space-y-6 overflow-y-auto custom-scrollbar">
-      {/* Main Workspace Section */}
-      <div>
-        {!isCollapsed && (
-          <div className="px-3 mb-2 flex items-center justify-between">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Main Workspace
-            </h2>
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-navy-800 text-slate-400 font-mono">
-              {mainItems.length}
-            </span>
-          </div>
-        )}
-        <ul className="space-y-1">
-          {mainItems.map((item) => (
-            <SidebarNavItem
-              key={item.id}
-              item={item}
-              isCollapsed={isCollapsed}
-              onNavigate={onNavigate}
-            />
-          ))}
-        </ul>
-      </div>
+    <nav className="flex-1 px-2.5 py-3 space-y-2.5 overflow-y-auto custom-scrollbar">
+      {groupedSections.map((section) => {
+        const isGroupCollapsed = Boolean(collapsedGroups[section.key]);
+        return (
+          <div
+            key={section.key}
+            className={
+              isCollapsed
+                ? 'py-1'
+                : 'rounded-2xl bg-white/60 border border-[#E6E9F5]/80 p-2 space-y-1'
+            }
+          >
+            {!isCollapsed && (
+              <button
+                type="button"
+                onClick={() => toggleGroup(section.key)}
+                className="w-full px-2 py-1 flex items-center justify-between text-[10.5px] font-bold uppercase tracking-wider text-[#64718A] hover:text-[#202844] cursor-pointer"
+              >
+                <span>{section.title}</span>
+                {isGroupCollapsed ? (
+                  <ChevronRight className="w-3.5 h-3.5 text-[#7C879B]" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-[#7C879B]" />
+                )}
+              </button>
+            )}
 
-      {/* Role Administration / Super Admin Section (Rendered when role has access) */}
-      {adminItems.length > 0 && (
-        <div className="pt-4 border-t border-navy-800">
-          {!isCollapsed && (
-            <div className="px-3 mb-2 flex items-center justify-between">
-              <h2 className="text-[11px] font-bold uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse" />
-                {adminSectionTitle}
-              </h2>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-800/50 font-mono">
-                {adminItems.length}
-              </span>
-            </div>
-          )}
-          <ul className="space-y-1">
-            {adminItems.map((item) => (
-              <SidebarNavItem
-                key={item.id}
-                item={item}
-                isCollapsed={isCollapsed}
-                onNavigate={onNavigate}
-              />
-            ))}
-          </ul>
-        </div>
-      )}
+            {(!isGroupCollapsed || isCollapsed) && (
+              <ul className="space-y-0.5">
+                {section.items.map((item) => (
+                  <SidebarNavItem
+                    key={item.id}
+                    item={item}
+                    isCollapsed={isCollapsed}
+                    onNavigate={onNavigate}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
     </nav>
   );
 }

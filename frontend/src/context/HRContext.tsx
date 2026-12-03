@@ -8,7 +8,7 @@
  * review histories, compensation revisions, and restricted notes.
  */
 
-import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
 import {
   EmployeeHRRecord,
   HRDocumentRecord,
@@ -23,20 +23,25 @@ import { INITIAL_HR_RECORDS, INITIAL_HR_DOCUMENTS } from '@/mocks/hr';
 import { useRolePreview } from '@/context/RolePreviewContext';
 import { getCanonicalActorForRole } from '@/lib/chatSelectors';
 import { getNowInIST } from '@/lib/reportDateUtils';
+import { fetchHrRecordsApi, upsertHrRecordApi } from '@/lib/accountsApi';
+
+const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
 
 interface HRContextType {
   hrRecords: EmployeeHRRecord[];
   documents: HRDocumentRecord[];
   isAuthorizedForHR: boolean;
-  createHRRecord: (record: Omit<EmployeeHRRecord, 'id' | 'activities' | 'updatedAt'>) => {
+  createHRRecord: (
+    record: Omit<EmployeeHRRecord, 'id' | 'activities' | 'updatedAt'>
+  ) => Promise<{
     success: boolean;
     recordId?: string;
     error?: string;
-  };
+  }>;
   updateHRRecord: (
     employeeId: string,
     updates: Partial<EmployeeHRRecord>
-  ) => { success: boolean; error?: string };
+  ) => Promise<{ success: boolean; error?: string }>;
   updateEmploymentStatus: (
     employeeId: string,
     newStatus: EmploymentStatus,
@@ -74,6 +79,29 @@ export function HRProvider({ children }: { children: React.ReactNode }) {
   const [hrRecords, setHrRecords] = useState<EmployeeHRRecord[]>(INITIAL_HR_RECORDS);
   const [documents, setDocuments] = useState<HRDocumentRecord[]>(INITIAL_HR_DOCUMENTS);
 
+  useEffect(() => {
+    if (!isAuthorizedForHR) return;
+    let active = true;
+    fetchHrRecordsApi()
+      .then((res) => {
+        if (!active) return;
+        const dbRecords: EmployeeHRRecord[] = res.records || [];
+        if (dbRecords.length > 0) {
+          const dbEmpIds = new Set(dbRecords.map((r) => r.employeeId));
+          setHrRecords([
+            ...dbRecords,
+            ...INITIAL_HR_RECORDS.filter((m) => !dbEmpIds.has(m.employeeId)),
+          ]);
+        }
+      })
+      .catch(() => {
+        // Keep initial records if unauthenticated or offline
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthorizedForHR]);
+
   const getNowFormattedIST = useCallback(() => {
     const d = getNowInIST();
     return d.toLocaleString('en-IN', {
@@ -103,7 +131,7 @@ export function HRProvider({ children }: { children: React.ReactNode }) {
 
   // 1. Create HR Record
   const createHRRecord = useCallback(
-    (recordData: Omit<EmployeeHRRecord, 'id' | 'activities' | 'updatedAt'>) => {
+    async (recordData: Omit<EmployeeHRRecord, 'id' | 'activities' | 'updatedAt'>) => {
       if (!isAuthorizedForHR) {
         return { success: false, error: 'Unauthorized: Access restricted to HR & Super Admin.' };
       }
@@ -112,6 +140,36 @@ export function HRProvider({ children }: { children: React.ReactNode }) {
       const existing = hrRecords.find((r) => r.employeeId === recordData.employeeId);
       if (existing) {
         return { success: false, error: 'An HR record already exists for this employee.' };
+      }
+
+      if (OBJECT_ID_RE.test(recordData.employeeId)) {
+        try {
+          const res = await upsertHrRecordApi(
+            recordData.employeeId,
+            {
+              employmentStatus: recordData.employmentStatus,
+              workArrangement: recordData.workArrangement,
+              leaveStatus: recordData.leaveStatus,
+              employmentType: recordData.employmentType,
+              dateOfJoining: recordData.dateOfJoining,
+              probationEndDate: recordData.probationEndDate,
+              noticePeriodDays: recordData.noticePeriodDays,
+              workLocation: recordData.workLocation,
+              annualCtcINR: recordData.currentCompensation.annualCtcINR,
+              monthlyGrossINR: recordData.currentCompensation.monthlyGrossINR,
+            },
+            false
+          );
+          if (res?.record) {
+            setHrRecords((prev) => [
+              res.record,
+              ...prev.filter((r) => r.employeeId !== recordData.employeeId),
+            ]);
+            return { success: true, recordId: res.record.id };
+          }
+        } catch (err: any) {
+          return { success: false, error: err?.message || 'Failed to persist HR record.' };
+        }
       }
 
       const timestamp = getNowFormattedIST();
@@ -132,7 +190,7 @@ export function HRProvider({ children }: { children: React.ReactNode }) {
         updatedAt: new Date().toISOString().slice(0, 10),
       };
 
-      setHrRecords((prev) => [...prev, newRecord]);
+      setHrRecords((prev) => [newRecord, ...prev]);
       return { success: true, recordId: newRecordId };
     },
     [isAuthorizedForHR, hrRecords, getNowFormattedIST, currentActor.name]
@@ -140,7 +198,7 @@ export function HRProvider({ children }: { children: React.ReactNode }) {
 
   // 2. Update HR Record
   const updateHRRecord = useCallback(
-    (employeeId: string, updates: Partial<EmployeeHRRecord>) => {
+    async (employeeId: string, updates: Partial<EmployeeHRRecord>) => {
       if (!isAuthorizedForHR) {
         return { success: false, error: 'Unauthorized: Access restricted to HR & Super Admin.' };
       }
@@ -148,6 +206,36 @@ export function HRProvider({ children }: { children: React.ReactNode }) {
       const target = hrRecords.find((r) => r.employeeId === employeeId);
       if (!target) {
         return { success: false, error: 'HR record not found.' };
+      }
+
+      const merged = { ...target, ...updates };
+      if (OBJECT_ID_RE.test(employeeId)) {
+        try {
+          const res = await upsertHrRecordApi(
+            employeeId,
+            {
+              employmentStatus: merged.employmentStatus,
+              workArrangement: merged.workArrangement,
+              leaveStatus: merged.leaveStatus,
+              employmentType: merged.employmentType,
+              dateOfJoining: merged.dateOfJoining,
+              probationEndDate: merged.probationEndDate,
+              noticePeriodDays: merged.noticePeriodDays,
+              workLocation: merged.workLocation,
+              annualCtcINR: merged.currentCompensation.annualCtcINR,
+              monthlyGrossINR: merged.currentCompensation.monthlyGrossINR,
+            },
+            true
+          );
+          if (res?.record) {
+            setHrRecords((prev) =>
+              prev.map((r) => (r.employeeId === employeeId ? res.record : r))
+            );
+            return { success: true };
+          }
+        } catch (err: any) {
+          return { success: false, error: err?.message || 'Failed to update HR record.' };
+        }
       }
 
       const timestamp = getNowFormattedIST();

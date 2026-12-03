@@ -5,7 +5,7 @@ import {
   hasSensitivePermission,
 } from '../../authorization/permissionEvaluator.js';
 import { PermissionDeniedError, ValidationError } from '../../errors/AppError.js';
-import { LeadModel, DealModel } from '../../models/crm/index.js';
+import { LeadModel, DealModel, ClientModel } from '../../models/crm/index.js';
 import { ProjectModel, TaskModel, CalendarEventModel } from '../../models/projects/index.js';
 import { EmployeeModel, TeamMembershipModel } from '../../models/identity/index.js';
 import { WorkspacePreferenceModel } from '../../models/analytics/index.js';
@@ -146,12 +146,13 @@ export async function getWorkspaceDashboard(
   const empId = actor.employee?.id ? new Types.ObjectId(actor.employee.id) : null;
 
   // Evaluate permissions & scopes in parallel
-  const [leadScope, dealScope, projectScope, taskScope, calendarScope] = await Promise.all([
+  const [leadScope, dealScope, projectScope, taskScope, calendarScope, clientScope] = await Promise.all([
     resolveScopeEmployeeIds(actor, 'leads', tab),
     resolveScopeEmployeeIds(actor, 'deals', tab),
     resolveScopeEmployeeIds(actor, 'projects', tab),
     resolveScopeEmployeeIds(actor, 'tasks', tab),
     resolveScopeEmployeeIds(actor, 'calendar', tab),
+    resolveScopeEmployeeIds(actor, 'clients', tab),
   ]);
 
   const canViewFinancials =
@@ -167,6 +168,7 @@ export async function getWorkspaceDashboard(
   const leadMatch = leadScope.ownerIds ? { assignedTo: { $in: leadScope.ownerIds } } : {};
   const dealMatch = dealScope.ownerIds ? { ownerId: { $in: dealScope.ownerIds } } : {};
   const taskMatch = taskScope.ownerIds ? { assignedTo: { $in: taskScope.ownerIds } } : {};
+  const clientMatch = clientScope.ownerIds ? { accountManagerId: { $in: clientScope.ownerIds } } : {};
   const projectMatch = projectScope.ownerIds
     ? {
         $or: [
@@ -211,6 +213,16 @@ export async function getWorkspaceDashboard(
     recentDeals,
     recentTasks,
     teamPerfRaw,
+    revenueCurrAgg,
+    revenuePrevAgg,
+    activePipelineValAgg,
+    totalLeadsAllTime,
+    qualifiedLeadsCount,
+    opportunitiesAllCount,
+    wonDealsAllCount,
+    revenueTrendRaw,
+    customerSegmentsRaw,
+    teamActivityRaw,
   ] = await Promise.all([
     leadScope.allowed
       ? LeadModel.countDocuments({ isDeleted: false, createdAt: { $gte: start, $lte: end }, ...leadMatch })
@@ -316,7 +328,13 @@ export async function getWorkspaceDashboard(
     dealScope.allowed && isEnabled('sales_pipeline_overview')
       ? DealModel.aggregate([
           { $match: { isDeleted: false, status: { $in: ['Open', 'Won'] }, ...dealMatch } },
-          { $group: { _id: '$stage', count: { $sum: 1 } } },
+          {
+            $group: {
+              _id: '$stage',
+              count: { $sum: 1 },
+              valuePaise: { $sum: '$expectedValuePaise' },
+            },
+          },
         ])
       : Promise.resolve([]),
     // My Tasks & Follow-ups (top 6 incomplete)
@@ -409,23 +427,174 @@ export async function getWorkspaceDashboard(
           { $limit: 5 },
         ])
       : Promise.resolve([]),
+    // Total Revenue (current period Won deals)
+    dealScope.allowed && canViewFinancials
+      ? DealModel.aggregate([
+          {
+            $match: {
+              isDeleted: false,
+              status: 'Won',
+              $or: [
+                { wonAt: { $gte: start, $lte: end } },
+                { wonAt: null, updatedAt: { $gte: start, $lte: end } },
+              ],
+              ...dealMatch,
+            },
+          },
+          { $group: { _id: null, total: { $sum: '$expectedValuePaise' } } },
+        ])
+      : Promise.resolve([]),
+    // Total Revenue (previous period Won deals)
+    dealScope.allowed && canViewFinancials
+      ? DealModel.aggregate([
+          {
+            $match: {
+              isDeleted: false,
+              status: 'Won',
+              $or: [
+                { wonAt: { $gte: prevStart, $lte: prevEnd } },
+                { wonAt: null, updatedAt: { $gte: prevStart, $lte: prevEnd } },
+              ],
+              ...dealMatch,
+            },
+          },
+          { $group: { _id: null, total: { $sum: '$expectedValuePaise' } } },
+        ])
+      : Promise.resolve([]),
+    // Active Pipeline Value (Open deals)
+    dealScope.allowed && canViewFinancials
+      ? DealModel.aggregate([
+          { $match: { isDeleted: false, status: 'Open', ...dealMatch } },
+          { $group: { _id: null, total: { $sum: '$expectedValuePaise' } } },
+        ])
+      : Promise.resolve([]),
+    // Lead Funnel counts
+    leadScope.allowed && dealScope.allowed
+      ? LeadModel.countDocuments({ isDeleted: false, ...leadMatch })
+      : Promise.resolve(null),
+    leadScope.allowed
+      ? LeadModel.countDocuments({
+          isDeleted: false,
+          status: { $in: ['Interested', 'Follow-up', 'Negotiation', 'Won'] },
+          ...leadMatch,
+        })
+      : Promise.resolve(null),
+    dealScope.allowed
+      ? DealModel.countDocuments({
+          isDeleted: false,
+          status: { $in: ['Open', 'Won'] },
+          ...dealMatch,
+        })
+      : Promise.resolve(null),
+    dealScope.allowed
+      ? DealModel.countDocuments({
+          isDeleted: false,
+          status: 'Won',
+          ...dealMatch,
+        })
+      : Promise.resolve(null),
+    // Revenue Trend (last 6 months Won deal value)
+    dealScope.allowed && canViewFinancials
+      ? (() => {
+          const sixMonthsAgo = new Date(end);
+          sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
+          sixMonthsAgo.setDate(1);
+          sixMonthsAgo.setHours(0, 0, 0, 0);
+          return DealModel.aggregate([
+            {
+              $match: {
+                isDeleted: false,
+                status: 'Won',
+                $or: [
+                  { wonAt: { $gte: sixMonthsAgo, $lte: end } },
+                  { wonAt: null, updatedAt: { $gte: sixMonthsAgo, $lte: end } },
+                ],
+                ...dealMatch,
+              },
+            },
+            {
+              $project: {
+                month: {
+                  $dateToString: {
+                    format: '%Y-%m',
+                    date: { $ifNull: ['$wonAt', '$updatedAt'] },
+                    timezone: 'Asia/Kolkata',
+                  },
+                },
+                valuePaise: '$expectedValuePaise',
+              },
+            },
+            { $group: { _id: '$month', revenuePaise: { $sum: '$valuePaise' } } },
+            { $sort: { _id: 1 } },
+          ]);
+        })()
+      : Promise.resolve([]),
+    // Customer Segments (accounts by accountType)
+    clientScope.allowed
+      ? ClientModel.aggregate([
+          { $match: { isDeleted: false, ...clientMatch } },
+          {
+            $group: {
+              _id: { $ifNull: ['$accountType', 'Others'] },
+              count: { $sum: 1 },
+            },
+          },
+          { $sort: { count: -1 } },
+        ])
+      : Promise.resolve([]),
+    // Team Activity (by employee tasks)
+    taskScope.allowed
+      ? TaskModel.aggregate([
+          { $match: { isDeleted: false, assignedTo: { $ne: null }, ...taskMatch } },
+          {
+            $group: {
+              _id: '$assignedTo',
+              name: { $first: '$assignedToName' },
+              calls: { $sum: { $cond: [{ $eq: ['$taskType', 'Call'] }, 1, 0] } },
+              emails: { $sum: { $cond: [{ $eq: ['$taskType', 'Email'] }, 1, 0] } },
+              meetings: { $sum: { $cond: [{ $in: ['$taskType', ['Meeting', 'Demo']] }, 1, 0] } },
+              totalTasks: { $sum: 1 },
+            },
+          },
+          { $sort: { totalTasks: -1 } },
+          { $limit: 4 },
+        ])
+      : Promise.resolve([]),
   ]);
 
+  const totalRevenueCurrPaise = revenueCurrAgg[0]?.total ?? 0;
+  const totalRevenuePrevPaise = revenuePrevAgg[0]?.total ?? 0;
+  const activePipelineValPaise = activePipelineValAgg[0]?.total ?? 0;
+  const conversionRatePct =
+    totalLeadsAllTime && totalLeadsAllTime > 0 && wonDealsAllCount !== null
+      ? Number(((wonDealsAllCount / totalLeadsAllTime) * 100).toFixed(1))
+      : 0;
+
   // Normalize Sales Pipeline stages using real DealModel stages
-  const stageMap = new Map<string, number>();
+  const stageMap = new Map<string, { count: number; valuePaise: number }>();
   for (const row of pipelineRaw) {
     const norm =
       row._id === 'Proposal Sent' ? 'Proposal' : row._id === 'Closed Won' ? 'Won' : row._id;
-    stageMap.set(norm, (stageMap.get(norm) || 0) + row.count);
+    const prev = stageMap.get(norm) || { count: 0, valuePaise: 0 };
+    stageMap.set(norm, {
+      count: prev.count + (row.count || 0),
+      valuePaise: prev.valuePaise + (row.valuePaise || 0),
+    });
   }
   const orderedStages = ['Qualification', 'Discovery', 'Proposal', 'Negotiation', 'Won'];
-  const totalPipelineDeals = orderedStages.reduce((s, st) => s + (stageMap.get(st) || 0), 0);
+  const totalPipelineDeals = orderedStages.reduce((s, st) => s + (stageMap.get(st)?.count || 0), 0);
+  const totalPipelineValuePaise = orderedStages.reduce(
+    (s, st) => s + (stageMap.get(st)?.valuePaise || 0),
+    0
+  );
   const pipelineStages = orderedStages.map((stage) => {
-    const count = stageMap.get(stage) || 0;
+    const entry = stageMap.get(stage) || { count: 0, valuePaise: 0 };
     return {
       stage,
-      count,
-      percentage: totalPipelineDeals > 0 ? Number(((count / totalPipelineDeals) * 100).toFixed(1)) : 0,
+      count: entry.count,
+      valuePaise: canViewFinancials ? entry.valuePaise : null,
+      percentage:
+        totalPipelineDeals > 0 ? Number(((entry.count / totalPipelineDeals) * 100).toFixed(1)) : 0,
     };
   });
 
@@ -548,6 +717,9 @@ export async function getWorkspaceDashboard(
       calendar: {
         view: calendarScope.allowed,
       },
+      clients: {
+        view: clientScope.allowed,
+      },
       financials: {
         view: canViewFinancials,
       },
@@ -555,6 +727,22 @@ export async function getWorkspaceDashboard(
     eligibleWidgets,
     enabledWidgetIds,
     kpis: {
+      totalRevenue:
+        dealScope.allowed && canViewFinancials
+          ? {
+              valuePaise: totalRevenueCurrPaise,
+              prevValuePaise: totalRevenuePrevPaise,
+              deltaPct: calcDeltaPct(totalRevenueCurrPaise, totalRevenuePrevPaise),
+            }
+          : null,
+      activePipeline:
+        dealScope.allowed && canViewFinancials
+          ? {
+              valuePaise: activePipelineValPaise,
+              dealCount: activeDealsCurr ?? 0,
+              deltaPct: calcDeltaPct(activeDealsCurr ?? 0, activeDealsPrev ?? 0),
+            }
+          : null,
       totalLeads: leadScope.allowed
         ? { value: totalLeadsCurr ?? 0, deltaPct: calcDeltaPct(totalLeadsCurr ?? 0, totalLeadsPrev ?? 0) }
         : null,
@@ -568,10 +756,59 @@ export async function getWorkspaceDashboard(
       wonDeals: dealScope.allowed
         ? { value: wonDealsCurr ?? 0, deltaPct: calcDeltaPct(wonDealsCurr ?? 0, wonDealsPrev ?? 0) }
         : null,
+      conversionRate:
+        leadScope.allowed && dealScope.allowed
+          ? {
+              valuePct: conversionRatePct,
+            }
+          : null,
       tasksDueToday: taskScope.allowed ? { value: tasksDueTodayCurr ?? 0 } : null,
       overdueFollowUps: taskScope.allowed ? { value: overdueFollowUpsCurr ?? 0 } : null,
       activeProjects: projectScope.allowed ? { value: activeProjectsCount ?? 0 } : null,
     },
+    revenueTrend:
+      dealScope.allowed && canViewFinancials
+        ? revenueTrendRaw.map((r: any) => ({
+            month: r._id,
+            revenuePaise: r.revenuePaise || 0,
+          }))
+        : null,
+    leadFunnel:
+      leadScope.allowed && dealScope.allowed
+        ? {
+            leads: totalLeadsAllTime ?? 0,
+            qualified: qualifiedLeadsCount ?? 0,
+            opportunities: opportunitiesAllCount ?? 0,
+            won: wonDealsAllCount ?? 0,
+            conversionPct: conversionRatePct,
+          }
+        : null,
+    customerSegments: clientScope.allowed
+      ? (() => {
+          const totalClients = customerSegmentsRaw.reduce(
+            (sum: number, s: any) => sum + (s.count || 0),
+            0
+          );
+          return {
+            totalAccounts: totalClients,
+            segments: customerSegmentsRaw.map((s: any) => ({
+              segment: s._id || 'Others',
+              count: s.count || 0,
+              percentage: totalClients > 0 ? Math.round(((s.count || 0) / totalClients) * 100) : 0,
+            })),
+          };
+        })()
+      : null,
+    teamActivity: taskScope.allowed
+      ? teamActivityRaw.map((m: any) => ({
+          employeeId: m._id?.toString() || '',
+          name: m.name || 'Team Member',
+          calls: m.calls || 0,
+          emails: m.emails || 0,
+          meetings: m.meetings || 0,
+          totalTasks: m.totalTasks || 0,
+        }))
+      : null,
     leadTrends: leadScope.allowed
       ? leadTrendsRaw.map((r: any) => ({
           date: r._id,
@@ -580,7 +817,11 @@ export async function getWorkspaceDashboard(
         }))
       : null,
     salesPipeline: dealScope.allowed
-      ? { totalDeals: totalPipelineDeals, stages: pipelineStages }
+      ? {
+          totalDeals: totalPipelineDeals,
+          totalValuePaise: canViewFinancials ? totalPipelineValuePaise : null,
+          stages: pipelineStages,
+        }
       : null,
     myTasks: taskScope.allowed
       ? myTasksRaw.map((t: any) => ({
@@ -702,4 +943,175 @@ export async function updateWorkspacePreferences(
   );
 
   return getWorkspacePreferences(actor);
+}
+
+export interface GlobalSearchResultItem {
+  id: string;
+  type: 'lead' | 'client' | 'deal' | 'task' | 'project' | 'employee';
+  title: string;
+  subtitle: string;
+  href: string;
+}
+
+export async function globalSearchWorkspace(
+  query: string,
+  actor: AuthenticatedActor
+): Promise<{ query: string; results: GlobalSearchResultItem[] }> {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return { query: '', results: [] };
+  }
+
+  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(escaped, 'i');
+
+  const [leadScope, clientScope, dealScope, taskScope, projectScope] = await Promise.all([
+    resolveScopeEmployeeIds(actor, 'leads', 'team'),
+    resolveScopeEmployeeIds(actor, 'clients', 'team'),
+    resolveScopeEmployeeIds(actor, 'deals', 'team'),
+    resolveScopeEmployeeIds(actor, 'tasks', 'team'),
+    resolveScopeEmployeeIds(actor, 'projects', 'team'),
+  ]);
+
+  const canViewEmployees =
+    hasModulePermission(actor, 'teams', 'view', 'own') ||
+    hasModulePermission(actor, 'hr_records', 'view', 'own');
+
+  const leadMatch = leadScope.ownerIds ? { assignedTo: { $in: leadScope.ownerIds } } : {};
+  const clientMatch = clientScope.ownerIds ? { accountManagerId: { $in: clientScope.ownerIds } } : {};
+  const dealMatch = dealScope.ownerIds ? { ownerId: { $in: dealScope.ownerIds } } : {};
+  const taskMatch = taskScope.ownerIds ? { assignedTo: { $in: taskScope.ownerIds } } : {};
+  const projectMatch = projectScope.ownerIds
+    ? {
+        $or: [
+          { projectManagerId: { $in: projectScope.ownerIds } },
+          { 'teamMembers.employeeId': { $in: projectScope.ownerIds } },
+        ],
+      }
+    : {};
+
+  const [leads, clients, deals, tasks, projects, employees] = await Promise.all([
+    leadScope.allowed
+      ? LeadModel.find({
+          isDeleted: false,
+          ...leadMatch,
+          $or: [
+            { companyName: regex },
+            { contactName: regex },
+            { leadCode: regex },
+            { workEmail: regex },
+          ],
+        })
+          .sort({ updatedAt: -1 })
+          .limit(4)
+          .select('companyName leadCode status')
+          .lean()
+      : Promise.resolve([]),
+    clientScope.allowed
+      ? ClientModel.find({
+          isDeleted: false,
+          ...clientMatch,
+          $or: [{ companyName: regex }, { clientCode: regex }, { industry: regex }],
+        })
+          .sort({ updatedAt: -1 })
+          .limit(4)
+          .select('companyName clientCode accountType')
+          .lean()
+      : Promise.resolve([]),
+    dealScope.allowed
+      ? DealModel.find({
+          isDeleted: false,
+          ...dealMatch,
+          $or: [{ title: regex }, { dealCode: regex }, { companyName: regex }],
+        })
+          .sort({ updatedAt: -1 })
+          .limit(4)
+          .select('title dealCode stage')
+          .lean()
+      : Promise.resolve([]),
+    taskScope.allowed
+      ? TaskModel.find({
+          isDeleted: false,
+          ...taskMatch,
+          $or: [{ title: regex }, { taskCode: regex }],
+        })
+          .sort({ updatedAt: -1 })
+          .limit(4)
+          .select('title taskCode status')
+          .lean()
+      : Promise.resolve([]),
+    projectScope.allowed
+      ? ProjectModel.find({
+          isDeleted: false,
+          ...projectMatch,
+          $or: [{ title: regex }, { projectCode: regex }, { clientName: regex }],
+        })
+          .sort({ updatedAt: -1 })
+          .limit(4)
+          .select('title projectCode status')
+          .lean()
+      : Promise.resolve([]),
+    canViewEmployees
+      ? EmployeeModel.find({
+          isDeleted: false,
+          $or: [
+            { fullName: regex },
+            { employeeCode: regex },
+            { workEmail: regex },
+            { designation: regex },
+          ],
+        })
+          .sort({ fullName: 1 })
+          .limit(4)
+          .select('fullName employeeCode designation department')
+          .lean()
+      : Promise.resolve([]),
+  ]);
+
+  const results: GlobalSearchResultItem[] = [
+    ...leads.map((l: any) => ({
+      id: l._id.toString(),
+      type: 'lead' as const,
+      title: l.companyName,
+      subtitle: `${l.leadCode || 'Lead'} • ${l.status}`,
+      href: `/leads/${l._id.toString()}`,
+    })),
+    ...clients.map((c: any) => ({
+      id: c._id.toString(),
+      type: 'client' as const,
+      title: c.companyName,
+      subtitle: `${c.clientCode || 'Client'} • ${c.accountType}`,
+      href: `/clients/${c._id.toString()}`,
+    })),
+    ...deals.map((d: any) => ({
+      id: d._id.toString(),
+      type: 'deal' as const,
+      title: d.title,
+      subtitle: `${d.dealCode || 'Deal'} • ${d.stage}`,
+      href: `/deals/${d._id.toString()}`,
+    })),
+    ...tasks.map((t: any) => ({
+      id: t._id.toString(),
+      type: 'task' as const,
+      title: t.title,
+      subtitle: `${t.taskCode || 'Task'} • ${t.status}`,
+      href: `/tasks/${t._id.toString()}`,
+    })),
+    ...projects.map((p: any) => ({
+      id: p._id.toString(),
+      type: 'project' as const,
+      title: p.title,
+      subtitle: `${p.projectCode || 'Project'} • ${p.status}`,
+      href: `/projects/${p._id.toString()}`,
+    })),
+    ...employees.map((e: any) => ({
+      id: e._id.toString(),
+      type: 'employee' as const,
+      title: e.fullName,
+      subtitle: `${e.employeeCode || 'Staff'} • ${e.designation || e.department || ''}`,
+      href: `/team/${e._id.toString()}`,
+    })),
+  ];
+
+  return { query: trimmed, results };
 }

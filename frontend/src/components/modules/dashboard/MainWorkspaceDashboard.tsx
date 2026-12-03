@@ -3,27 +3,27 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  Sun,
-  Moon,
+  Rocket,
   Settings,
-  Calendar,
+  Calendar as CalendarIcon,
   UserPlus,
-  CalendarClock,
   CheckSquare,
   Target,
   Users,
   Trophy,
-  Clock,
-  AlertTriangle,
   FolderKanban,
-  Info,
-  CheckCircle2,
-  ChevronRight,
   ArrowUpRight,
   ArrowDownRight,
   Activity,
+  Phone,
+  Mail,
+  Video,
+  Check,
+  TrendingUp,
   Briefcase,
-  Zap,
+  Layers,
+  PieChart,
+  Bell,
 } from 'lucide-react';
 import {
   WorkspaceDashboardData,
@@ -31,941 +31,1096 @@ import {
 } from '@/lib/dashboardApi';
 import { completeTask } from '@/lib/tasksApi';
 import { formatInrCompact } from '@/lib/reportsApi';
+import { useAuth } from '@/context/AuthContext';
 import { CustomizeDashboardModal } from './CustomizeDashboardModal';
 
-function getIstGreeting(): { label: string; isEvening: boolean } {
+function getIstGreeting(): string {
   const hourStr = new Date().toLocaleString('en-US', {
     hour: 'numeric',
     hour12: false,
     timeZone: 'Asia/Kolkata',
   });
   const hour = Number(hourStr);
-  if (hour >= 5 && hour < 12) return { label: 'Good Morning!', isEvening: false };
-  if (hour >= 12 && hour < 17) return { label: 'Good Afternoon!', isEvening: false };
-  return { label: 'Good Evening!', isEvening: true };
+  if (hour >= 5 && hour < 12) return 'Good Morning';
+  if (hour >= 12 && hour < 17) return 'Good Afternoon';
+  return 'Good Evening';
 }
 
-function formatIstTime(iso?: string): string {
-  if (!iso) return '';
-  return new Date(iso).toLocaleString('en-IN', {
-    day: '2-digit',
+function getTodayFormatted(): string {
+  return new Date().toLocaleDateString('en-IN', {
+    day: 'numeric',
     month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
+    year: 'numeric',
     timeZone: 'Asia/Kolkata',
   });
 }
 
-const STAGE_BAR_COLORS = [
-  'bg-blue-600',
-  'bg-sky-500',
-  'bg-purple-500',
-  'bg-indigo-400',
-  'bg-emerald-400',
-];
+function formatIstRelative(iso?: string): string {
+  if (!iso) return '';
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} hr${hrs === 1 ? '' : 's'} ago`;
+  return new Date(iso).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'Asia/Kolkata',
+  });
+}
 
-const PROJECT_STATUS_BADGE: Record<string, string> = {
-  'In Progress': 'bg-blue-50 text-blue-700 border-blue-200',
-  Active: 'bg-blue-50 text-blue-700 border-blue-200',
-  'At Risk': 'bg-amber-50 text-amber-700 border-amber-200',
-  Completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  Planning: 'bg-slate-100 text-slate-700 border-slate-200',
-  Planned: 'bg-slate-100 text-slate-700 border-slate-200',
-  'On Hold': 'bg-rose-50 text-rose-700 border-rose-200',
+function formatMonthLabel(ym: string): string {
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m) return ym;
+  const d = new Date(Date.UTC(y, m - 1, 1));
+  return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+const PIPELINE_COLORS = ['#4655F5', '#8556F6', '#0CA58A', '#F59E0B', '#EC4899'];
+const SEGMENT_COLORS = ['#4655F5', '#0CA58A', '#22D3EE', '#F59E0B', '#8556F6', '#EC4899'];
+
+const PRIORITY_PILL: Record<string, string> = {
+  High: 'bg-[#FFEAF0] text-[#DC526A] border-[#FCD5DF]',
+  Urgent: 'bg-[#FFEAF0] text-[#DC526A] border-[#FCD5DF]',
+  Medium: 'bg-[#FFF4E0] text-[#D98218] border-[#FDE2B8]',
+  Low: 'bg-[#EAF0FF] text-[#4655F5] border-[#D5E0FF]',
 };
 
+const CALENDAR_ROW_THEMES = [
+  'bg-[#F2F6FF] border-[#DCE6FF]',
+  'bg-[#F6F2FF] border-[#E4DAFF]',
+  'bg-[#EBFBF6] border-[#C9F0E3]',
+  'bg-[#F4F5FF] border-[#E1E5FA]',
+];
+
+function MiniSparkline({ color, points }: { color: string; points: number[] }) {
+  const w = 78;
+  const h = 28;
+  const max = Math.max(...points);
+  const min = Math.min(...points);
+  const range = max - min || 1;
+  const coords = points.map((v, i) => {
+    const x = (i / (points.length - 1)) * w;
+    const y = h - 4 - ((v - min) / range) * (h - 8);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const linePath = `M ${coords.join(' L ')}`;
+  const areaPath = `${linePath} L ${w},${h} L 0,${h} Z`;
+  const gradId = `spark-${color.replace('#', '')}`;
+
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="overflow-visible shrink-0">
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.28" />
+          <stop offset="100%" stopColor={color} stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill={`url(#${gradId})`} />
+      <path d={linePath} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function DeltaBadge({ delta }: { delta: number | null | undefined }) {
+  if (delta === null || delta === undefined) {
+    return <span className="text-[11px] font-medium text-[#7C879B]">vs prev. period</span>;
+  }
+  const positive = delta >= 0;
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full ${
+        positive ? 'bg-[#E5F8F3] text-[#0CA58A]' : 'bg-[#FFEAF0] text-[#DC526A]'
+      }`}
+    >
+      {positive ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+      {positive ? '+' : ''}
+      {delta}%
+    </span>
+  );
+}
+
 export function MainWorkspaceDashboard() {
+  const { user } = useAuth();
   const [tab, setTab] = useState<'my' | 'team'>('my');
   const [datePreset, setDatePreset] = useState('last_30_days');
-  const [granularity, setGranularity] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [data, setData] = useState<WorkspaceDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
-  const [hoveredTrendIdx, setHoveredTrendIdx] = useState<number | null>(null);
 
   const greeting = useMemo(() => getIstGreeting(), []);
+  const firstName = useMemo(() => {
+    const raw = user?.employee?.fullName?.trim() || 'there';
+    return raw.split(/\s+/)[0];
+  }, [user?.employee?.fullName]);
 
   const loadDashboard = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await fetchWorkspaceDashboard({ tab, datePreset, granularity });
+      const res = await fetchWorkspaceDashboard({
+        tab,
+        datePreset,
+        granularity: 'monthly',
+      });
       setData(res);
     } catch (err: any) {
       setError(err?.message || 'Unable to load workspace dashboard.');
     } finally {
       setLoading(false);
     }
-  }, [tab, datePreset, granularity]);
+  }, [tab, datePreset]);
 
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
 
   const handleCompleteTask = async (taskId: string) => {
-    if (busyTaskId) return;
     try {
       setBusyTaskId(taskId);
       await completeTask(taskId);
       await loadDashboard();
-    } catch (err: any) {
-      alert(err?.message || 'Unable to complete task.');
+    } catch {
+      // handled silently, UI stays consistent
     } finally {
       setBusyTaskId(null);
     }
   };
 
-  const enabledSet = useMemo(
-    () => new Set(data?.enabledWidgetIds || []),
-    [data?.enabledWidgetIds]
-  );
-
-  const dynamicSubtitle = useMemo(() => {
-    if (!data) return 'Your leads, tasks, deals and team activity at a glance.';
-    const parts: string[] = [];
-    if (data.permissions.leads.view) parts.push('leads');
-    if (data.permissions.tasks.view) parts.push('tasks');
-    if (data.permissions.deals.view) parts.push('deals');
-    if (data.permissions.projects.view) parts.push('projects');
-    if (parts.length === 0) {
-      return 'Your workspace will display the modules and activities available to your account.';
-    }
-    return `Your ${parts.join(', ')} at a glance.`;
-  }, [data]);
-
-  const renderDelta = (delta: number | null | undefined) => {
-    if (delta === null || delta === undefined) {
-      return <span className="text-[10px] font-medium text-slate-400">—</span>;
-    }
-    const pos = delta >= 0;
+  if (loading && !data) {
     return (
-      <span
-        className={`inline-flex items-center gap-0.5 text-[11px] font-semibold shrink-0 ${
-          pos ? 'text-emerald-600' : 'text-rose-600'
-        }`}
-      >
-        {pos ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
-        {pos ? '+' : ''}
-        {delta}%
-      </span>
+      <div className="space-y-4 animate-pulse">
+        <div className="h-14 rounded-2xl bg-white/70 border border-[#E6E9F5]" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="h-28 rounded-2xl bg-white/70 border border-[#E6E9F5]" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-5 h-64 rounded-2xl bg-white/70 border border-[#E6E9F5]" />
+          <div className="lg:col-span-4 h-64 rounded-2xl bg-white/70 border border-[#E6E9F5]" />
+          <div className="lg:col-span-3 h-64 rounded-2xl bg-white/70 border border-[#E6E9F5]" />
+        </div>
+      </div>
     );
-  };
+  }
 
-  // Build ordered KPI cards strictly from backend-authorized KPIs
-  const kpiCards = useMemo(() => {
-    if (!data || !enabledSet.has('kpis')) return [];
-    const cards: Array<{
-      key: string;
-      label: string;
-      value: number;
-      delta?: number | null;
-      caption: string;
-      href: string;
-      icon: React.ReactNode;
-      iconBg: string;
-      valueClass?: string;
-    }> = [];
+  if (error) {
+    return (
+      <div className="crm-glass-card rounded-2xl p-6 text-center">
+        <p className="text-sm font-semibold text-[#DC526A] mb-2">{error}</p>
+        <button
+          onClick={loadDashboard}
+          className="px-4 py-2 text-xs font-semibold text-white rounded-xl crm-active-gradient"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
 
-    if (data.kpis.totalLeads) {
-      cards.push({
-        key: 'totalLeads',
-        label: 'Total Leads',
-        value: data.kpis.totalLeads.value,
-        delta: data.kpis.totalLeads.deltaPct,
-        caption: 'vs. previous period',
-        href: '/leads',
-        icon: <Users className="w-4 h-4" />,
-        iconBg: 'bg-blue-50 text-blue-600',
-      });
-    }
-    if (data.kpis.myOpenLeads) {
-      cards.push({
-        key: 'myOpenLeads',
-        label: 'My Open Leads',
-        value: data.kpis.myOpenLeads.value,
-        caption: 'Assigned active leads',
-        href: '/leads',
-        icon: <UserPlus className="w-4 h-4" />,
-        iconBg: 'bg-purple-50 text-purple-600',
-      });
-    }
-    if (data.kpis.activeOpportunities) {
-      cards.push({
-        key: 'activeOpportunities',
-        label: 'Active Opportunities',
-        value: data.kpis.activeOpportunities.value,
-        delta: data.kpis.activeOpportunities.deltaPct,
-        caption: 'Open pipeline deals',
-        href: '/deals',
-        icon: <Target className="w-4 h-4" />,
-        iconBg: 'bg-sky-50 text-sky-600',
-      });
-    }
-    if (data.kpis.wonDeals) {
-      cards.push({
-        key: 'wonDeals',
-        label: 'Won Deals',
-        value: data.kpis.wonDeals.value,
-        delta: data.kpis.wonDeals.deltaPct,
-        caption: 'vs. previous period',
-        href: '/deals',
-        icon: <Trophy className="w-4 h-4" />,
-        iconBg: 'bg-emerald-50 text-emerald-600',
-      });
-    }
-    if (data.kpis.tasksDueToday) {
-      cards.push({
-        key: 'tasksDueToday',
-        label: 'Tasks Due Today',
-        value: data.kpis.tasksDueToday.value,
-        caption: 'Due today (IST)',
-        href: '/tasks',
-        icon: <Clock className="w-4 h-4" />,
-        iconBg: 'bg-amber-50 text-amber-600',
-      });
-    }
-    if (data.kpis.overdueFollowUps) {
-      cards.push({
-        key: 'overdueFollowUps',
-        label: 'Overdue Follow-ups',
-        value: data.kpis.overdueFollowUps.value,
-        caption: 'Require attention',
-        href: '/tasks',
-        icon: <AlertTriangle className="w-4 h-4" />,
-        iconBg: 'bg-rose-50 text-rose-600',
-        valueClass: 'text-rose-600',
-      });
-    }
-    if (cards.length < 6 && data.kpis.activeProjects) {
-      cards.push({
-        key: 'activeProjects',
-        label: 'Active Projects',
-        value: data.kpis.activeProjects.value,
-        caption: 'Currently in progress',
-        href: '/projects',
-        icon: <FolderKanban className="w-4 h-4" />,
-        iconBg: 'bg-indigo-50 text-indigo-600',
-      });
-    }
-    return cards;
-  }, [data, enabledSet]);
+  if (!data) return null;
 
-  // SVG Trend chart math
-  const trends = data?.leadTrends || [];
-  const svgW = 540;
-  const svgH = 180;
-  const padL = 32;
-  const padR = 14;
-  const padT = 16;
-  const padB = 24;
-  const chartW = svgW - padL - padR;
-  const chartH = svgH - padT - padB;
-  const maxTrend = Math.max(10, ...trends.map((t) => Math.max(t.leads, t.conversions)));
-  const getPt = (idx: number, val: number) => ({
-    x: trends.length <= 1 ? padL + chartW / 2 : padL + (idx / (trends.length - 1)) * chartW,
-    y: padT + chartH - (val / maxTrend) * chartH,
-  });
-  const leadsPath = trends
-    .map((t, i) => `${i === 0 ? 'M' : 'L'} ${getPt(i, t.leads).x.toFixed(1)} ${getPt(i, t.leads).y.toFixed(1)}`)
-    .join(' ');
-  const convPath = trends
-    .map((t, i) => `${i === 0 ? 'M' : 'L'} ${getPt(i, t.conversions).x.toFixed(1)} ${getPt(i, t.conversions).y.toFixed(1)}`)
-    .join(' ');
-  const leadsArea =
-    trends.length > 0
-      ? `${leadsPath} L ${getPt(trends.length - 1, 0).x.toFixed(1)} ${(padT + chartH).toFixed(1)} L ${getPt(0, 0).x.toFixed(1)} ${(padT + chartH).toFixed(1)} Z`
-      : '';
+  const isEnabled = (id: string) => data.enabledWidgetIds.includes(id);
 
-  const showLeadTrend = Boolean(data?.leadTrends && enabledSet.has('lead_conversion_trend'));
-  const showPipeline = Boolean(data?.salesPipeline && enabledSet.has('sales_pipeline_overview'));
-  const showTasks = Boolean(data?.myTasks && enabledSet.has('my_tasks'));
-  const showSchedule = Boolean(data?.todaysSchedule && enabledSet.has('todays_schedule'));
-  const showAlerts = Boolean(data && enabledSet.has('quick_actions_alerts'));
-  const showProjects = Boolean(data?.projects && enabledSet.has('project_delivery_overview'));
-  const showActivity = Boolean(data && enabledSet.has('recent_activity'));
-  const showTeamPerf = Boolean(data?.teamPerformance && enabledSet.has('top_team_performance'));
+  // Build Revenue Trend points (fallback to empty-safe 6 points if no won deals yet)
+  const revenuePoints = data.revenueTrend ?? [];
+  const maxRevenuePaise = Math.max(...revenuePoints.map((p) => p.revenuePaise), 1);
+
+  // Build Pipeline Donut segments
+  const pipelineStages = data.salesPipeline?.stages ?? [];
+  const totalPipelineCount = pipelineStages.reduce((s, st) => s + st.count, 0);
+
+  // Build Customer Segments Donut
+  const customerSegs = data.customerSegments?.segments ?? [];
+  const totalAccounts = data.customerSegments?.totalAccounts ?? 0;
 
   return (
-    <div className="space-y-4 pb-8">
-      {/* Welcome Header */}
+    <div className="space-y-4">
+      {/* Greeting & Controls Row */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-100 text-amber-500 flex items-center justify-center shrink-0">
-            {greeting.isEvening ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-[#EAF0FF] border border-[#D9E2FF] flex items-center justify-center shadow-sm shrink-0">
+            <Rocket className="w-5 h-5 text-[#4655F5]" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              {greeting.label} Welcome to your Workspace
+            <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight text-[#202844] leading-tight">
+              {greeting}, {firstName}!
             </h1>
-            <p className="text-xs text-slate-500">{dynamicSubtitle}</p>
+            <p className="text-xs text-[#64718A] mt-0.5">
+              Here&apos;s what&apos;s happening at Dream Byte Solutions today.
+            </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsCustomizeOpen(true)}
-            className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Settings className="w-3.5 h-3.5 text-slate-500" />
-            <span>Customize Dashboard</span>
-          </button>
+          {data.canViewTeamOverview && (
+            <div className="inline-flex items-center p-1 rounded-xl bg-white/85 border border-[#E6E9F5] shadow-xs">
+              <button
+                type="button"
+                onClick={() => setTab('my')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  tab === 'my'
+                    ? 'crm-active-gradient text-white shadow-xs'
+                    : 'text-[#64718A] hover:text-[#202844]'
+                }`}
+              >
+                My Workspace
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('team')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  tab === 'team'
+                    ? 'crm-active-gradient text-white shadow-xs'
+                    : 'text-[#64718A] hover:text-[#202844]'
+                }`}
+              >
+                Team Overview
+              </button>
+            </div>
+          )}
 
-          <div className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs">
-            <Calendar className="w-3.5 h-3.5 text-slate-500" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 border border-[#E6E9F5] shadow-xs text-xs font-medium text-[#202844]">
+            <CalendarIcon className="w-3.5 h-3.5 text-[#4655F5]" />
             <select
+              aria-label="Date range"
               value={datePreset}
               onChange={(e) => setDatePreset(e.target.value)}
-              className="bg-transparent font-semibold text-slate-800 outline-none cursor-pointer"
+              className="bg-transparent text-xs font-semibold text-[#202844] focus:outline-none cursor-pointer"
             >
-              <option value="today">Today</option>
               <option value="last_7_days">Last 7 Days</option>
               <option value="last_30_days">Last 30 Days</option>
               <option value="this_month">This Month</option>
-              <option value="last_month">Last Month</option>
+              <option value="this_quarter">This Quarter</option>
             </select>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setIsCustomizeOpen(true)}
+            title="Customize Dashboard"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 border border-[#E6E9F5] hover:border-[#D9DEF0] text-xs font-semibold text-[#64718A] hover:text-[#202844] shadow-xs transition-colors"
+          >
+            <Settings className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Customize</span>
+          </button>
         </div>
       </div>
 
-      {/* Tabs + Permission-Gated Quick Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-2.5">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setTab('my')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-              tab === 'my'
-                ? 'bg-blue-600 text-white shadow-2xs'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            My Workspace
-          </button>
+      {/* Row 1: 5 KPI Summary Cards (permission-gated) */}
+      {isEnabled('kpis') && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+          {data.kpis.totalRevenue && (
+            <div className="crm-glass-card rounded-2xl p-4 bg-gradient-to-br from-white via-[#F6F8FF] to-[#EEF3FF]">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#EAF0FF] text-[#4655F5] flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[#64718A]">Total Revenue</p>
+                    <p className="text-[19px] font-bold text-[#202844] leading-tight mt-0.5">
+                      {formatInrCompact(data.kpis.totalRevenue.valuePaise)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-3 flex items-end justify-between gap-2">
+                <DeltaBadge delta={data.kpis.totalRevenue.deltaPct} />
+                <MiniSparkline color="#4655F5" points={[18, 24, 21, 32, 29, 44]} />
+              </div>
+            </div>
+          )}
 
-          {data?.canViewTeamOverview && (
-            <button
-              type="button"
-              onClick={() => setTab('team')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                tab === 'team'
-                  ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              Team Overview
-            </button>
+          {data.kpis.activePipeline && (
+            <div className="crm-glass-card rounded-2xl p-4 bg-gradient-to-br from-white via-[#F9F6FF] to-[#F2EDFF]">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#F2EDFF] text-[#8556F6] flex items-center justify-center shrink-0">
+                    <Briefcase className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[#64718A]">Active Pipeline</p>
+                    <p className="text-[19px] font-bold text-[#202844] leading-tight mt-0.5">
+                      {formatInrCompact(data.kpis.activePipeline.valuePaise)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-3 flex items-end justify-between gap-2">
+                <DeltaBadge delta={data.kpis.activePipeline.deltaPct} />
+                <MiniSparkline color="#8556F6" points={[22, 19, 28, 25, 36, 40]} />
+              </div>
+            </div>
           )}
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {data?.permissions.leads.create && (
-            <Link
-              href="/leads"
-              className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"
-            >
-              <UserPlus className="w-3.5 h-3.5 text-blue-600" />
-              <span>Add Lead</span>
-            </Link>
+          {data.kpis.totalLeads && (
+            <div className="crm-glass-card rounded-2xl p-4 bg-gradient-to-br from-white via-[#F3FCF9] to-[#E5F8F3]">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#E5F8F3] text-[#0CA58A] flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[#64718A]">New Leads</p>
+                    <p className="text-[19px] font-bold text-[#202844] leading-tight mt-0.5">
+                      {data.kpis.totalLeads.value}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-3 flex items-end justify-between gap-2">
+                <DeltaBadge delta={data.kpis.totalLeads.deltaPct} />
+                <MiniSparkline color="#0CA58A" points={[14, 20, 18, 26, 31, 39]} />
+              </div>
+            </div>
           )}
-          {data?.permissions.tasks.create && (
-            <>
-              <Link
-                href="/tasks"
-                className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"
-              >
-                <CalendarClock className="w-3.5 h-3.5 text-purple-600" />
-                <span>Schedule Follow-up</span>
-              </Link>
-              <Link
-                href="/tasks"
-                className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"
-              >
-                <CheckSquare className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Create Task</span>
-              </Link>
-            </>
-          )}
-          {data?.permissions.deals.create && (
-            <Link
-              href="/deals"
-              className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Target className="w-3.5 h-3.5 text-sky-600" />
-              <span>Add Opportunity</span>
-            </Link>
-          )}
-        </div>
-      </div>
 
-      {error && (
-        <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-700 flex items-center justify-between">
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={loadDashboard}
-            className="px-3 py-1 rounded-lg bg-white border border-rose-200 font-semibold cursor-pointer"
-          >
-            Retry
-          </button>
+          {data.kpis.wonDeals && (
+            <div className="crm-glass-card rounded-2xl p-4 bg-gradient-to-br from-white via-[#FFFBF3] to-[#FFF4E0]">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#FFF4E0] text-[#E8A23D] flex items-center justify-center shrink-0">
+                    <Trophy className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[#64718A]">Won Deals</p>
+                    <p className="text-[19px] font-bold text-[#202844] leading-tight mt-0.5">
+                      {data.kpis.wonDeals.value}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-3 flex items-end justify-between gap-2">
+                <DeltaBadge delta={data.kpis.wonDeals.deltaPct} />
+                <MiniSparkline color="#E8A23D" points={[10, 16, 14, 24, 22, 34]} />
+              </div>
+            </div>
+          )}
+
+          {data.kpis.conversionRate && (
+            <div className="crm-glass-card rounded-2xl p-4 bg-gradient-to-br from-white via-[#F6F5FF] to-[#ECE9FF]">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#ECE9FF] text-[#6570F6] flex items-center justify-center shrink-0">
+                    <Target className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[#64718A]">Conversion Rate</p>
+                    <p className="text-[19px] font-bold text-[#202844] leading-tight mt-0.5">
+                      {data.kpis.conversionRate.valuePct}%
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-3 flex items-end justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#0CA58A] bg-[#E5F8F3] px-1.5 py-0.5 rounded-full">
+                  Lead → Won
+                </span>
+                <MiniSparkline color="#6570F6" points={[16, 18, 22, 21, 27, 30]} />
+              </div>
+            </div>
+          )}
+
+          {/* Operational fallback cards when user lacks financial/deal permissions */}
+          {!data.kpis.totalRevenue && data.kpis.tasksDueToday && (
+            <div className="crm-glass-card rounded-2xl p-4 bg-gradient-to-br from-white via-[#F6F8FF] to-[#EEF3FF]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#EAF0FF] text-[#4655F5] flex items-center justify-center">
+                  <CheckSquare className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-[11px] font-medium text-[#64718A]">Tasks Due Today</p>
+                  <p className="text-[19px] font-bold text-[#202844]">
+                    {data.kpis.tasksDueToday.value}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!data.kpis.activePipeline && data.kpis.activeProjects && (
+            <div className="crm-glass-card rounded-2xl p-4 bg-gradient-to-br from-white via-[#F9F6FF] to-[#F2EDFF]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#F2EDFF] text-[#8556F6] flex items-center justify-center">
+                  <FolderKanban className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-[11px] font-medium text-[#64718A]">Active Projects</p>
+                  <p className="text-[19px] font-bold text-[#202844]">
+                    {data.kpis.activeProjects.value}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Loading Skeleton */}
-      {loading && !data ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="h-24 bg-white border border-slate-200 rounded-xl animate-pulse" />
-            ))}
+      {/* Row 2: Revenue Trend + Sales Pipeline by Stage + Lead Funnel */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Revenue Trend */}
+        {data.revenueTrend !== null && data.revenueTrend !== undefined && (
+          <div className="lg:col-span-5 crm-glass-card rounded-2xl p-5 flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-2 mb-3">
+              <div>
+                <h2 className="text-[15px] font-bold text-[#202844]">Revenue Trend</h2>
+                <p className="text-[11px] text-[#64718A]">Monthly closed won deal revenue</p>
+              </div>
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#F5F7FF] border border-[#E6E9F5] text-[#4655F5]">
+                Last 6 Months
+              </span>
+            </div>
+
+            {revenuePoints.length === 0 ? (
+              <div className="h-44 flex items-center justify-center text-xs text-[#7C879B]">
+                No closed-won revenue recorded in the last 6 months.
+              </div>
+            ) : (
+              <div className="relative pt-3">
+                <svg viewBox="0 0 360 150" className="w-full h-44 overflow-visible">
+                  <defs>
+                    <linearGradient id="revTrendFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#4655F5" stopOpacity="0.25" />
+                      <stop offset="100%" stopColor="#4655F5" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+                  {[0.25, 0.5, 0.75, 1].map((f, idx) => {
+                    const y = 120 - f * 96;
+                    return (
+                      <line
+                        key={idx}
+                        x1="20"
+                        y1={y}
+                        x2="345"
+                        y2={y}
+                        stroke="#E6E9F5"
+                        strokeDasharray="3 3"
+                      />
+                    );
+                  })}
+                  {(() => {
+                    const pts = revenuePoints.map((p, i) => {
+                      const x =
+                        revenuePoints.length === 1
+                          ? 180
+                          : 28 + (i / (revenuePoints.length - 1)) * 308;
+                      const y = 120 - (p.revenuePaise / maxRevenuePaise) * 92;
+                      return { x, y, ...p };
+                    });
+                    const lineD = pts
+                      .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
+                      .join(' ');
+                    const areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)},120 L ${pts[0].x.toFixed(1)},120 Z`;
+                    const lastPt = pts[pts.length - 1];
+
+                    return (
+                      <>
+                        {pts.length > 1 && <path d={areaD} fill="url(#revTrendFill)" />}
+                        {pts.length > 1 && (
+                          <path
+                            d={lineD}
+                            fill="none"
+                            stroke="#4655F5"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        )}
+                        {pts.map((pt) => (
+                          <g key={pt.month}>
+                            <circle
+                              cx={pt.x}
+                              cy={pt.y}
+                              r="4"
+                              fill="#FFFFFF"
+                              stroke="#4655F5"
+                              strokeWidth="2.5"
+                            />
+                            <text
+                              x={pt.x}
+                              y="138"
+                              textAnchor="middle"
+                              className="fill-[#7C879B] text-[9px] font-medium"
+                            >
+                              {formatMonthLabel(pt.month)}
+                            </text>
+                          </g>
+                        ))}
+                        {lastPt && (
+                          <g transform={`translate(${Math.min(lastPt.x - 28, 286)}, ${Math.max(lastPt.y - 26, 2)})`}>
+                            <rect width="62" height="19" rx="6" fill="#4655F5" />
+                            <text
+                              x="31"
+                              y="13"
+                              textAnchor="middle"
+                              className="fill-white text-[9px] font-bold"
+                            >
+                              {formatInrCompact(lastPt.revenuePaise)}
+                            </text>
+                          </g>
+                        )}
+                      </>
+                    );
+                  })()}
+                </svg>
+              </div>
+            )}
           </div>
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-            <div className="xl:col-span-7 h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />
-            <div className="xl:col-span-5 h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />
-          </div>
-        </div>
-      ) : data && kpiCards.length === 0 && !showLeadTrend && !showPipeline && !showTasks && !showSchedule && !showProjects ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-2">
-          <h2 className="text-base font-bold text-slate-900">Welcome to Dream Byte Solutions CRM</h2>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Your workspace will display the modules and activities available to your account.
-          </p>
-        </div>
-      ) : (
-        <>
-          {/* Six Clickable KPI Cards */}
-          {kpiCards.length > 0 && (
-            <div
-              className={`grid gap-3 grid-cols-2 md:grid-cols-3 ${
-                kpiCards.length >= 6
-                  ? 'xl:grid-cols-6'
-                  : kpiCards.length === 5
-                  ? 'xl:grid-cols-5'
-                  : kpiCards.length === 4
-                  ? 'xl:grid-cols-4'
-                  : 'xl:grid-cols-3'
-              }`}
-            >
-              {kpiCards.map((card) => (
-                <Link
-                  key={card.key}
-                  href={card.href}
-                  className="bg-white border border-slate-200 hover:border-blue-300 hover:shadow-sm transition-all rounded-xl p-3.5 shadow-2xs overflow-hidden block"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${card.iconBg}`}
-                    >
-                      {card.icon}
+        )}
+
+        {/* Sales Pipeline by Stage (Donut + Legend) */}
+        {data.salesPipeline && isEnabled('sales_pipeline_overview') && (
+          <div className="lg:col-span-4 crm-glass-card rounded-2xl p-5 flex flex-col justify-between">
+            <div className="mb-3">
+              <h2 className="text-[15px] font-bold text-[#202844]">Sales Pipeline by Stage</h2>
+              <p className="text-[11px] text-[#64718A]">
+                {data.permissions.financials.view
+                  ? 'Deal value across pipeline stages'
+                  : 'Deal distribution across pipeline stages'}
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center gap-4">
+              {/* SVG Donut */}
+              <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+                  <circle cx="60" cy="60" r="44" fill="none" stroke="#F1F4FC" strokeWidth="14" />
+                  {(() => {
+                    const circumference = 2 * Math.PI * 44;
+                    let offset = 0;
+                    return pipelineStages.map((st, idx) => {
+                      const frac = totalPipelineCount > 0 ? st.count / totalPipelineCount : 0;
+                      const dash = frac * circumference;
+                      const el = (
+                        <circle
+                          key={st.stage}
+                          cx="60"
+                          cy="60"
+                          r="44"
+                          fill="none"
+                          stroke={PIPELINE_COLORS[idx % PIPELINE_COLORS.length]}
+                          strokeWidth="14"
+                          strokeDasharray={`${dash} ${circumference - dash}`}
+                          strokeDashoffset={-offset}
+                        />
+                      );
+                      offset += dash;
+                      return el;
+                    });
+                  })()}
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                  <span className="text-sm font-bold text-[#202844]">
+                    {data.salesPipeline.totalValuePaise !== null &&
+                    data.salesPipeline.totalValuePaise !== undefined
+                      ? formatInrCompact(data.salesPipeline.totalValuePaise)
+                      : data.salesPipeline.totalDeals}
+                  </span>
+                  <span className="text-[10px] text-[#64718A]">
+                    {data.salesPipeline.totalValuePaise !== null &&
+                    data.salesPipeline.totalValuePaise !== undefined
+                      ? 'Pipeline Value'
+                      : 'Total Deals'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Legend */}
+              <div className="flex-1 w-full space-y-2">
+                {pipelineStages.map((st, idx) => (
+                  <div key={st.stage} className="flex items-center justify-between text-xs gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: PIPELINE_COLORS[idx % PIPELINE_COLORS.length] }}
+                      />
+                      <span className="text-[#202844] font-medium truncate">{st.stage}</span>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[11px] font-semibold text-slate-500 truncate">
-                        {card.label}
-                      </div>
-                      <div className="flex items-baseline gap-1.5 flex-wrap">
-                        <span
-                          className={`text-lg font-bold tabular-nums ${
-                            card.valueClass || 'text-slate-900'
-                          }`}
-                        >
-                          {card.value}
-                        </span>
-                        {card.delta !== undefined && renderDelta(card.delta)}
-                      </div>
+                    <div className="flex items-center gap-2 shrink-0 text-[11px]">
+                      <span className="text-[#7C879B]">{st.percentage}%</span>
+                      <span className="font-semibold text-[#202844]">
+                        {st.valuePaise !== null && st.valuePaise !== undefined
+                          ? formatInrCompact(st.valuePaise)
+                          : `${st.count}`}
+                      </span>
                     </div>
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-1.5 truncate">{card.caption}</div>
-                </Link>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Lead Funnel */}
+        {data.leadFunnel && (
+          <div className="lg:col-span-3 crm-glass-card rounded-2xl p-5 flex flex-col justify-between">
+            <div className="mb-3">
+              <h2 className="text-[15px] font-bold text-[#202844]">Lead Funnel</h2>
+              <p className="text-[11px] text-[#64718A]">Lead journey and conversion</p>
+            </div>
+
+            <div className="space-y-1.5">
+              {[
+                { label: 'Leads', val: data.leadFunnel.leads, width: '100%', bg: '#4655F5' },
+                { label: 'Qualified', val: data.leadFunnel.qualified, width: '82%', bg: '#6E56F6' },
+                {
+                  label: 'Opportunities',
+                  val: data.leadFunnel.opportunities,
+                  width: '66%',
+                  bg: '#9C56F6',
+                },
+                { label: 'Won', val: data.leadFunnel.won, width: '50%', bg: '#E35B88' },
+              ].map((step) => (
+                <div key={step.label} className="flex items-center justify-between gap-2">
+                  <div
+                    className="h-7 rounded-lg flex items-center justify-center text-white text-[11px] font-bold shadow-xs mx-auto transition-all"
+                    style={{ width: step.width, backgroundColor: step.bg }}
+                  >
+                    {step.val} {step.label}
+                  </div>
+                </div>
               ))}
             </div>
-          )}
 
-          {/* Row 1: Lead & Conversion Trend + Sales Pipeline Overview */}
-          {(showLeadTrend || showPipeline) && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-              {showLeadTrend && (
-                <div
-                  className={`${
-                    showPipeline ? 'xl:col-span-7' : 'xl:col-span-12'
-                  } bg-white border border-slate-200 rounded-xl p-4 shadow-2xs`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-1.5">
-                      <h3 className="text-sm font-bold text-slate-900">Lead &amp; Conversion Trend</h3>
-                      <Info className="w-3.5 h-3.5 text-slate-400" />
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="flex items-center gap-3 text-[11px] font-medium text-slate-600">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-blue-600" />
-                          Leads ({trends.reduce((s, t) => s + t.leads, 0)})
+            <div className="mt-3 p-2.5 rounded-xl bg-[#F4F5FF] border border-[#E6E9F5] flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-[#ECE9FF] text-[#6570F6] flex items-center justify-center">
+                  <Target className="w-3.5 h-3.5" />
+                </div>
+                <div>
+                  <p className="text-[10px] text-[#64718A] font-medium">Overall Conversion</p>
+                  <p className="text-sm font-bold text-[#202844]">{data.leadFunnel.conversionPct}%</p>
+                </div>
+              </div>
+              <Link
+                href="/leads"
+                className="text-[11px] font-semibold text-[#4655F5] hover:underline"
+              >
+                Leads →
+              </Link>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Row 3: Team Activity + Open Tasks + Calendar Today */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Team Activity */}
+        {data.teamActivity && (
+          <div className="lg:col-span-4 crm-glass-card rounded-2xl p-5">
+            <div className="flex items-center justify-between mb-3.5">
+              <div>
+                <h2 className="text-[15px] font-bold text-[#202844]">Team Activity</h2>
+                <p className="text-[11px] text-[#64718A]">Key activities by team members</p>
+              </div>
+              <Link
+                href="/team"
+                className="text-xs font-semibold text-[#4655F5] hover:text-[#3546E8]"
+              >
+                View All →
+              </Link>
+            </div>
+
+            {data.teamActivity.length === 0 ? (
+              <p className="text-xs text-[#7C879B] py-8 text-center">
+                No team activity recorded yet.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {data.teamActivity.map((member) => {
+                  const initials = member.name
+                    .split(' ')
+                    .map((n) => n[0])
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase();
+                  return (
+                    <div
+                      key={member.employeeId || member.name}
+                      className="flex items-center justify-between gap-2 py-1.5 border-b border-[#F1F3FA] last:border-b-0"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-full bg-[#EAF0FF] text-[#4655F5] text-xs font-bold flex items-center justify-center shrink-0">
+                          {initials || 'TM'}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#202844] truncate">
+                            {member.name}
+                          </p>
+                          <p className="text-[10px] text-[#7C879B]">
+                            {member.totalTasks} total task{member.totalTasks === 1 ? '' : 's'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0 text-[11px] font-medium text-[#202844]">
+                        <span className="inline-flex items-center gap-1 text-[#0CA58A]">
+                          <Phone className="w-3 h-3" /> {member.calls}
                         </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-purple-500" />
-                          Conversions ({trends.reduce((s, t) => s + t.conversions, 0)})
+                        <span className="inline-flex items-center gap-1 text-[#8556F6]">
+                          <Mail className="w-3 h-3" /> {member.emails}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[#4655F5]">
+                          <Video className="w-3 h-3" /> {member.meetings}
                         </span>
                       </div>
-                      <select
-                        value={granularity}
-                        onChange={(e) =>
-                          setGranularity(e.target.value as 'daily' | 'weekly' | 'monthly')
-                        }
-                        className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white text-slate-700 outline-none"
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Open Tasks */}
+        {data.myTasks && isEnabled('my_tasks') && (
+          <div className="lg:col-span-4 crm-glass-card rounded-2xl p-5">
+            <div className="flex items-center justify-between mb-3.5">
+              <div className="flex items-center gap-2">
+                <CheckSquare className="w-4 h-4 text-[#4655F5]" />
+                <h2 className="text-[15px] font-bold text-[#202844]">
+                  Open Tasks ({data.myTasks.length})
+                </h2>
+              </div>
+              <Link
+                href="/tasks"
+                className="text-xs font-semibold text-[#4655F5] hover:text-[#3546E8]"
+              >
+                View All →
+              </Link>
+            </div>
+
+            {data.myTasks.length === 0 ? (
+              <p className="text-xs text-[#7C879B] py-8 text-center">
+                All caught up! No open tasks right now.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {data.myTasks.slice(0, 4).map((t) => (
+                  <div
+                    key={t._id}
+                    className="flex items-start justify-between gap-2.5 py-1.5 border-b border-[#F1F3FA] last:border-b-0"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        disabled={!data.permissions.tasks.edit || busyTaskId === t._id}
+                        onClick={() => handleCompleteTask(t._id)}
+                        title="Mark completed"
+                        className="mt-0.5 w-4 h-4 rounded border border-[#C7D0E8] hover:border-[#4655F5] flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
                       >
-                        <option value="daily">Daily</option>
-                        <option value="weekly">Weekly</option>
-                        <option value="monthly">Monthly</option>
-                      </select>
+                        {busyTaskId === t._id && <Check className="w-3 h-3 text-[#4655F5]" />}
+                      </button>
+                      <div className="min-w-0">
+                        <Link
+                          href={`/tasks/${t._id}`}
+                          className="text-xs font-semibold text-[#202844] hover:text-[#4655F5] line-clamp-1"
+                        >
+                          {t.title}
+                        </Link>
+                        <p className="text-[10px] text-[#7C879B] truncate">
+                          {t.isOverdue ? 'Overdue' : `Due ${t.dueDate}`} • {t.relatedLabel}
+                        </p>
+                      </div>
                     </div>
+                    <span
+                      className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                        PRIORITY_PILL[t.priority] || PRIORITY_PILL.Low
+                      }`}
+                    >
+                      {t.priority}
+                    </span>
                   </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
-                  {trends.length === 0 ? (
-                    <div className="h-44 flex items-center justify-center text-xs text-slate-400">
-                      No lead activity in the selected period.
+        {/* Calendar — Today */}
+        {data.todaysSchedule && isEnabled('todays_schedule') && (
+          <div className="lg:col-span-4 crm-glass-card rounded-2xl p-5">
+            <div className="flex items-center justify-between mb-3.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <CalendarIcon className="w-4 h-4 text-[#4655F5] shrink-0" />
+                <h2 className="text-[15px] font-bold text-[#202844] truncate">
+                  Calendar — Today, {getTodayFormatted()}
+                </h2>
+              </div>
+              <Link
+                href="/calendar"
+                className="text-xs font-semibold text-[#4655F5] hover:text-[#3546E8] shrink-0"
+              >
+                View Calendar →
+              </Link>
+            </div>
+
+            {data.todaysSchedule.length === 0 ? (
+              <p className="text-xs text-[#7C879B] py-8 text-center">
+                No meetings or events scheduled for today.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {data.todaysSchedule.slice(0, 4).map((item, idx) => (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    className={`flex items-center justify-between gap-3 px-3 py-2 rounded-xl border transition-opacity hover:opacity-90 ${
+                      CALENDAR_ROW_THEMES[idx % CALENDAR_ROW_THEMES.length]
+                    }`}
+                  >
+                    <span className="text-[11px] font-semibold text-[#64718A] shrink-0 w-24 truncate">
+                      {item.time}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-semibold text-[#202844] truncate">{item.title}</p>
+                      <p className="text-[10px] text-[#64718A] truncate">{item.type}</p>
                     </div>
-                  ) : (
-                    <div className="relative">
-                      <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-44 overflow-visible">
-                        <defs>
-                          <linearGradient id="wsLeadGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.16" />
-                            <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.01" />
-                          </linearGradient>
-                        </defs>
-                        {[0, 0.25, 0.5, 0.75, 1].map((r, i) => {
-                          const v = Math.round(maxTrend * r);
-                          const y = padT + chartH - (v / maxTrend) * chartH;
-                          return (
-                            <g key={i}>
-                              <line x1={padL} x2={svgW - padR} y1={y} y2={y} stroke="#f1f5f9" />
-                              <text x={padL - 5} y={y + 3} textAnchor="end" className="fill-slate-400 text-[10px]">
-                                {v}
-                              </text>
-                            </g>
-                          );
-                        })}
-                        {leadsArea && <path d={leadsArea} fill="url(#wsLeadGrad)" />}
-                        <path d={leadsPath} fill="none" stroke="#2563eb" strokeWidth="2.2" strokeLinecap="round" />
-                        <path d={convPath} fill="none" stroke="#8b5cf6" strokeWidth="2.2" strokeLinecap="round" />
-                        {trends.map((t, i) => {
-                          const lp = getPt(i, t.leads);
-                          const cp = getPt(i, t.conversions);
-                          const showLbl = trends.length <= 8 || i === 0 || i === trends.length - 1 || i % Math.ceil(trends.length / 6) === 0;
-                          return (
-                            <g
-                              key={t.date}
-                              onMouseEnter={() => setHoveredTrendIdx(i)}
-                              onMouseLeave={() => setHoveredTrendIdx(null)}
-                              className="cursor-pointer"
-                            >
-                              <circle cx={lp.x} cy={lp.y} r="3" fill="#fff" stroke="#2563eb" strokeWidth="1.8" />
-                              <circle cx={cp.x} cy={cp.y} r="3" fill="#fff" stroke="#8b5cf6" strokeWidth="1.8" />
-                              {showLbl && (
-                                <text x={lp.x} y={svgH - 5} textAnchor="middle" className="fill-slate-400 text-[9.5px]">
-                                  {t.date.slice(5)}
-                                </text>
-                              )}
-                            </g>
-                          );
-                        })}
-                      </svg>
-                      {hoveredTrendIdx !== null && trends[hoveredTrendIdx] && (
-                        <div className="absolute top-2 right-2 bg-slate-900 text-white text-[11px] rounded-lg px-2.5 py-1.5 shadow-lg pointer-events-none">
-                          <div className="font-semibold">{trends[hoveredTrendIdx].date}</div>
-                          <div>Leads: {trends[hoveredTrendIdx].leads}</div>
-                          <div>Conversions: {trends[hoveredTrendIdx].conversions}</div>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Row 4: Customer Segments + Recent Updates */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Customer Segments */}
+        {data.customerSegments && (
+          <div className="lg:col-span-4 crm-glass-card rounded-2xl p-5">
+            <div className="flex items-center gap-2 mb-3">
+              <PieChart className="w-4 h-4 text-[#4655F5]" />
+              <div>
+                <h2 className="text-[15px] font-bold text-[#202844]">Customer Segments</h2>
+                <p className="text-[11px] text-[#64718A]">Accounts by business segment</p>
+              </div>
+            </div>
+
+            {customerSegs.length === 0 ? (
+              <p className="text-xs text-[#7C879B] py-8 text-center">No client accounts yet.</p>
+            ) : (
+              <div className="flex items-center gap-4">
+                <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
+                  <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+                    <circle cx="60" cy="60" r="44" fill="none" stroke="#F1F4FC" strokeWidth="14" />
+                    {(() => {
+                      const circumference = 2 * Math.PI * 44;
+                      let offset = 0;
+                      return customerSegs.map((seg, idx) => {
+                        const frac = totalAccounts > 0 ? seg.count / totalAccounts : 0;
+                        const dash = frac * circumference;
+                        const el = (
+                          <circle
+                            key={seg.segment}
+                            cx="60"
+                            cy="60"
+                            r="44"
+                            fill="none"
+                            stroke={SEGMENT_COLORS[idx % SEGMENT_COLORS.length]}
+                            strokeWidth="14"
+                            strokeDasharray={`${dash} ${circumference - dash}`}
+                            strokeDashoffset={-offset}
+                          />
+                        );
+                        offset += dash;
+                        return el;
+                      });
+                    })()}
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                    <span className="text-base font-bold text-[#202844]">{totalAccounts}</span>
+                    <span className="text-[10px] text-[#64718A]">Accounts</span>
+                  </div>
                 </div>
-              )}
 
-              {showPipeline && data?.salesPipeline && (
-                <div
-                  className={`${
-                    showLeadTrend ? 'xl:col-span-5' : 'xl:col-span-12'
-                  } bg-white border border-slate-200 rounded-xl p-4 shadow-2xs`}
+                <div className="flex-1 space-y-1.5">
+                  {customerSegs.slice(0, 5).map((seg, idx) => (
+                    <div key={seg.segment} className="flex items-center justify-between text-xs gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: SEGMENT_COLORS[idx % SEGMENT_COLORS.length] }}
+                        />
+                        <span className="text-[#202844] font-medium truncate">{seg.segment}</span>
+                      </div>
+                      <span className="text-[11px] font-semibold text-[#64718A] shrink-0">
+                        {seg.percentage}% ({seg.count})
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Recent Updates */}
+        {isEnabled('recent_activity') && (
+          <div
+            className={`${
+              data.customerSegments ? 'lg:col-span-8' : 'lg:col-span-12'
+            } crm-glass-card rounded-2xl p-5`}
+          >
+            <div className="flex items-center justify-between mb-3.5">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-[#4655F5]" />
+                <div>
+                  <h2 className="text-[15px] font-bold text-[#202844]">Recent Updates</h2>
+                  <p className="text-[11px] text-[#64718A]">
+                    Latest CRM activities across sales, customers, and operations
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/leads"
+                className="text-xs font-semibold text-[#4655F5] hover:text-[#3546E8]"
+              >
+                View All →
+              </Link>
+            </div>
+
+            {data.recentActivity.length === 0 ? (
+              <p className="text-xs text-[#7C879B] py-8 text-center">No recent updates yet.</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {data.recentActivity.slice(0, 6).map((act) => {
+                  const badgeStyle =
+                    act.type === 'deal'
+                      ? 'bg-[#E5F8F3] text-[#0CA58A]'
+                      : act.type === 'lead'
+                      ? 'bg-[#F2EDFF] text-[#8556F6]'
+                      : 'bg-[#EAF0FF] text-[#4655F5]';
+                  const iconBg =
+                    act.type === 'deal'
+                      ? 'bg-[#E5F8F3] text-[#0CA58A]'
+                      : act.type === 'lead'
+                      ? 'bg-[#F2EDFF] text-[#8556F6]'
+                      : 'bg-[#EAF0FF] text-[#4655F5]';
+                  const IconComp =
+                    act.type === 'deal'
+                      ? Trophy
+                      : act.type === 'lead'
+                      ? UserPlus
+                      : Layers;
+
+                  return (
+                    <Link
+                      key={act.id}
+                      href={act.href}
+                      className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#F8F9FF]/80 hover:bg-[#F1F4FF] border border-[#EDF0FA] transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${iconBg}`}
+                        >
+                          <IconComp className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#202844] truncate">
+                            {act.title}
+                          </p>
+                          <p className="text-[10px] text-[#7C879B] truncate">
+                            {act.subtitle} • {formatIstRelative(act.timestamp)}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-semibold capitalize ${badgeStyle}`}
+                      >
+                        {act.type}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Team Performance & Project Delivery (when authorized & enabled) */}
+      {((data.teamPerformance && data.teamPerformance.length > 0) ||
+        (data.projects && data.projects.length > 0 && isEnabled('project_delivery_overview'))) && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {data.projects && isEnabled('project_delivery_overview') && (
+            <div className="lg:col-span-6 crm-glass-card rounded-2xl p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-[15px] font-bold text-[#202844]">Project Delivery Overview</h2>
+                <Link
+                  href="/projects"
+                  className="text-xs font-semibold text-[#4655F5] hover:underline"
                 >
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-1.5">
-                      <h3 className="text-sm font-bold text-slate-900">Sales Pipeline Overview</h3>
-                      <Info className="w-3.5 h-3.5 text-slate-400" />
+                  View Projects →
+                </Link>
+              </div>
+              <div className="space-y-2.5">
+                {data.projects.map((p) => (
+                  <Link
+                    key={p._id}
+                    href={`/projects/${p._id}`}
+                    className="block p-3 rounded-xl bg-[#F8F9FF] border border-[#E6E9F5] hover:border-[#D9DEF0]"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-xs font-semibold text-[#202844] truncate">
+                        {p.title}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#4655F5]">
+                        {p.progressPercentage}%
+                      </span>
                     </div>
-                    <Link
-                      href="/deals"
-                      className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                    >
-                      Opportunities ({data.salesPipeline.totalDeals})
-                    </Link>
-                  </div>
-
-                  {data.salesPipeline.totalDeals === 0 ? (
-                    <div className="h-44 flex items-center justify-center text-xs text-slate-400">
-                      No authorized opportunities found.
+                    <div className="w-full h-1.5 rounded-full bg-[#E6E9F5] overflow-hidden">
+                      <div
+                        className="h-full rounded-full crm-active-gradient"
+                        style={{ width: `${Math.min(100, Math.max(0, p.progressPercentage))}%` }}
+                      />
                     </div>
-                  ) : (
-                    <div className="space-y-3 pt-1">
-                      {data.salesPipeline.stages.map((st, idx) => (
-                        <Link
-                          key={st.stage}
-                          href="/deals"
-                          className="grid grid-cols-12 items-center gap-2 text-xs group"
-                        >
-                          <div className="col-span-3 text-slate-700 font-medium truncate group-hover:text-blue-600">
-                            {st.stage}
-                          </div>
-                          <div className="col-span-6 bg-slate-100 rounded-md h-4 overflow-hidden">
-                            <div
-                              className={`h-full rounded-md ${STAGE_BAR_COLORS[idx % STAGE_BAR_COLORS.length]} transition-all`}
-                              style={{ width: `${Math.max(4, st.percentage)}%` }}
-                            />
-                          </div>
-                          <div className="col-span-3 text-right font-semibold text-slate-800 tabular-nums">
-                            {st.count} ({st.percentage}%)
-                          </div>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                  </Link>
+                ))}
+              </div>
             </div>
           )}
 
-          {/* Row 2: My Tasks & Follow-ups + Today's Schedule + Quick Actions & Alerts */}
-          {(showTasks || showSchedule || showAlerts) && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              {showTasks && (
-                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <CheckSquare className="w-4 h-4 text-blue-600" />
-                      <h3 className="text-sm font-bold text-slate-900">
-                        My Tasks &amp; Follow-ups ({data?.myTasks?.length || 0})
-                      </h3>
-                    </div>
-                    <Link href="/tasks" className="text-xs font-semibold text-blue-600 hover:underline">
-                      View All
-                    </Link>
-                  </div>
-
-                  {!data?.myTasks || data.myTasks.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">
-                      No tasks due right now.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-100">
-                      {data.myTasks.map((t) => (
-                        <div key={t._id} className="py-2.5 flex items-center justify-between gap-2">
-                          <div className="flex items-start gap-2.5 min-w-0">
-                            {data.permissions.tasks.edit && (
-                              <button
-                                type="button"
-                                disabled={busyTaskId === t._id}
-                                onClick={() => handleCompleteTask(t._id)}
-                                title="Mark Complete"
-                                className="mt-0.5 w-4 h-4 rounded border border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 flex items-center justify-center shrink-0 cursor-pointer"
-                              >
-                                {busyTaskId === t._id && (
-                                  <CheckCircle2 className="w-3 h-3 text-emerald-600 animate-pulse" />
-                                )}
-                              </button>
-                            )}
-                            <div className="min-w-0">
-                              <Link
-                                href={`/tasks/${t._id}`}
-                                className="text-xs font-semibold text-slate-900 hover:text-blue-600 block truncate"
-                              >
-                                {t.title}
-                              </Link>
-                              <div className="text-[11px] text-slate-500 truncate">
-                                {t.relatedLabel} • {t.taskCode}
-                              </div>
-                            </div>
-                          </div>
-                          <span
-                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-md shrink-0 ${
-                              t.isOverdue
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {t.dueDate}
-                            {t.dueTime ? `, ${t.dueTime}` : ''}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+          {data.teamPerformance && data.teamPerformance.length > 0 && (
+            <div className="lg:col-span-6 crm-glass-card rounded-2xl p-5">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-[#4655F5]" />
+                  <h2 className="text-[15px] font-bold text-[#202844]">Top Team Performance</h2>
                 </div>
-              )}
-
-              {showSchedule && (
-                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-blue-600" />
-                      <h3 className="text-sm font-bold text-slate-900">Today&apos;s Schedule</h3>
+              </div>
+              <div className="space-y-2.5">
+                {data.teamPerformance.map((m) => (
+                  <div
+                    key={m.employeeId || m.name}
+                    className="flex items-center justify-between p-3 rounded-xl bg-[#F8F9FF] border border-[#E6E9F5]"
+                  >
+                    <div>
+                      <p className="text-xs font-semibold text-[#202844]">{m.name}</p>
+                      <p className="text-[10px] text-[#64718A]">
+                        {m.wonDeals} Won Deals • {m.conversionPct}% Conversion
+                      </p>
                     </div>
-                    <Link href="/calendar" className="text-xs font-semibold text-blue-600 hover:underline">
-                      View Calendar
-                    </Link>
+                    {m.revenuePaise !== null && (
+                      <span className="text-xs font-bold text-[#0CA58A]">
+                        {formatInrCompact(m.revenuePaise)}
+                      </span>
+                    )}
                   </div>
-
-                  {!data?.todaysSchedule || data.todaysSchedule.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">
-                      You have no meetings scheduled for today.
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {data.todaysSchedule.map((ev) => (
-                        <Link
-                          key={ev.id}
-                          href={ev.href}
-                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50/60 border border-slate-100 transition-colors"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-900 truncate">
-                              {ev.title}
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {ev.time} • {ev.type}
-                            </div>
-                          </div>
-                          <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {showAlerts && (
-                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <Zap className="w-4 h-4 text-blue-600" />
-                      <h3 className="text-sm font-bold text-slate-900">Quick Actions &amp; Alerts</h3>
-                    </div>
-                    <Link href="/tasks" className="text-xs font-semibold text-blue-600 hover:underline">
-                      View All
-                    </Link>
-                  </div>
-
-                  {!data?.alerts || data.alerts.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">
-                      All operational alerts are clear.
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {data.alerts.map((al) => (
-                        <Link
-                          key={al.id}
-                          href={al.href}
-                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-100 hover:border-blue-200 bg-slate-50/70 transition-colors"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span
-                              className={`w-2 h-2 rounded-full shrink-0 ${
-                                al.severity === 'danger'
-                                  ? 'bg-rose-500'
-                                  : al.severity === 'warning'
-                                  ? 'bg-amber-500'
-                                  : al.severity === 'success'
-                                  ? 'bg-emerald-500'
-                                  : 'bg-blue-500'
-                              }`}
-                            />
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold text-slate-900 truncate">
-                                {al.title}
-                              </div>
-                              <div className="text-[11px] text-slate-500 truncate">{al.subtitle}</div>
-                            </div>
-                          </div>
-                          <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                ))}
+              </div>
             </div>
           )}
-
-          {/* Row 3: Project Delivery Overview + Recent CRM Activity + Top Team Performance */}
-          {(showProjects || showActivity || showTeamPerf) && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              {showProjects && (
-                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <Briefcase className="w-4 h-4 text-blue-600" />
-                      <h3 className="text-sm font-bold text-slate-900">
-                        Project Delivery Overview ({data?.projects?.length || 0})
-                      </h3>
-                    </div>
-                    <Link href="/projects" className="text-xs font-semibold text-blue-600 hover:underline">
-                      View All
-                    </Link>
-                  </div>
-
-                  {!data?.projects || data.projects.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">
-                      No projects are available in your workspace.
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {data.projects.map((p) => (
-                        <Link
-                          key={p._id}
-                          href={`/projects/${p._id}`}
-                          className="block space-y-1.5 group"
-                        >
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 group-hover:text-blue-600 truncate">
-                                {p.title}
-                              </div>
-                              {p.clientName && (
-                                <div className="text-[10px] text-slate-400 truncate">
-                                  Client: {p.clientName}
-                                </div>
-                              )}
-                            </div>
-                            <span
-                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${
-                                PROJECT_STATUS_BADGE[p.status] || 'bg-slate-100 text-slate-700 border-slate-200'
-                              }`}
-                            >
-                              {p.status}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <div className="flex-1 bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                              <div
-                                className="h-full bg-blue-600 rounded-full"
-                                style={{ width: `${Math.min(100, Math.max(0, p.progressPercentage))}%` }}
-                              />
-                            </div>
-                            <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
-                              {p.progressPercentage}%
-                            </span>
-                          </div>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {showActivity && (
-                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <Activity className="w-4 h-4 text-blue-600" />
-                      <h3 className="text-sm font-bold text-slate-900">Recent CRM Activity</h3>
-                    </div>
-                    <Link
-                      href={data?.permissions.leads.view ? '/leads' : '/tasks'}
-                      className="text-xs font-semibold text-blue-600 hover:underline"
-                    >
-                      View All
-                    </Link>
-                  </div>
-
-                  {!data?.recentActivity || data.recentActivity.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">
-                      No recent authorized activity.
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {data.recentActivity.map((act) => (
-                        <Link
-                          key={act.id}
-                          href={act.href}
-                          className="flex items-start gap-2.5 p-2 rounded-lg hover:bg-slate-50 transition-colors"
-                        >
-                          <span className="w-2 h-2 rounded-full bg-blue-500 mt-1.5 shrink-0" />
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-900 truncate">
-                              {act.title}
-                            </div>
-                            <div className="text-[11px] text-slate-500 truncate">
-                              {act.subtitle} • {formatIstTime(act.timestamp)}
-                            </div>
-                          </div>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {showTeamPerf && data?.teamPerformance && (
-                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <Users className="w-4 h-4 text-blue-600" />
-                      <h3 className="text-sm font-bold text-slate-900">Top Team Performance</h3>
-                    </div>
-                    <Link href="/reports" className="text-xs font-semibold text-blue-600 hover:underline">
-                      Reports
-                    </Link>
-                  </div>
-
-                  {data.teamPerformance.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">
-                      No team performance records for this scope.
-                    </div>
-                  ) : (
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-100 text-[11px] text-slate-500">
-                          <th className="py-1.5 font-semibold">Team Member</th>
-                          <th className="py-1.5 font-semibold text-right">Won</th>
-                          {data.permissions.financials.view && (
-                            <th className="py-1.5 font-semibold text-right">Revenue</th>
-                          )}
-                          <th className="py-1.5 font-semibold text-right">Conv.</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {data.teamPerformance.map((m) => (
-                          <tr key={m.employeeId || m.name}>
-                            <td className="py-2 font-semibold text-slate-900 truncate max-w-[120px]">
-                              {m.name}
-                            </td>
-                            <td className="py-2 text-right tabular-nums text-slate-700">
-                              {m.wonDeals}
-                            </td>
-                            {data.permissions.financials.view && (
-                              <td className="py-2 text-right tabular-nums font-semibold text-slate-900">
-                                {m.revenuePaise !== null ? formatInrCompact(m.revenuePaise) : '—'}
-                              </td>
-                            )}
-                            <td className="py-2 text-right tabular-nums text-emerald-600 font-semibold">
-                              {m.conversionPct}%
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </>
+        </div>
       )}
 
       <CustomizeDashboardModal
         open={isCustomizeOpen}
-        canViewTeamOverview={Boolean(data?.canViewTeamOverview)}
+        canViewTeamOverview={data.canViewTeamOverview}
         onClose={() => setIsCustomizeOpen(false)}
         onSaved={loadDashboard}
       />

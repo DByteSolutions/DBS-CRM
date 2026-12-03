@@ -22,23 +22,61 @@ export interface WorkspaceDashboardData {
     tasks: { view: boolean; create: boolean; edit: boolean };
     projects: { view: boolean };
     calendar: { view: boolean };
+    clients?: { view: boolean };
     financials: { view: boolean };
   };
   eligibleWidgets: WorkspaceWidgetDef[];
   enabledWidgetIds: string[];
   kpis: {
+    totalRevenue?: {
+      valuePaise: number;
+      prevValuePaise: number;
+      deltaPct: number | null;
+    } | null;
+    activePipeline?: {
+      valuePaise: number;
+      dealCount: number;
+      deltaPct: number | null;
+    } | null;
     totalLeads: { value: number; deltaPct: number | null } | null;
     myOpenLeads: { value: number } | null;
     activeOpportunities: { value: number; deltaPct: number | null } | null;
     wonDeals: { value: number; deltaPct: number | null } | null;
+    conversionRate?: { valuePct: number } | null;
     tasksDueToday: { value: number } | null;
     overdueFollowUps: { value: number } | null;
     activeProjects: { value: number } | null;
   };
+  revenueTrend?: Array<{ month: string; revenuePaise: number }> | null;
+  leadFunnel?: {
+    leads: number;
+    qualified: number;
+    opportunities: number;
+    won: number;
+    conversionPct: number;
+  } | null;
+  customerSegments?: {
+    totalAccounts: number;
+    segments: Array<{ segment: string; count: number; percentage: number }>;
+  } | null;
+  teamActivity?: Array<{
+    employeeId: string;
+    name: string;
+    calls: number;
+    emails: number;
+    meetings: number;
+    totalTasks: number;
+  }> | null;
   leadTrends: Array<{ date: string; leads: number; conversions: number }> | null;
   salesPipeline: {
     totalDeals: number;
-    stages: Array<{ stage: string; count: number; percentage: number }>;
+    totalValuePaise?: number | null;
+    stages: Array<{
+      stage: string;
+      count: number;
+      valuePaise?: number | null;
+      percentage: number;
+    }>;
   } | null;
   myTasks: Array<{
     _id: string;
@@ -127,4 +165,22 @@ export async function updateWorkspacePreferences(payload: {
     method: 'PATCH',
     body: payload,
   });
+}
+
+export interface GlobalSearchResultItem {
+  id: string;
+  type: 'lead' | 'client' | 'deal' | 'task' | 'project' | 'employee';
+  title: string;
+  subtitle: string;
+  href: string;
+}
+
+export async function fetchGlobalSearch(
+  query: string
+): Promise<{ query: string; results: GlobalSearchResultItem[] }> {
+  const qs = new URLSearchParams({ q: query });
+  return apiRequest<{ query: string; results: GlobalSearchResultItem[] }>(
+    `/dashboard/search?${qs.toString()}`,
+    { method: 'GET' }
+  );
 }

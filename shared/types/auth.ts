@@ -6,6 +6,7 @@
 import { UserRole, RoleId, EffectiveGrants } from './permissions';
 
 export type AccountStatus = 'ACTIVE' | 'INVITED' | 'SUSPENDED' | 'DEACTIVATED';
+export type ThemePreference = 'light' | 'dark' | 'system';
 
 export interface UserAccount {
   id: string;
@@ -15,6 +16,7 @@ export interface UserAccount {
   isEmailVerified: boolean;
   mfaEnabled: boolean;
   lastLoginAt?: string;
+  themePreference?: ThemePreference;
 }
 
 export interface EmployeeIdentity {
@@ -25,6 +27,7 @@ export interface EmployeeIdentity {
   department: string;
   designation: string;
   employmentStatus: 'Active' | 'Probation' | 'Notice Period' | 'Inactive' | 'Exited';
+  avatarUrl?: string;
 }
 
 export interface ActiveRoleAssignment {

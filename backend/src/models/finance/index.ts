@@ -32,6 +32,7 @@ const FinancialLineItemSchema = new Schema(
 
 export interface IQuotation {
   quoteNumber: string;
+  title?: string;
   clientId: Types.ObjectId;
   dealId?: Types.ObjectId | null;
   createdByEmployeeId: Types.ObjectId;
@@ -57,6 +58,15 @@ export interface IQuotation {
   totalTaxPaise: number;
   grandTotalPaise: number;
   convertedInvoiceId?: Types.ObjectId | null;
+  paymentTerms?: string;
+  termsAndConditions?: string;
+  notes?: string;
+  activityHistory?: Array<{
+    action: string;
+    actorName: string;
+    reason?: string;
+    timestamp: Date;
+  }>;
   isDeleted: boolean;
   deletedAt?: Date | null;
 }
@@ -64,6 +74,7 @@ export interface IQuotation {
 const QuotationSchema = new Schema<IQuotation>(
   {
     quoteNumber: { type: String, required: true, trim: true, uppercase: true },
+    title: { type: String, trim: true, maxlength: 200 },
     clientId: { type: Schema.Types.ObjectId, ref: 'Client', required: true },
     dealId: { type: Schema.Types.ObjectId, ref: 'Deal', default: null },
     createdByEmployeeId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
@@ -87,6 +98,20 @@ const QuotationSchema = new Schema<IQuotation>(
     totalTaxPaise: { type: Number, required: true, validate: SAFE_PAISE_VALIDATOR },
     grandTotalPaise: { type: Number, required: true, validate: SAFE_PAISE_VALIDATOR },
     convertedInvoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice', default: null },
+    paymentTerms: { type: String, trim: true, maxlength: 300 },
+    termsAndConditions: { type: String, trim: true, maxlength: 2000 },
+    notes: { type: String, trim: true, maxlength: 1000 },
+    activityHistory: {
+      type: [
+        {
+          action: { type: String, required: true },
+          actorName: { type: String, required: true },
+          reason: { type: String },
+          timestamp: { type: Date, required: true, default: Date.now },
+        },
+      ],
+      default: [],
+    },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
   },
@@ -117,6 +142,8 @@ export interface IInvoice {
   totalTaxPaise: number;
   grandTotalPaise: number;
   paidAmountPaise: number;
+  paymentTerms?: string;
+  notes?: string;
   voidedAt?: Date | null;
   voidReason?: string;
   isDeleted: boolean;
@@ -145,6 +172,8 @@ const InvoiceSchema = new Schema<IInvoice>(
     totalTaxPaise: { type: Number, required: true, validate: SAFE_PAISE_VALIDATOR },
     grandTotalPaise: { type: Number, required: true, validate: SAFE_PAISE_VALIDATOR },
     paidAmountPaise: { type: Number, required: true, validate: SAFE_PAISE_VALIDATOR, default: 0 },
+    paymentTerms: { type: String, trim: true, maxlength: 200 },
+    notes: { type: String, trim: true, maxlength: 1000 },
     voidedAt: { type: Date, default: null },
     voidReason: { type: String, trim: true },
     isDeleted: { type: Boolean, default: false },
@@ -167,6 +196,11 @@ export interface IPayment {
   paymentMethod: 'UPI' | 'Bank Transfer' | 'NEFT' | 'RTGS' | 'IMPS' | 'Cheque' | 'Cash' | 'Other';
   paymentDate: string;
   recordedByEmployeeId: Types.ObjectId;
+  verificationStatus: 'Pending Verification' | 'Verified' | 'Rejected';
+  verifiedByEmployeeId?: Types.ObjectId | null;
+  verifiedAt?: Date | null;
+  rejectionReason?: string;
+  idempotencyKey?: string;
   isReversed: boolean;
   reversedAt?: Date | null;
   reversalReason?: string;
@@ -188,6 +222,15 @@ const PaymentSchema = new Schema<IPayment>(
     },
     paymentDate: { type: String, required: true, validate: ISO_DATE_VALIDATOR },
     recordedByEmployeeId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+    verificationStatus: {
+      type: String,
+      enum: ['Pending Verification', 'Verified', 'Rejected'],
+      default: 'Pending Verification',
+    },
+    verifiedByEmployeeId: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
+    verifiedAt: { type: Date, default: null },
+    rejectionReason: { type: String, trim: true, maxlength: 500 },
+    idempotencyKey: { type: String, trim: true, maxlength: 120 },
     isReversed: { type: Boolean, default: false },
     reversedAt: { type: Date, default: null },
     reversalReason: { type: String, trim: true },

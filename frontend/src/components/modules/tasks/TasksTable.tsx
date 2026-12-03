@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
+import { useDismissable } from '@/hooks/useDismissable';
 import {
   CheckSquare,
   Phone,
@@ -87,6 +88,9 @@ export function TasksTable({
 }: TasksTableProps) {
   const [selectedTasks, setSelectedTasks] = useState<Set<string>>(new Set());
   const [rowActionFor, setRowActionFor] = useState<string | null>(null);
+  const activeRowMenuRef = useRef<HTMLDivElement>(null);
+  const closeRowMenu = useCallback(() => setRowActionFor(null), []);
+  useDismissable(Boolean(rowActionFor), closeRowMenu, activeRowMenuRef);
 
   const toggleSelectTask = (taskId: string) => {
     const newSelected = new Set(selectedTasks);
@@ -411,7 +415,10 @@ export function TasksTable({
                   )}
                 </td>
                 <td className="px-4 py-3">
-                  <div className="relative">
+                  <div
+                    ref={rowActionFor === task._id ? activeRowMenuRef : undefined}
+                    className="relative"
+                  >
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -422,9 +429,7 @@ export function TasksTable({
                       <MoreHorizontal className="w-4 h-4 text-slate-400" />
                     </button>
                     {rowActionFor === task._id && (
-                      <>
-                        <div className="fixed inset-0 z-10" onClick={() => setRowActionFor(null)} />
-                        <div className="absolute right-0 mt-1 w-48 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-20">
+                      <div className="absolute right-0 mt-1 w-48 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-20">
                           <button
                             onClick={() => {
                               onTaskClick(task);
@@ -489,8 +494,7 @@ export function TasksTable({
                             <Trash2 className="w-3.5 h-3.5" />
                             Delete
                           </button>
-                        </div>
-                      </>
+                      </div>
                     )}
                   </div>
                 </td>

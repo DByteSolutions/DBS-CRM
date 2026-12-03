@@ -163,29 +163,38 @@ EmployeeConfidentialSchema.index(
 
 export interface IEmployeeDocument {
   employeeId: Types.ObjectId;
-  category:
-    | 'Offer Letter'
-    | 'Appointment Letter'
-    | 'Employment Agreement'
-    | 'Non-Disclosure Agreement'
-    | 'Identity Verification Record'
-    | 'Address Verification Record'
-    | 'Education Verification Record'
-    | 'Experience Certificate'
-    | 'Relieving Letter'
-    | 'Policy Acknowledgement'
-    | 'Other HR Documents';
+  documentCode?: string;
+  category: string;
   title: string;
   description?: string;
+  fileName?: string;
   storageKey: string;
   mimeType: string;
   sizeBytes: number;
+  sha256?: string;
   verificationStatus: 'Not Provided' | 'Pending Review' | 'Verified' | 'Rejected' | 'Expired';
   confidentialityLevel: 'Confidential' | 'Strictly Restricted';
+  issueDate?: string;
   expiryDate?: string;
+  uploadedBy?: Types.ObjectId | null;
   reviewedBy?: Types.ObjectId | null;
   reviewedAt?: Date | null;
   reviewNotes?: string;
+  versionNumber: number;
+  replacesDocumentId?: Types.ObjectId | null;
+  isCurrentVersion: boolean;
+  replacementRequested: boolean;
+  replacementRequestedReason?: string;
+  replacementRequestedAt?: Date | null;
+  verificationHistory: Array<{
+    previousStatus: string;
+    newStatus: string;
+    actorId?: Types.ObjectId | null;
+    actorName: string;
+    reason?: string;
+    notes?: string;
+    timestamp: Date;
+  }>;
   isDeleted: boolean;
   deletedAt?: Date | null;
 }
@@ -193,28 +202,20 @@ export interface IEmployeeDocument {
 const EmployeeDocumentSchema = new Schema<IEmployeeDocument>(
   {
     employeeId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+    documentCode: { type: String, trim: true, maxlength: 40 },
     category: {
       type: String,
       required: true,
-      enum: [
-        'Offer Letter',
-        'Appointment Letter',
-        'Employment Agreement',
-        'Non-Disclosure Agreement',
-        'Identity Verification Record',
-        'Address Verification Record',
-        'Education Verification Record',
-        'Experience Certificate',
-        'Relieving Letter',
-        'Policy Acknowledgement',
-        'Other HR Documents',
-      ],
+      trim: true,
+      maxlength: 120,
     },
     title: { type: String, required: true, trim: true, maxlength: 180 },
     description: { type: String, trim: true, maxlength: 500 },
+    fileName: { type: String, trim: true, maxlength: 220 },
     storageKey: { type: String, required: true, trim: true },
     mimeType: { type: String, required: true, trim: true },
     sizeBytes: { type: Number, required: true, min: 1, max: 25 * 1024 * 1024 },
+    sha256: { type: String, trim: true },
     verificationStatus: {
       type: String,
       enum: ['Not Provided', 'Pending Review', 'Verified', 'Rejected', 'Expired'],
@@ -226,6 +227,13 @@ const EmployeeDocumentSchema = new Schema<IEmployeeDocument>(
       required: true,
       default: 'Confidential',
     },
+    issueDate: {
+      type: String,
+      validate: {
+        validator: (v: string | undefined) => !v || ISO_DATE_VALIDATOR.validator(v),
+        message: ISO_DATE_VALIDATOR.message,
+      },
+    },
     expiryDate: {
       type: String,
       validate: {
@@ -233,9 +241,30 @@ const EmployeeDocumentSchema = new Schema<IEmployeeDocument>(
         message: ISO_DATE_VALIDATOR.message,
       },
     },
+    uploadedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     reviewedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     reviewedAt: { type: Date, default: null },
-    reviewNotes: { type: String, trim: true },
+    reviewNotes: { type: String, trim: true, maxlength: 1000 },
+    versionNumber: { type: Number, default: 1, min: 1 },
+    replacesDocumentId: { type: Schema.Types.ObjectId, ref: 'EmployeeDocument', default: null },
+    isCurrentVersion: { type: Boolean, default: true },
+    replacementRequested: { type: Boolean, default: false },
+    replacementRequestedReason: { type: String, trim: true, maxlength: 500 },
+    replacementRequestedAt: { type: Date, default: null },
+    verificationHistory: {
+      type: [
+        {
+          previousStatus: { type: String, required: true },
+          newStatus: { type: String, required: true },
+          actorId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+          actorName: { type: String, required: true },
+          reason: { type: String },
+          notes: { type: String },
+          timestamp: { type: Date, required: true, default: Date.now },
+        },
+      ],
+      default: [],
+    },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
   },
@@ -249,6 +278,10 @@ EmployeeDocumentSchema.index(
 EmployeeDocumentSchema.index(
   { verificationStatus: 1, expiryDate: 1 },
   { name: 'idx_emp_doc_status_expiry' }
+);
+EmployeeDocumentSchema.index(
+  { isCurrentVersion: 1, isDeleted: 1, createdAt: -1 },
+  { name: 'idx_emp_doc_current_created' }
 );
 
 export interface IAttendanceRecord {
@@ -364,6 +397,121 @@ AttendanceCorrectionSchema.index(
   { name: 'idx_att_correction_emp_date' }
 );
 
+export interface IEmployeeDocumentType {
+  name: string;
+  description?: string;
+  requiredForEnrollment: boolean;
+  expiryRequired: boolean;
+  verificationRequired: boolean;
+  allowedFileTypes: string[];
+  maxFileSizeMb: number;
+  retentionClassification: 'Standard HR' | 'Statutory' | 'Permanent';
+  isActive: boolean;
+  isSystemDefault: boolean;
+}
+
+const EmployeeDocumentTypeSchema = new Schema<IEmployeeDocumentType>(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    description: { type: String, trim: true, maxlength: 400 },
+    requiredForEnrollment: { type: Boolean, default: false },
+    expiryRequired: { type: Boolean, default: false },
+    verificationRequired: { type: Boolean, default: true },
+    allowedFileTypes: { type: [String], default: ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg'] },
+    maxFileSizeMb: { type: Number, default: 15, min: 1, max: 25 },
+    retentionClassification: {
+      type: String,
+      enum: ['Standard HR', 'Statutory', 'Permanent'],
+      default: 'Standard HR',
+    },
+    isActive: { type: Boolean, default: true },
+    isSystemDefault: { type: Boolean, default: false },
+  },
+  { timestamps: true, collection: 'employee_document_types' }
+);
+
+EmployeeDocumentTypeSchema.index(
+  { name: 1 },
+  { name: 'uniq_emp_doc_type_name', unique: true }
+);
+
+export type DocumentActivityAction =
+  | 'Document Uploaded'
+  | 'Document Viewed'
+  | 'Document Downloaded'
+  | 'Document Verified'
+  | 'Document Rejected'
+  | 'Document Replaced'
+  | 'Category Changed'
+  | 'Expiry Updated'
+  | 'Replacement Requested'
+  | 'Document Archived'
+  | 'Sensitive Export Performed';
+
+export interface IEmployeeDocumentActivity {
+  documentId?: Types.ObjectId | null;
+  documentCode?: string;
+  documentTitle?: string;
+  employeeId?: Types.ObjectId | null;
+  employeeName?: string;
+  employeeCode?: string;
+  actionType: DocumentActivityAction;
+  actorId?: Types.ObjectId | null;
+  actorName: string;
+  previousStatus?: string;
+  newStatus?: string;
+  reason?: string;
+  details?: string;
+}
+
+const EmployeeDocumentActivitySchema = new Schema<IEmployeeDocumentActivity>(
+  {
+    documentId: { type: Schema.Types.ObjectId, ref: 'EmployeeDocument', default: null },
+    documentCode: { type: String, trim: true },
+    documentTitle: { type: String, trim: true },
+    employeeId: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
+    employeeName: { type: String, trim: true },
+    employeeCode: { type: String, trim: true },
+    actionType: {
+      type: String,
+      required: true,
+      enum: [
+        'Document Uploaded',
+        'Document Viewed',
+        'Document Downloaded',
+        'Document Verified',
+        'Document Rejected',
+        'Document Replaced',
+        'Category Changed',
+        'Expiry Updated',
+        'Replacement Requested',
+        'Document Archived',
+        'Sensitive Export Performed',
+      ],
+    },
+    actorId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    actorName: { type: String, required: true, trim: true },
+    previousStatus: { type: String, trim: true },
+    newStatus: { type: String, trim: true },
+    reason: { type: String, trim: true, maxlength: 500 },
+    details: { type: String, trim: true, maxlength: 800 },
+  },
+  { timestamps: { createdAt: true, updatedAt: false }, collection: 'employee_document_activities' }
+);
+
+EmployeeDocumentActivitySchema.index(
+  { createdAt: -1 },
+  { name: 'idx_emp_doc_activity_created' }
+);
+EmployeeDocumentActivitySchema.index(
+  { documentId: 1, createdAt: -1 },
+  { name: 'idx_emp_doc_activity_doc' }
+);
+EmployeeDocumentActivitySchema.index(
+  { employeeId: 1, createdAt: -1 },
+  { name: 'idx_emp_doc_activity_emp' }
+);
+
 export const HRRecordModel =
   mongoose.models.HRRecord || mongoose.model<IHRRecord>('HRRecord', HRRecordSchema);
 export const EmployeeConfidentialModel =
@@ -372,6 +520,12 @@ export const EmployeeConfidentialModel =
 export const EmployeeDocumentModel =
   mongoose.models.EmployeeDocument ||
   mongoose.model<IEmployeeDocument>('EmployeeDocument', EmployeeDocumentSchema);
+export const EmployeeDocumentTypeModel =
+  mongoose.models.EmployeeDocumentType ||
+  mongoose.model<IEmployeeDocumentType>('EmployeeDocumentType', EmployeeDocumentTypeSchema);
+export const EmployeeDocumentActivityModel =
+  mongoose.models.EmployeeDocumentActivity ||
+  mongoose.model<IEmployeeDocumentActivity>('EmployeeDocumentActivity', EmployeeDocumentActivitySchema);
 export const AttendanceRecordModel =
   mongoose.models.AttendanceRecord ||
   mongoose.model<IAttendanceRecord>('AttendanceRecord', AttendanceRecordSchema);

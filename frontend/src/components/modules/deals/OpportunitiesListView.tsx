@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { ExportDropdown } from '@/components/ui/ExportDropdown';
+import { useDismissable } from '@/hooks/useDismissable';
 import { ExportFormat, exportCsvTextAsFormat } from '@/lib/exportUtils';
 import {
   TrendingUp,
@@ -265,6 +266,9 @@ export function OpportunitiesListView() {
 
   // Action Menu Popover
   const [openActionId, setOpenActionId] = useState<string | null>(null);
+  const activeActionMenuRef = useRef<HTMLDivElement>(null);
+  const closeActionMenu = useCallback(() => setOpenActionId(null), []);
+  useDismissable(Boolean(openActionId), closeActionMenu, activeActionMenuRef);
 
   // Sorting
   const [sortField, setSortField] = useState<string>('createdAt');
@@ -1131,18 +1135,22 @@ export function OpportunitiesListView() {
                           className="py-3.5 px-3 text-center relative whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setOpenActionId(openActionId === deal._id ? null : deal._id)
-                            }
-                            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                          <div
+                            ref={openActionId === deal._id ? activeActionMenuRef : undefined}
+                            className="relative inline-block"
                           >
-                            <MoreHorizontal className="w-4 h-4" />
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenActionId(openActionId === deal._id ? null : deal._id)
+                              }
+                              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                            >
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
 
-                          {openActionId === deal._id && (
-                            <div className="absolute right-3 mt-1 w-36 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-30 text-left text-xs animate-in fade-in zoom-in-95 duration-150">
+                            {openActionId === deal._id && (
+                              <div className="absolute right-0 mt-1 w-36 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-30 text-left text-xs animate-in fade-in zoom-in-95 duration-150">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1199,6 +1207,7 @@ export function OpportunitiesListView() {
                               )}
                             </div>
                           )}
+                          </div>
                         </td>
                       </tr>
                     );

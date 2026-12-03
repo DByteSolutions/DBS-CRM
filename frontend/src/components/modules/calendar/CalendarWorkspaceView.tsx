@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
+import { useDismissable } from '@/hooks/useDismissable';
 import {
   Calendar as CalendarIcon,
   Plus,
@@ -190,6 +191,13 @@ export function CalendarWorkspaceView() {
   const [rescheduleTarget, setRescheduleTarget] = useState<CalendarActivity | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [tableRowMenuId, setTableRowMenuId] = useState<string | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const activeTableRowMenuRef = useRef<HTMLDivElement>(null);
+  const closeMoreMenu = useCallback(() => setMoreMenuOpen(false), []);
+  const closeTableRowMenu = useCallback(() => setTableRowMenuId(null), []);
+  useDismissable(moreMenuOpen, closeMoreMenu, moreMenuRef, { returnFocusRef: moreBtnRef });
+  useDismissable(Boolean(tableRowMenuId), closeTableRowMenu, activeTableRowMenuRef);
 
   const loadMeta = useCallback(async () => {
     try {
@@ -481,8 +489,9 @@ export function CalendarWorkspaceView() {
 
           <ExportDropdown onExport={handleExport} />
 
-          <div className="relative">
+          <div ref={moreMenuRef} className="relative">
             <button
+              ref={moreBtnRef}
               type="button"
               onClick={() => setMoreMenuOpen((p) => !p)}
               className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-2xs cursor-pointer"
@@ -491,9 +500,7 @@ export function CalendarWorkspaceView() {
               <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
             </button>
             {moreMenuOpen && (
-              <>
-                <div className="fixed inset-0 z-30" onClick={() => setMoreMenuOpen(false)} />
-                <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-40 text-xs">
+              <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-40 text-xs">
                   <button
                     type="button"
                     onClick={() => {
@@ -526,7 +533,6 @@ export function CalendarWorkspaceView() {
                     Clear All Filters
                   </button>
                 </div>
-              </>
             )}
           </div>
         </div>
@@ -1396,7 +1402,10 @@ export function CalendarWorkspaceView() {
                         </span>
                       </td>
                       <td className="py-2.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                        <div className="relative inline-block">
+                        <div
+                          ref={tableRowMenuId === item.id ? activeTableRowMenuRef : undefined}
+                          className="relative inline-block"
+                        >
                           <button
                             type="button"
                             onClick={() => setTableRowMenuId(tableRowMenuId === item.id ? null : item.id)}
@@ -1405,9 +1414,7 @@ export function CalendarWorkspaceView() {
                             <MoreVertical className="w-4 h-4" />
                           </button>
                           {tableRowMenuId === item.id && (
-                            <>
-                              <div className="fixed inset-0 z-20" onClick={() => setTableRowMenuId(null)} />
-                              <div className="absolute right-0 mt-1 w-40 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-30 text-left">
+                            <div className="absolute right-0 mt-1 w-40 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-30 text-left">
                                 {item.canEdit && (
                                   <button
                                     type="button"
@@ -1445,7 +1452,6 @@ export function CalendarWorkspaceView() {
                                   </button>
                                 )}
                               </div>
-                            </>
                           )}
                         </div>
                       </td>

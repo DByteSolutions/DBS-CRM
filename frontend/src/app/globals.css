@@ -3,12 +3,260 @@
 @tailwind utilities;
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --crm-background: #F7F8FF;
+  --crm-surface: #FFFFFF;
+  --crm-surface-soft: #F8F9FF;
+  --crm-surface-elevated: #FFFFFF;
+  --crm-sidebar-background: #F8F9FF;
+  --crm-header-background: rgba(255, 255, 255, 0.92);
+
+  --crm-primary: #4655F5;
+  --crm-primary-hover: #3546E8;
+  --crm-purple: #8556F6;
+  --crm-teal: #0CA58A;
+  --crm-blue-soft: #EAF0FF;
+  --crm-purple-soft: #F2EDFF;
+  --crm-teal-soft: #E5F8F3;
+
+  --crm-text-primary: #202844;
+  --crm-text-secondary: #64718A;
+  --crm-text-muted: #7C879B;
+
+  --crm-border: #E6E9F5;
+  --crm-border-strong: #D9DEF0;
+  --crm-input-bg: #FFFFFF;
+  --crm-hover-bg: #F7F8FF;
+  --crm-chart-grid: #E6E9F5;
+  --crm-tooltip-bg: #FFFFFF;
+
+  --crm-success: #16A36A;
+  --crm-warning: #E8A23D;
+  --crm-danger: #DC526A;
+
+  --crm-radius-card: 16px;
+  --crm-radius-control: 10px;
+  --crm-radius-sidebar: 22px;
+
+  --background: #F7F8FF;
+  --foreground: #202844;
+}
+
+html.dark {
+  --crm-background: #0B1120;
+  --crm-surface: #131C31;
+  --crm-surface-soft: #182238;
+  --crm-surface-elevated: #1A2640;
+  --crm-sidebar-background: #11192C;
+  --crm-header-background: rgba(17, 25, 44, 0.94);
+
+  --crm-blue-soft: rgba(70, 85, 245, 0.18);
+  --crm-purple-soft: rgba(133, 86, 246, 0.18);
+  --crm-teal-soft: rgba(12, 165, 138, 0.18);
+
+  --crm-text-primary: #F1F5F9;
+  --crm-text-secondary: #94A3B8;
+  --crm-text-muted: #64748B;
+
+  --crm-border: #24324D;
+  --crm-border-strong: #2E3F60;
+  --crm-input-bg: #162038;
+  --crm-hover-bg: #1E2942;
+  --crm-chart-grid: #24324D;
+  --crm-tooltip-bg: #182238;
+
+  --background: #0B1120;
+  --foreground: #F1F5F9;
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
+  color: var(--crm-text-primary);
+  background-color: var(--crm-background);
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(133, 86, 246, 0.08) 0%, transparent 38%),
+    radial-gradient(circle at 88% 8%, rgba(12, 165, 138, 0.07) 0%, transparent 34%),
+    radial-gradient(circle at 50% 90%, rgba(70, 85, 245, 0.06) 0%, transparent 45%);
+  background-attachment: fixed;
   font-feature-settings: "rlig" 1, "calt" 1;
+}
+
+html.dark body {
+  background-color: #0B1120;
+  background-image:
+    radial-gradient(circle at 14% 12%, rgba(70, 85, 245, 0.14) 0%, transparent 42%),
+    radial-gradient(circle at 86% 10%, rgba(12, 165, 138, 0.1) 0%, transparent 38%),
+    radial-gradient(circle at 50% 92%, rgba(99, 102, 241, 0.08) 0%, transparent 48%);
+}
+
+.crm-glass-card {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--crm-border);
+  border-radius: var(--crm-radius-card);
+  box-shadow:
+    0 4px 18px rgba(42, 57, 110, 0.05),
+    0 12px 30px rgba(72, 78, 150, 0.035);
+}
+
+html.dark .crm-glass-card {
+  background: rgba(19, 28, 49, 0.94);
+  border-color: var(--crm-border);
+  box-shadow:
+    0 6px 24px rgba(2, 6, 23, 0.45),
+    0 14px 36px rgba(2, 6, 23, 0.3);
+}
+
+.crm-floating-sidebar {
+  background: rgba(248, 249, 255, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(217, 222, 240, 0.85);
+  box-shadow:
+    0 8px 32px rgba(42, 57, 110, 0.08),
+    0 2px 10px rgba(70, 85, 245, 0.04);
+}
+
+html.dark .crm-floating-sidebar {
+  background: rgba(17, 25, 44, 0.94);
+  border: 1px solid rgba(36, 50, 77, 0.95);
+  box-shadow:
+    0 10px 36px rgba(2, 6, 23, 0.55),
+    0 2px 12px rgba(70, 85, 245, 0.08);
+}
+
+.crm-active-gradient {
+  background: linear-gradient(100deg, #4655F5 0%, #6570F6 45%, #0CA58A 100%);
+  box-shadow: 0 6px 16px rgba(70, 85, 245, 0.25);
+}
+
+.crm-create-gradient {
+  background: linear-gradient(100deg, #4655F5 0%, #5B6CF6 55%, #0CA58A 100%);
+  box-shadow: 0 4px 14px rgba(70, 85, 245, 0.24);
+}
+
+/* Semantic Dark Mode coverage across shared CRM surfaces, forms, tables, and charts */
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85,
+html.dark .bg-white\/80,
+html.dark .bg-white\/60 {
+  background-color: var(--crm-surface) !important;
+}
+
+html.dark .bg-\[\#F7F8FF\],
+html.dark .bg-\[\#F8F9FF\],
+html.dark .bg-\[\#F8F9FF\]\/80,
+html.dark .bg-\[\#F8FAFF\],
+html.dark .bg-\[\#F7F9FF\],
+html.dark .bg-\[\#F4F6FC\],
+html.dark .bg-\[\#F4F7FF\],
+html.dark .bg-\[\#F5F7FD\],
+html.dark .bg-slate-50 {
+  background-color: var(--crm-surface-soft) !important;
+}
+
+html.dark .bg-\[\#EAF0FF\],
+html.dark .bg-\[\#EEF2FF\],
+html.dark .bg-\[\#EEF4FF\] {
+  background-color: rgba(70, 85, 245, 0.16) !important;
+}
+
+html.dark .bg-\[\#E5F8F3\],
+html.dark .bg-\[\#F2FBF8\] {
+  background-color: rgba(12, 165, 138, 0.16) !important;
+}
+
+html.dark .bg-\[\#FFEAF0\],
+html.dark .bg-\[\#FFF1F2\] {
+  background-color: rgba(220, 82, 106, 0.16) !important;
+}
+
+html.dark .bg-\[\#FEF3C7\],
+html.dark .bg-\[\#FFF4E0\] {
+  background-color: rgba(232, 162, 61, 0.16) !important;
+}
+
+html.dark .text-\[\#202844\],
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-navy-900 {
+  color: var(--crm-text-primary) !important;
+}
+
+html.dark .text-\[\#64718A\],
+html.dark .text-\[\#445275\],
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+  color: var(--crm-text-secondary) !important;
+}
+
+html.dark .text-\[\#7C879B\] {
+  color: var(--crm-text-muted) !important;
+}
+
+html.dark .border-\[\#E6E9F5\],
+html.dark .border-\[\#DCE3FA\],
+html.dark .border-\[\#D9DEF0\],
+html.dark .border-\[\#D5E0FF\],
+html.dark .border-\[\#F1F3FA\],
+html.dark .border-\[\#EEF1FA\],
+html.dark .border-slate-200 {
+  border-color: var(--crm-border) !important;
+}
+
+html.dark .divide-\[\#F1F3FA\] > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-\[\#EEF1FA\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--crm-border) !important;
+}
+
+html.dark .hover\:bg-\[\#F7F8FF\]:hover,
+html.dark .hover\:bg-\[\#EAF0FF\]:hover,
+html.dark .hover\:bg-white:hover,
+html.dark .hover\:bg-slate-50:hover {
+  background-color: var(--crm-hover-bg) !important;
+}
+
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+html.dark textarea {
+  background-color: var(--crm-input-bg);
+  color: var(--crm-text-primary);
+  border-color: var(--crm-border-strong);
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: var(--crm-text-muted);
+}
+
+html.dark .recharts-cartesian-grid line {
+  stroke: var(--crm-chart-grid) !important;
+}
+
+html.dark .recharts-text,
+html.dark .recharts-cartesian-axis-tick-value {
+  fill: var(--crm-text-secondary) !important;
+}
+
+html.dark .recharts-default-tooltip {
+  background-color: var(--crm-tooltip-bg) !important;
+  border-color: var(--crm-border) !important;
+  color: var(--crm-text-primary) !important;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(100, 113, 138, 0.22);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 113, 138, 0.38);
 }

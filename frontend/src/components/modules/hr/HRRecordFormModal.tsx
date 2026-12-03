@@ -19,6 +19,7 @@ interface HRRecordFormModalProps {
   onClose: () => void;
   recordToEdit?: EmployeeHRRecord | null;
   preselectedEmployeeId?: string;
+  onSaved?: () => void;
 }
 
 export const HRRecordFormModal: React.FC<HRRecordFormModalProps> = ({
@@ -26,6 +27,7 @@ export const HRRecordFormModal: React.FC<HRRecordFormModalProps> = ({
   onClose,
   recordToEdit,
   preselectedEmployeeId,
+  onSaved,
 }) => {
   const { createHRRecord, updateHRRecord, hrRecords } = useHR();
   const { employees: teamEmployees } = useTeam();
@@ -134,7 +136,7 @@ export const HRRecordFormModal: React.FC<HRRecordFormModalProps> = ({
     setMonthlyGross(Math.round(val / 12));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!employeeId) {
       setError('Please select an employee.');
@@ -147,9 +149,10 @@ export const HRRecordFormModal: React.FC<HRRecordFormModalProps> = ({
     }
 
     setIsSubmitting(true);
+    setError('');
     try {
       if (isEditing && recordToEdit) {
-        const res = updateHRRecord(recordToEdit.employeeId, {
+        const res = await updateHRRecord(recordToEdit.employeeId, {
           employmentStatus,
           workArrangement,
           employmentType,
@@ -164,12 +167,13 @@ export const HRRecordFormModal: React.FC<HRRecordFormModalProps> = ({
           },
         });
         if (res.success) {
+          onSaved?.();
           onClose();
         } else {
           setError(res.error || 'Failed to update record.');
         }
       } else if (teamEmp) {
-        const res = createHRRecord({
+        const res = await createHRRecord({
           employeeId: teamEmp.id,
           employmentStatus,
           workArrangement,
@@ -190,13 +194,14 @@ export const HRRecordFormModal: React.FC<HRRecordFormModalProps> = ({
               effectiveDate: dateOfJoining,
               annualCtcINR: annualCTC,
               monthlyGrossINR: monthlyGross,
-              revisedBy: 'Aditya Sharma',
+              revisedBy: 'HR Admin',
               notes: 'Initial joining offer compensation',
             },
           ],
           confidentialNotes: [],
         });
         if (res.success) {
+          onSaved?.();
           onClose();
         } else {
           setError(res.error || 'Failed to enroll HR record.');

@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useDismissable } from '@/hooks/useDismissable';
 import {
   BarChart3,
   Plus,
@@ -129,6 +130,9 @@ export function ReportsWorkspace() {
   const [isScheduleOpen, setIsScheduleOpen] = useState(false);
   const [scheduleDefaultReportId, setScheduleDefaultReportId] = useState<string | undefined>(undefined);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const activeReportMenuRef = useRef<HTMLDivElement>(null);
+  const closeReportMenu = useCallback(() => setOpenMenuId(null), []);
+  useDismissable(Boolean(openMenuId), closeReportMenu, activeReportMenuRef);
   const libraryRef = React.useRef<HTMLElement>(null);
 
   const loadOverview = useCallback(async (filters: ReportsFilterState) => {
@@ -956,23 +960,22 @@ export function ReportsWorkspace() {
                         >
                           <Download className="w-3.5 h-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenMenuId(openMenuId === r._id ? null : r._id)
-                          }
-                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
-                          title="More Actions"
+                        <div
+                          ref={openMenuId === r._id ? activeReportMenuRef : undefined}
+                          className="relative inline-block"
                         >
-                          <MoreVertical className="w-3.5 h-3.5" />
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenMenuId(openMenuId === r._id ? null : r._id)
+                            }
+                            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+                            title="More Actions"
+                          >
+                            <MoreVertical className="w-3.5 h-3.5" />
+                          </button>
 
-                        {openMenuId === r._id && (
-                          <>
-                            <div
-                              className="fixed inset-0 z-20"
-                              onClick={() => setOpenMenuId(null)}
-                            />
+                          {openMenuId === r._id && (
                             <div className="absolute right-0 top-8 w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-30 text-left">
                             <Link
                               href={`/reports/${r._id}`}
@@ -1002,8 +1005,8 @@ export function ReportsWorkspace() {
                               </button>
                             )}
                             </div>
-                          </>
                         )}
+                        </div>
                       </div>
                     </td>
                   </tr>
