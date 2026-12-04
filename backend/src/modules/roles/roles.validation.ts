@@ -73,6 +73,7 @@ export const createRoleBodySchema = z.object({
     .min(5, 'Description must be at least 5 characters.')
     .max(500),
   category: z.string().trim().min(2).max(60).optional().default('Custom'),
+  status: z.enum(['Active', 'Inactive']).optional().default('Active'),
   templateRoleId: objectIdSchema.optional(),
   permissions: permissionsMapSchema.optional().default({}),
   sensitiveGrants: sensitiveGrantsSchema.optional().default([]),

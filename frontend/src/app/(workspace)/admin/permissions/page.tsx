@@ -20,8 +20,9 @@ import { PermissionsHistory } from '@/components/modules/permissions/Permissions
 import { RoleFormModal } from '@/components/modules/permissions/RoleFormModal';
 import { AssignRoleModal } from '@/components/modules/permissions/AssignRoleModal';
 import { CRMRole } from '@/types/permissions';
+import { RolesPermissionsWorkspace } from '@/components/modules/permissions/RolesPermissionsWorkspace';
 
-export default function AdminPermissionsPage() {
+function LegacyAdminPermissionsPage() {
   const { canManagePermissions, roles, assignments } = usePermissions();
 
   const [activeTab, setActiveTab] = useState<PermissionsTab>('roles');
@@ -193,4 +194,8 @@ export default function AdminPermissionsPage() {
       </div>
     </PageContainer>
   );
+}
+
+export default function AdminPermissionsPage() {
+  return <RolesPermissionsWorkspace />;
 }

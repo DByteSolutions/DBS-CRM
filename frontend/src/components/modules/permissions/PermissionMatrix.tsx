@@ -347,7 +347,7 @@ export function PermissionMatrix({ initialRoleId }: PermissionMatrixProps) {
               type="button"
               onClick={handleGrantAllRead}
               className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg transition"
-              title="Grant view permission to all 23 CRM modules"
+              title={`Grant view permission to all ${CRM_MODULE_REGISTRY.length} CRM modules`}
             >
               <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
               Grant All Read
@@ -453,7 +453,7 @@ export function PermissionMatrix({ initialRoleId }: PermissionMatrixProps) {
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
           {[
-            { id: 'all', label: 'All Modules (23)' },
+            { id: 'all', label: `All Modules (${CRM_MODULE_REGISTRY.length})` },
             { id: 'core operations', label: 'Core Operations' },
             { id: 'sales & commercial', label: 'Sales & Commercial' },
             { id: 'delivery & projects', label: 'Delivery & Projects' },

@@ -8,17 +8,24 @@ import {
 import { csrfGuard } from '../../middleware/csrfGuard.js';
 import { validateRequest } from '../../middleware/validate.js';
 import {
+  deleteAdminAccountController,
   getAdminAccountDetailController,
+  getAdminAccountsSummaryController,
   listAdminAccountsController,
   provisionAdminAccountController,
+  resendAdminAccountInviteController,
+  resetAdminAccountPasswordController,
   revokeAdminAccountSessionsController,
+  updateAdminAccountRoleController,
   updateAdminAccountStatusController,
 } from './accounts.controller.js';
 import { getAccountEffectivePermissionsController } from '../roles/roles.controller.js';
 import {
+  deleteAccountBodySchema,
   listAccountsQuerySchema,
   provisionAccountBodySchema,
   revokeAccountSessionsBodySchema,
+  updateAccountRoleBodySchema,
   updateAccountStatusBodySchema,
 } from './accounts.validation.js';
 
@@ -32,6 +39,22 @@ adminAccountsRouter.get(
   requireSensitivePermission('admin:view_dashboard'),
   validateRequest({ query: listAccountsQuerySchema }),
   listAdminAccountsController
+);
+
+adminAccountsRouter.get(
+  '/summary',
+  requireModuleAccess('super_admin', 'view'),
+  requireSensitivePermission('admin:view_dashboard'),
+  getAdminAccountsSummaryController
+);
+
+adminAccountsRouter.post(
+  '/:id/resend-invite',
+  csrfGuard,
+  requireModuleAccess('super_admin', 'manage'),
+  requireSensitivePermission('admin:manage_roles'),
+  validateRequest({ params: objectIdParamSchema }),
+  resendAdminAccountInviteController
 );
 
 adminAccountsRouter.get(

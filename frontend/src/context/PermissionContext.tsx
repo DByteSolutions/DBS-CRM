@@ -61,6 +61,7 @@ interface PermissionContextValue {
   kpis: PermissionsKpiSummary;
   isLoading: boolean;
   backendError: string | null;
+  reloadPermissions: () => Promise<void>;
 
   // Role Management
   createRole: (payload: CreateRolePayload) => Promise<{ success: boolean; roleId?: string; error?: string }>;
@@ -1001,6 +1002,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
         kpis,
         isLoading,
         backendError,
+        reloadPermissions: reloadFromBackend,
         createRole,
         updateRole,
         toggleRoleStatus,

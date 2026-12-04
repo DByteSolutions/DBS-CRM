@@ -30,6 +30,10 @@ import { employeeDocumentsRouter } from '../modules/employee-documents/employeeD
 import { financeRouter } from '../modules/finance/finance.routes.js';
 import { adminProfileRouter } from '../modules/admin-profile/adminProfile.routes.js';
 import { userPreferencesRouter } from '../modules/admin-profile/userPreferences.routes.js';
+import {
+  accessRequestsRouter,
+  adminAccessRequestsRouter,
+} from '../modules/access-requests/accessRequests.routes.js';
 
 export const apiRouter = Router();
 export const apiV1Router = Router();
@@ -64,6 +68,8 @@ apiV1Router.use('/users', userPreferencesRouter);
 apiV1Router.use('/admin/roles', adminRolesRouter);
 apiV1Router.use('/admin/permissions', adminPermissionsRouter);
 apiV1Router.use('/admin/role-assignments', adminRoleAssignmentsRouter);
+apiV1Router.use('/admin/access-requests', adminAccessRequestsRouter);
+apiV1Router.use('/access-requests', accessRequestsRouter);
 apiV1Router.use('/admin/audit', auditRouter);
 apiV1Router.use('/admin/events', eventsRouter);
 apiV1Router.use('/settings', settingsRouter);

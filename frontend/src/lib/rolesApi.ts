@@ -55,6 +55,13 @@ export interface BackendRoleHistoryRecord {
   changes?: Record<string, unknown>;
 }
 
+export interface BackendRoleSummary {
+  totalRoles: number;
+  assignedUsers: number;
+  systemRoles: number;
+  customRoles: number;
+}
+
 export interface AccountEffectivePermissionsResponse {
   employeeId: string;
   userId: string | null;
@@ -75,22 +82,40 @@ function getApiBaseUrl(): string {
 }
 
 export async function fetchRolesDirectory(): Promise<BackendRoleRecord[]> {
-  const res = await fetch(`${getApiBaseUrl()}/admin/roles?limit=100`, {
-    method: 'GET',
-    credentials: 'include',
-    headers: { Accept: 'application/json', 'X-DBS-Client': 'CRM' },
-  });
-  const json = await res.json();
-  if (!res.ok || !json.success) {
-    throw new Error(json.message || 'Failed to load roles.');
+  const roles: BackendRoleRecord[] = [];
+  let page = 1;
+
+  while (true) {
+    const res = await fetch(
+      `${getApiBaseUrl()}/admin/roles?page=${page}&limit=100`,
+      {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'application/json', 'X-DBS-Client': 'CRM' },
+      }
+    );
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.message || 'Failed to load roles.');
+    }
+    roles.push(...(json.data as BackendRoleRecord[]));
+    const totalPages = Number(json.meta?.pagination?.totalPages ?? page);
+    if (page >= totalPages) break;
+    page += 1;
   }
-  return json.data as BackendRoleRecord[];
+
+  return roles;
+}
+
+export async function fetchRoleSummary(): Promise<BackendRoleSummary> {
+  return apiRequest<BackendRoleSummary>('/admin/roles/summary');
 }
 
 export async function createBackendRole(payload: {
   name: string;
   description: string;
   category?: string;
+  status?: 'Active' | 'Inactive';
   templateRoleId?: string;
   permissions?: Record<string, { actions: PermissionAction[]; scope: PermissionScope }>;
   sensitiveGrants?: SensitivePermission[];
@@ -146,22 +171,33 @@ export async function fetchRoleAssignments(params?: {
   employeeId?: string;
   roleId?: string;
 }): Promise<BackendRoleAssignmentRecord[]> {
-  const qs = new URLSearchParams({ limit: '100' });
+  const assignments: BackendRoleAssignmentRecord[] = [];
+  const qs = new URLSearchParams({ limit: '100', page: '1' });
   if (params?.employeeId) qs.set('employeeId', params.employeeId);
   if (params?.roleId) qs.set('roleId', params.roleId);
-  const res = await fetch(
-    `${getApiBaseUrl()}/admin/role-assignments?${qs.toString()}`,
-    {
-      method: 'GET',
-      credentials: 'include',
-      headers: { Accept: 'application/json', 'X-DBS-Client': 'CRM' },
+
+  let page = 1;
+  while (true) {
+    qs.set('page', String(page));
+    const res = await fetch(
+      `${getApiBaseUrl()}/admin/role-assignments?${qs.toString()}`,
+      {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'application/json', 'X-DBS-Client': 'CRM' },
+      }
+    );
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.message || 'Failed to load role assignments.');
     }
-  );
-  const json = await res.json();
-  if (!res.ok || !json.success) {
-    throw new Error(json.message || 'Failed to load role assignments.');
+    assignments.push(...(json.data as BackendRoleAssignmentRecord[]));
+    const totalPages = Number(json.meta?.pagination?.totalPages ?? page);
+    if (page >= totalPages) break;
+    page += 1;
   }
-  return json.data as BackendRoleAssignmentRecord[];
+
+  return assignments;
 }
 
 export async function assignBackendRole(payload: {

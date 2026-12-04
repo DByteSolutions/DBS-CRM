@@ -37,7 +37,12 @@ export type SecurityAuditAction =
   | 'MFA_FAILED'
   | 'INITIAL_ADMIN_BOOTSTRAPPED'
   | 'INITIAL_ADMIN_TOKEN_REISSUED'
-  | 'PRIVILEGED_ACCESS_DENIED';
+  | 'PRIVILEGED_ACCESS_DENIED'
+  | 'INVITATION_RESENT'
+  | 'ACCESS_REQUEST_CREATED'
+  | 'ACCESS_REQUEST_APPROVED'
+  | 'ACCESS_REQUEST_REJECTED'
+  | 'ACCESS_REQUEST_CHANGES_REQUESTED';
 
 export interface RecordSecurityAuditParams {
   actorUserId?: Types.ObjectId | string | null;

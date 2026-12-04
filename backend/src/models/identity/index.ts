@@ -20,6 +20,9 @@ export interface IUser {
   resetPasswordExpiresAt?: Date | null;
   lastLoginAt?: Date | null;
   lastLoginIp?: string;
+  deactivatedAt?: Date | null;
+  deactivatedBy?: Types.ObjectId | null;
+  deactivationReason?: string;
   preferences?: {
     notifications?: {
       enabled?: boolean;
@@ -60,6 +63,8 @@ export interface IUser {
   };
   isDeleted: boolean;
   deletedAt?: Date | null;
+  deletedBy?: Types.ObjectId | null;
+  deletionReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -100,6 +105,9 @@ const UserSchema = new Schema<IUser>(
     resetPasswordExpiresAt: { type: Date, default: null },
     lastLoginAt: { type: Date, default: null },
     lastLoginIp: { type: String, select: false },
+    deactivatedAt: { type: Date, default: null },
+    deactivatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    deactivationReason: { type: String, trim: true, maxlength: 300 },
     preferences: {
       notifications: {
         enabled: { type: Boolean, default: true },
@@ -144,6 +152,8 @@ const UserSchema = new Schema<IUser>(
     },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
+    deletedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    deletionReason: { type: String, trim: true, maxlength: 300 },
   },
   {
     timestamps: true,

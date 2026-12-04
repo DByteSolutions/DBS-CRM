@@ -67,6 +67,8 @@ export interface AdminAccountRecord {
   invitationStatus: 'PENDING_DELIVERY' | 'ACTIVATED' | 'NONE';
   activeSessionCount: number;
   roleCodes: string[];
+  deactivatedAt: string | null;
+  deactivationReason: string | null;
   employee: {
     id: string;
     employeeCode: string;
@@ -224,12 +226,16 @@ export async function fetchAdminAccounts(params?: {
   limit?: number;
   search?: string;
   status?: 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
+  department?: string;
+  roleCode?: string;
 }): Promise<{ items: AdminAccountRecord[]; pagination: PaginationMeta }> {
   const qs = new URLSearchParams();
   if (params?.page) qs.set('page', String(params.page));
   if (params?.limit) qs.set('limit', String(params.limit));
   if (params?.search) qs.set('search', params.search);
   if (params?.status) qs.set('status', params.status);
+  if (params?.department) qs.set('department', params.department);
+  if (params?.roleCode) qs.set('roleCode', params.roleCode);
   const query = qs.toString();
 
   const baseUrl = (
@@ -251,6 +257,27 @@ export async function fetchAdminAccounts(params?: {
     items: json.data as AdminAccountRecord[],
     pagination: json.meta.pagination as PaginationMeta,
   };
+}
+
+export interface AdminAccountsSummary {
+  total: number;
+  active: number;
+  invited: number;
+  suspended: number;
+  deactivated: number;
+  deactivatedThisMonth: number;
+}
+
+export async function fetchAdminAccountsSummary(): Promise<AdminAccountsSummary> {
+  return apiRequest<AdminAccountsSummary>('/admin/accounts/summary', { method: 'GET' });
+}
+
+export async function resendAdminAccountInvite(
+  accountId: string
+): Promise<{ userId: string; expiresAt: string; deliveryConfigured: boolean }> {
+  return apiRequest(`/admin/accounts/${encodeURIComponent(accountId)}/resend-invite`, {
+    method: 'POST',
+  });
 }
 
 export async function fetchAdminAccountDetail(accountId: string): Promise<{

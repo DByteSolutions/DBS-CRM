@@ -14,6 +14,7 @@ import {
   duplicateRole,
   getAccountEffectivePermissions,
   getCanonicalPermissionRegistry,
+  getRoleSummary,
   getRoleById,
   getRoleHistory,
   listRoleAssignments,
@@ -36,6 +37,13 @@ export const listRolesController = asyncHandler(async (req: Request, res: Respon
   const { items, pagination } = await listRoles(req.query as unknown as ListRolesQuery);
   sendPaginated(req, res, items, pagination);
 });
+
+export const getRoleSummaryController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const summary = await getRoleSummary();
+    sendSuccess(req, res, summary);
+  }
+);
 
 export const getRoleByIdController = asyncHandler(async (req: Request, res: Response) => {
   const role = await getRoleById(req.params.id);

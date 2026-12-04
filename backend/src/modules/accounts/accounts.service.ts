@@ -16,9 +16,14 @@ import { EmployeeModel, IEmployee, IUser, UserModel } from '../../models/identit
 import {
   AuditLogModel,
   EmployeeRoleAssignmentModel,
+  RoleModel,
   SessionModel,
 } from '../../models/access/index.js';
 import { provisionAccountForEmployee } from '../auth/auth.service.js';
+import {
+  generateOpaqueToken,
+  hashOpaqueToken,
+} from '../auth/session.service.js';
 import { revokeAllUserSessions } from '../auth/session.service.js';
 import { recordSecurityAuditEvent, SecurityAuditAction } from '../auth/auth.audit.js';
 import {
@@ -27,8 +32,10 @@ import {
   toAdminAccountDto,
 } from './accounts.dto.js';
 import {
+  DeleteAccountBody,
   ListAccountsQuery,
   ProvisionAccountBody,
+  UpdateAccountRoleBody,
   UpdateAccountStatusBody,
 } from './accounts.validation.js';
 
@@ -145,6 +152,44 @@ export async function listAdminAccounts(
       .filter((id): id is Types.ObjectId => Boolean(id));
 
     filter.$or = [{ email: regex }, { _id: { $in: matchedUserIds } }];
+  }
+
+  if (rawQuery.department?.trim() || rawQuery.roleCode?.trim()) {
+    const empFilter: Record<string, unknown> = { isDeleted: false };
+    if (rawQuery.department?.trim()) empFilter.department = rawQuery.department.trim();
+    if (rawQuery.roleCode?.trim()) {
+      const role = await RoleModel.findOne({
+        code: rawQuery.roleCode.trim().toUpperCase(),
+      })
+        .select('_id')
+        .lean()
+        .exec();
+      if (!role) {
+        return { items: [], pagination: buildPaginationMeta(page, limit, 0) };
+      }
+      const assignments = await EmployeeRoleAssignmentModel.find({
+        roleId: role._id,
+        status: 'Active',
+      })
+        .select('employeeId')
+        .lean()
+        .exec();
+      empFilter._id = { $in: assignments.map((a) => a.employeeId) };
+      if (assignments.length === 0) {
+        return { items: [], pagination: buildPaginationMeta(page, limit, 0) };
+      }
+    }
+    const scopedEmployees = await EmployeeModel.find(empFilter)
+      .select('userId')
+      .lean()
+      .exec();
+    const scopedUserIds = scopedEmployees
+      .map((e) => e.userId)
+      .filter((id): id is Types.ObjectId => Boolean(id));
+    if (scopedUserIds.length === 0) {
+      return { items: [], pagination: buildPaginationMeta(page, limit, 0) };
+    }
+    filter._id = { $in: scopedUserIds };
   }
 
   const [users, totalCount] = await Promise.all([
@@ -270,6 +315,104 @@ export async function provisionAdminAccount(
   };
 }
 
+export interface AdminAccountsSummaryDto {
+  total: number;
+  active: number;
+  invited: number;
+  suspended: number;
+  deactivated: number;
+  deactivatedThisMonth: number;
+}
+
+export async function getAdminAccountsSummary(): Promise<AdminAccountsSummaryDto> {
+  const monthStart = new Date();
+  monthStart.setUTCDate(1);
+  monthStart.setUTCHours(0, 0, 0, 0);
+
+  const [byStatus, deactivatedThisMonth] = await Promise.all([
+    UserModel.aggregate<{ _id: string; count: number }>([
+      { $match: { isDeleted: false } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]).exec(),
+    UserModel.countDocuments({
+      isDeleted: false,
+      status: 'DEACTIVATED',
+      deactivatedAt: { $gte: monthStart },
+    }).exec(),
+  ]);
+
+  const counts = Object.fromEntries(byStatus.map((row) => [row._id, row.count]));
+  return {
+    total: byStatus.reduce((sum, row) => sum + row.count, 0),
+    active: counts['ACTIVE'] ?? 0,
+    invited: counts['INVITED'] ?? 0,
+    suspended: counts['SUSPENDED'] ?? 0,
+    deactivated: counts['DEACTIVATED'] ?? 0,
+    deactivatedThisMonth,
+  };
+}
+
+export async function resendAdminAccountInvite(
+  userId: string,
+  actor: AuthenticatedActor,
+  ctx: { requestId: string; ipAddress?: string }
+): Promise<{ userId: string; expiresAt: string; deliveryConfigured: boolean }> {
+  if (!Types.ObjectId.isValid(userId)) {
+    throw new ValidationError('Invalid account identifier.');
+  }
+
+  const user = await UserModel.findOne({
+    _id: new Types.ObjectId(userId),
+    isDeleted: false,
+  })
+    .select('+inviteTokenHash')
+    .exec();
+
+  if (!user) {
+    throw new NotFoundError('Account not found.');
+  }
+  if (user.status !== 'INVITED') {
+    throw new InvalidStateTransitionError(
+      'Invitation can only be resent for accounts in INVITED status.'
+    );
+  }
+
+  const rawSetupToken = generateOpaqueToken();
+  const inviteTokenHash = hashOpaqueToken(rawSetupToken);
+  const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+
+  await withDatabaseTransaction(
+    async (dbSession) => {
+      user.inviteTokenHash = inviteTokenHash;
+      user.inviteExpiresAt = expiresAt;
+      await user.save({ session: dbSession });
+
+      await recordSecurityAuditEvent(
+        {
+          actorUserId: actor.user.id,
+          actorEmployeeId: actor.employee.id,
+          action: 'INVITATION_RESENT',
+          targetResource: 'users',
+          targetId: user._id.toHexString(),
+          requestId: ctx.requestId,
+          primaryRole: actor.user.primaryRole,
+          roleIds: actor.roleAssignments.map((r) => r.roleId),
+          ipAddress: ctx.ipAddress,
+          metadata: { expiresAt: expiresAt.toISOString() },
+        },
+        dbSession
+      );
+    },
+    { requestId: ctx.requestId }
+  );
+
+  return {
+    userId: user._id.toHexString(),
+    expiresAt: expiresAt.toISOString(),
+    deliveryConfigured: false,
+  };
+}
+
 export async function updateAdminAccountStatus(
   accountId: string,
   input: UpdateAccountStatusBody,
@@ -321,10 +464,6 @@ export async function updateAdminAccountStatus(
     if (!isLocked && user.failedLoginAttempts === 0) {
       throw new InvalidStateTransitionError('Account is not currently locked.');
     }
-  } else if (user.status === 'INVITED' && input.status !== 'DEACTIVATED') {
-    throw new InvalidStateTransitionError(
-      'Pending INVITED accounts can only be activated via setup token or deactivated.'
-    );
   } else if (user.status === input.status) {
     throw new InvalidStateTransitionError(
       `Account is already in '${input.status}' status.`
@@ -357,8 +496,22 @@ export async function updateAdminAccountStatus(
         input.status === 'UNLOCKED'
           ? { failedLoginAttempts: 0, lockoutUntil: null }
           : input.status === 'ACTIVE'
-            ? { status: 'ACTIVE', failedLoginAttempts: 0, lockoutUntil: null }
-            : { status: input.status };
+            ? {
+                status: 'ACTIVE',
+                failedLoginAttempts: 0,
+                lockoutUntil: null,
+                deactivatedAt: null,
+                deactivatedBy: null,
+                deactivationReason: null,
+              }
+            : input.status === 'DEACTIVATED'
+              ? {
+                  status: 'DEACTIVATED',
+                  deactivatedAt: new Date(),
+                  deactivatedBy: actor.user.id,
+                  deactivationReason: input.reason,
+                }
+              : { status: input.status };
 
       await UserModel.updateOne(
         { _id: user._id },
@@ -456,4 +609,283 @@ export async function revokeAdminAccountSessions(
   );
 
   return { revokedCount };
+}
+
+export async function deleteAdminAccount(
+  accountId: string,
+  input: DeleteAccountBody,
+  actor: AuthenticatedActor,
+  ctx: { requestId: string; ipAddress?: string }
+): Promise<{ accountId: string }> {
+  if (!Types.ObjectId.isValid(accountId)) {
+    throw new ValidationError('Invalid account identifier.');
+  }
+
+  const user = await UserModel.findOne({
+    _id: new Types.ObjectId(accountId),
+    isDeleted: false,
+  })
+    .lean<UserLean | null>()
+    .exec();
+
+  if (!user) {
+    throw new NotFoundError('User account not found.');
+  }
+
+  if (user._id.toHexString() === actor.user.id) {
+    throw new ConflictError('Administrators cannot delete their own account.');
+  }
+
+  if (user.primaryRole === 'SUPER_ADMIN') {
+    const remainingAdmins = await UserModel.countDocuments({
+      primaryRole: 'SUPER_ADMIN',
+      status: 'ACTIVE',
+      isDeleted: false,
+      _id: { $ne: user._id },
+    }).exec();
+
+    if (remainingAdmins === 0) {
+      throw new ConflictError(
+        'Cannot delete the final Super Admin account.'
+      );
+    }
+  }
+
+  await withDatabaseTransaction(
+    async (dbSession) => {
+      await UserModel.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            isDeleted: true,
+            deletedAt: new Date(),
+            deletedBy: actor.user.id,
+            deletionReason: input.reason,
+            status: 'DEACTIVATED',
+          },
+        },
+        { session: dbSession }
+      ).exec();
+
+      await revokeAllUserSessions(user._id, 'ACCOUNT_DELETED', dbSession);
+
+      await recordSecurityAuditEvent(
+        {
+          actorUserId: actor.user.id,
+          actorEmployeeId: actor.employee.id,
+          action: 'ACCOUNT_DELETED' as SecurityAuditAction,
+          targetResource: 'users',
+          targetId: user._id.toHexString(),
+          requestId: ctx.requestId,
+          primaryRole: actor.user.primaryRole,
+          roleIds: actor.roleAssignments.map((r) => r.roleId),
+          ipAddress: ctx.ipAddress,
+          metadata: {
+            reason: input.reason,
+            email: user.email,
+          },
+        },
+        dbSession
+      );
+    },
+    { requestId: ctx.requestId }
+  );
+
+  return { accountId: user._id.toHexString() };
+}
+
+export async function resetAdminAccountPassword(
+  accountId: string,
+  actor: AuthenticatedActor,
+  ctx: { requestId: string; ipAddress?: string }
+): Promise<{
+  accountId: string;
+  setupToken?: string;
+  expiresAt: string;
+  deliveryConfigured: boolean;
+}> {
+  if (!Types.ObjectId.isValid(accountId)) {
+    throw new ValidationError('Invalid account identifier.');
+  }
+
+  const user = await UserModel.findOne({
+    _id: new Types.ObjectId(accountId),
+    isDeleted: false,
+  }).exec();
+
+  if (!user) {
+    throw new NotFoundError('User account not found.');
+  }
+
+  if (user._id.toHexString() === actor.user.id) {
+    throw new ConflictError(
+      'Administrators cannot reset their own password via this endpoint.'
+    );
+  }
+
+  if (user.status !== 'ACTIVE' && user.status !== 'INVITED') {
+    throw new InvalidStateTransitionError(
+      'Password can only be reset for ACTIVE or INVITED accounts.'
+    );
+  }
+
+  const rawSetupToken = generateOpaqueToken();
+  const inviteTokenHash = hashOpaqueToken(rawSetupToken);
+  const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+
+  await withDatabaseTransaction(
+    async (dbSession) => {
+      user.inviteTokenHash = inviteTokenHash;
+      user.inviteExpiresAt = expiresAt;
+      await user.save({ session: dbSession });
+
+      await revokeAllUserSessions(user._id, 'PASSWORD_RESET', dbSession);
+
+      await recordSecurityAuditEvent(
+        {
+          actorUserId: actor.user.id,
+          actorEmployeeId: actor.employee.id,
+          action: 'PASSWORD_RESET' as SecurityAuditAction,
+          targetResource: 'users',
+          targetId: user._id.toHexString(),
+          requestId: ctx.requestId,
+          primaryRole: actor.user.primaryRole,
+          roleIds: actor.roleAssignments.map((r) => r.roleId),
+          ipAddress: ctx.ipAddress,
+          metadata: {
+            expiresAt: expiresAt.toISOString(),
+            sessionsRevoked: true,
+          },
+        },
+        dbSession
+      );
+    },
+    { requestId: ctx.requestId }
+  );
+
+  return {
+    accountId: user._id.toHexString(),
+    setupToken: rawSetupToken,
+    expiresAt: expiresAt.toISOString(),
+    deliveryConfigured: false,
+  };
+}
+
+export async function updateAdminAccountRole(
+  accountId: string,
+  input: UpdateAccountRoleBody,
+  actor: AuthenticatedActor,
+  ctx: { requestId: string; ipAddress?: string }
+): Promise<{ account: AdminAccountDto }> {
+  if (!Types.ObjectId.isValid(accountId)) {
+    throw new ValidationError('Invalid account identifier.');
+  }
+
+  const user = await UserModel.findOne({
+    _id: new Types.ObjectId(accountId),
+    isDeleted: false,
+  })
+    .lean<UserLean | null>()
+    .exec();
+
+  if (!user) {
+    throw new NotFoundError('User account not found.');
+  }
+
+  if (user._id.toHexString() === actor.user.id) {
+    throw new ConflictError(
+      'Administrators cannot change their own role via this endpoint.'
+    );
+  }
+
+  const role = await RoleModel.findOne({
+    _id: new Types.ObjectId(input.roleId),
+    status: 'Active',
+  })
+    .lean()
+    .exec();
+
+  if (!role) {
+    throw new NotFoundError('Role not found or inactive.');
+  }
+
+  if (user.primaryRole === 'SUPER_ADMIN') {
+    const remainingAdmins = await UserModel.countDocuments({
+      primaryRole: 'SUPER_ADMIN',
+      status: 'ACTIVE',
+      isDeleted: false,
+      _id: { $ne: user._id },
+    }).exec();
+
+    if (remainingAdmins === 0 && role.code !== 'SUPER_ADMIN') {
+      throw new ConflictError(
+        'Cannot reassign the final Super Admin to a non-Super-Admin role.'
+      );
+    }
+  }
+
+  const employee = await EmployeeModel.findOne({
+    userId: user._id,
+    isDeleted: false,
+  })
+    .lean<EmployeeLean | null>()
+    .exec();
+
+  if (!employee) {
+    throw new NotFoundError('Linked employee record not found.');
+  }
+
+  await withDatabaseTransaction(
+    async (dbSession) => {
+      await EmployeeRoleAssignmentModel.updateMany(
+        { employeeId: employee._id, status: 'Active' },
+        { $set: { status: 'Revoked', revokedAt: new Date() } },
+        { session: dbSession }
+      ).exec();
+
+      await EmployeeRoleAssignmentModel.create(
+        [
+          {
+            employeeId: employee._id,
+            roleId: role._id,
+            roleCode: role.code,
+            isPrimary: true,
+            status: 'Active',
+            assignedBy: actor.user.id,
+          },
+        ],
+        { session: dbSession }
+      );
+
+      await UserModel.updateOne(
+        { _id: user._id },
+        { $set: { primaryRole: role.code } },
+        { session: dbSession }
+      ).exec();
+
+      await recordSecurityAuditEvent(
+        {
+          actorUserId: actor.user.id,
+          actorEmployeeId: actor.employee.id,
+          action: 'ROLE_ASSIGNED' as SecurityAuditAction,
+          targetResource: 'users',
+          targetId: user._id.toHexString(),
+          requestId: ctx.requestId,
+          primaryRole: actor.user.primaryRole,
+          roleIds: actor.roleAssignments.map((r) => r.roleId),
+          ipAddress: ctx.ipAddress,
+          metadata: {
+            previousRole: user.primaryRole,
+            newRole: role.code,
+            reason: input.reason,
+          },
+        },
+        dbSession
+      );
+    },
+    { requestId: ctx.requestId }
+  );
+
+  const { account } = await getAdminAccountDetail(accountId);
+  return { account };
 }

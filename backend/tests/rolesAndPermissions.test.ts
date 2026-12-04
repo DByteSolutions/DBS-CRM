@@ -175,6 +175,15 @@ describe('Phase 3 — Step 3.9: Roles & Permissions Backend, Assignments & Live 
     expect(regRes.status).toBe(200);
     expect(regRes.body.data.modules).toHaveLength(24);
 
+    const summaryRes = await request(app)
+      .get('/api/v1/admin/roles/summary')
+      .set('Cookie', admin.cookieHeader);
+    expect(summaryRes.status).toBe(200);
+    expect(summaryRes.body.data.totalRoles).toBeGreaterThan(0);
+    expect(summaryRes.body.data.assignedUsers).toBeGreaterThan(0);
+    expect(summaryRes.body.data.systemRoles).toBeGreaterThanOrEqual(0);
+    expect(summaryRes.body.data.customRoles).toBeGreaterThan(0);
+
     // Reject unknown permission module
     const badPerm = await request(app)
       .post('/api/v1/admin/roles')

@@ -15,6 +15,7 @@ import {
   getPermissionRegistryController,
   getRoleByIdController,
   getRoleHistoryController,
+  getRoleSummaryController,
   listRoleAssignmentsController,
   listRolesController,
   updateRoleController,
@@ -38,6 +39,12 @@ adminRolesRouter.get(
   requireModuleAccess('permissions', 'view'),
   validateRequest({ query: listRolesQuerySchema }),
   listRolesController
+);
+
+adminRolesRouter.get(
+  '/summary',
+  requireModuleAccess('permissions', 'view'),
+  getRoleSummaryController
 );
 
 adminRolesRouter.post(

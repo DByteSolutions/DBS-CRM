@@ -183,7 +183,7 @@ export function EmployeeAccessPreview({
           <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-100">
             <span className="text-slate-500 text-[11px] block">Accessible Modules</span>
             <strong className="text-sm font-bold text-slate-900">
-              {accessibleModules.length} / 23
+              {accessibleModules.length} / {CRM_MODULE_REGISTRY.length}
             </strong>
           </div>
           <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-100">

@@ -1,769 +1,1103 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
-  UserPlus,
-  Search,
-  ShieldAlert,
-  RefreshCw,
-  Lock,
-  Unlock,
-  Ban,
-  CheckCircle2,
-  ShieldOff,
-  Clock,
-  AlertCircle,
-  X,
-} from 'lucide-react';
+  PaginationMeta,
+  UserRole,
+} from '@dream-byte/shared';
+import { PageContainer } from '@/components/layout/PageContainer';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { Badge } from '@/components/ui/Badge';
+import { Avatar } from '@/components/ui/Avatar';
+import { EmptyState } from '@/components/shared/EmptyState';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { Pagination } from '@/components/ui/Pagination';
 import {
-  AccountActivityRecord,
-  AdminAccountRecord,
-  EmployeeDirectoryRecord,
-  fetchAdminAccountDetail,
   fetchAdminAccounts,
+  fetchAdminAccountsSummary,
+  fetchAdminAccountDetail,
   fetchEmployeeDirectory,
   provisionEmployeeCrmAccount,
-  revokeAdminAccountSessions,
   updateAdminAccountStatus,
+  revokeAdminAccountSessions,
+  resendAdminAccountInvite,
+  AdminAccountRecord,
+  AdminAccountsSummary,
+  AccountActivityRecord,
+  EmployeeDirectoryRecord,
 } from '@/lib/accountsApi';
+import { fetchRolesDirectory, assignBackendRole, BackendRoleRecord } from '@/lib/rolesApi';
+import { AccountsTabs } from '@/components/modules/accounts/AccountsTabs';
+import { cn } from '@/lib/utils';
 import {
-  AccountEffectivePermissionsResponse,
-  fetchAccountEffectivePermissions,
-} from '@/lib/rolesApi';
+  AlertTriangle,
+  Ban,
+  Building2,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Download,
+  Eye,
+  FileText,
+  KeyRound,
+  Mail,
+  MoreHorizontal,
+  Search,
+  ShieldAlert,
+  Trash2,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
 
-const STATUS_BADGE: Record<string, string> = {
-  ACTIVE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  INVITED: 'bg-amber-50 text-amber-700 border-amber-200',
-  SUSPENDED: 'bg-rose-50 text-rose-700 border-rose-200',
-  DEACTIVATED: 'bg-slate-100 text-slate-600 border-slate-200',
-};
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 export default function AdminAccountsPage() {
+  const router = useRouter();
   const [accounts, setAccounts] = useState<AdminAccountRecord[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
+  const [summary, setSummary] = useState<AdminAccountsSummary | null>(null);
+  const [requestSummary, setRequestSummary] = useState<{ pending: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [searchInput, setSearchInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [departmentFilter, setDepartmentFilter] = useState('ALL');
+  const [roleFilter, setRoleFilter] = useState('ALL');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkRoleModalOpen, setBulkRoleModalOpen] = useState(false);
+  const [bulkStatusModalOpen, setBulkStatusModalOpen] = useState(false);
+  const [bulkReason, setBulkReason] = useState('');
+  const [bulkRoleId, setBulkRoleId] = useState('');
+  const [bulkStatus, setBulkStatus] = useState<'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED'>('SUSPENDED');
+  const [roles, setRoles] = useState<BackendRoleRecord[]>([]);
 
-  // Provision modal state
-  const [showProvision, setShowProvision] = useState(false);
+  const [detailAccount, setDetailAccount] = useState<AdminAccountRecord | null>(null);
+  const [activityHistory, setActivityHistory] = useState<AccountActivityRecord[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailTab, setDetailTab] = useState<'overview' | 'roles' | 'activity'>('overview');
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [statusTarget, setStatusTarget] = useState<AdminAccountRecord | null>(null);
+  const [newStatus, setNewStatus] = useState<'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED' | 'UNLOCKED'>('ACTIVE');
+  const [statusReason, setStatusReason] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const [provisionModalOpen, setProvisionModalOpen] = useState(false);
   const [eligibleEmployees, setEligibleEmployees] = useState<EmployeeDirectoryRecord[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
-  const [provisionRole, setProvisionRole] = useState<
-    'EMPLOYEE' | 'SALES_MANAGER' | 'PROJECT_MANAGER' | 'HR' | 'FINANCE'
-  >('EMPLOYEE');
+  const [provisionRole, setProvisionRole] = useState<'EMPLOYEE' | 'HR' | 'FINANCE' | 'PROJECT_MANAGER' | 'SALES_MANAGER'>('EMPLOYEE');
   const [provisioning, setProvisioning] = useState(false);
   const [provisionResult, setProvisionResult] = useState<{
-    accountEmail: string;
-    activationLink: string;
+    email: string;
     expiresAt: string;
+    deliveryMessage: string;
+    setupToken?: string;
   } | null>(null);
 
-  // Detail & action modal state
-  const [selectedAccount, setSelectedAccount] = useState<AdminAccountRecord | null>(null);
-  const [activityHistory, setActivityHistory] = useState<AccountActivityRecord[]>([]);
-  const [effectivePerms, setEffectivePerms] =
-    useState<AccountEffectivePermissionsResponse | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [actionReason, setActionReason] = useState('');
-  const [actionBusy, setActionBusy] = useState(false);
-
-  const loadAccounts = useCallback(async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchAdminAccounts({
-        page,
-        limit: 20,
-        search: search.trim() || undefined,
-        status: (statusFilter || undefined) as
-          | 'INVITED'
-          | 'ACTIVE'
-          | 'SUSPENDED'
-          | 'DEACTIVATED'
-          | undefined,
-      });
-      setAccounts(res.items);
-      setTotalCount(res.pagination.totalCount);
+      const [accRes, sumRes] = await Promise.all([
+        fetchAdminAccounts({
+          page,
+          limit,
+          search: searchQuery || undefined,
+          status: statusFilter !== 'ALL' ? (statusFilter as AdminAccountRecord['status']) : undefined,
+          department: departmentFilter !== 'ALL' ? departmentFilter : undefined,
+          roleCode: roleFilter !== 'ALL' ? roleFilter : undefined,
+        }),
+        fetchAdminAccountsSummary(),
+      ]);
+      setAccounts(accRes.items);
+      setPagination(accRes.pagination);
+      setSummary(sumRes);
+      setSelectedIds(new Set());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load accounts.');
+      setError(err instanceof Error ? err.message : 'Failed to load accounts.');
     } finally {
       setLoading(false);
     }
-  }, [page, search, statusFilter]);
+  }, [page, limit, searchQuery, statusFilter, departmentFilter, roleFilter]);
 
-  useEffect(() => {
-    void loadAccounts();
-  }, [loadAccounts]);
-
-  const searchParams = useSearchParams();
-  const preselectEmpId = searchParams.get('employeeId');
-
-  const openProvisionModal = useCallback(async (preferredEmployeeId?: string | null) => {
-    setShowProvision(true);
-    setError(null);
+  const loadMeta = useCallback(async () => {
     try {
-      const res = await fetchEmployeeDirectory({ hasAccount: 'false', limit: 50 });
-      const activeEligible = res.items.filter(
-        (e) => e.employmentStatus !== 'Exited' && e.employmentStatus !== 'Inactive'
-      );
-      setEligibleEmployees(activeEligible);
-      if (preferredEmployeeId && activeEligible.some((e) => e.id === preferredEmployeeId)) {
-        setSelectedEmployeeId(preferredEmployeeId);
-      } else {
-        setSelectedEmployeeId(activeEligible[0]?.id ?? '');
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load eligible employees.');
+      const [roleList, empPage, reqSummary] = await Promise.all([
+        fetchRolesDirectory(),
+        fetchEmployeeDirectory({ limit: 100, hasAccount: 'false' }),
+        import('@/lib/accessRequestsApi').then((m) => m.fetchAccessRequestSummary()).catch(() => null),
+      ]);
+      setRoles(roleList);
+      setEligibleEmployees(empPage.items);
+      if (reqSummary) setRequestSummary({ pending: reqSummary.pending });
+    } catch {
+      // non-blocking
     }
   }, []);
 
   useEffect(() => {
-    if (preselectEmpId) {
-      void openProvisionModal(preselectEmpId);
-    }
-  }, [preselectEmpId, openProvisionModal]);
+    void loadData();
+  }, [loadData]);
 
-  const handleProvisionSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedEmployeeId) return;
-    setProvisioning(true);
-    setError(null);
-    try {
-      const res = await provisionEmployeeCrmAccount({
-        employeeId: selectedEmployeeId,
-        primaryRole: provisionRole,
-      });
-      if (res.invitationDelivery.setupToken) {
-        const link = `${window.location.origin}/setup-account?token=${encodeURIComponent(
-          res.invitationDelivery.setupToken
-        )}`;
-        setProvisionResult({
-          accountEmail: res.account.email,
-          activationLink: link,
-          expiresAt: res.invitationDelivery.expiresAt || '48 hours',
-        });
-      } else {
-        setNotice(res.invitationDelivery.message);
-        setShowProvision(false);
-      }
-      await loadAccounts();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Provisioning failed.');
-    } finally {
-      setProvisioning(false);
+  useEffect(() => {
+    void loadMeta();
+  }, [loadMeta]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearchQuery(searchInput.trim());
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const handleClickOutside = () => setOpenMenuId(null);
+    document.addEventListener('click', handleClickOutside);
+    return () => document.removeEventListener('click', handleClickOutside);
+  }, [openMenuId]);
+
+  const allVisibleSelected = accounts.length > 0 && accounts.every((a) => selectedIds.has(a.id));
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(accounts.map((a) => a.id)));
     }
   };
 
-  const openAccountDetail = async (accountId: string) => {
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectedAccounts = accounts.filter((a) => selectedIds.has(a.id));
+
+  const openDetail = async (account: AdminAccountRecord) => {
+    setDetailAccount(account);
     setDetailLoading(true);
-    setActionReason('');
-    setError(null);
+    setActivityHistory([]);
+    setDetailTab('overview');
     try {
-      const [res, permsRes] = await Promise.all([
-        fetchAdminAccountDetail(accountId),
-        fetchAccountEffectivePermissions(accountId).catch(() => null),
-      ]);
-      setSelectedAccount(res.account);
-      setActivityHistory(res.activityHistory);
-      setEffectivePerms(permsRes);
+      const detail = await fetchAdminAccountDetail(account.id);
+      setDetailAccount(detail.account);
+      setActivityHistory(detail.activityHistory);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load account detail.');
+      setActionMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to load account details.' });
     } finally {
       setDetailLoading(false);
     }
   };
 
-  const handleStatusChange = async (
-    nextStatus: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED' | 'UNLOCKED'
-  ) => {
-    if (!selectedAccount) return;
-    if (actionReason.trim().length < 5) {
-      setError('Please provide an administrative reason (at least 5 characters).');
-      return;
-    }
+  const handleStatusChange = async () => {
+    if (!statusTarget || !statusReason.trim()) return;
     setActionBusy(true);
-    setError(null);
+    setActionMessage(null);
     try {
       const res = await updateAdminAccountStatus({
-        accountId: selectedAccount.id,
-        status: nextStatus,
-        reason: actionReason.trim(),
+        accountId: statusTarget.id,
+        status: newStatus,
+        reason: statusReason.trim(),
       });
-      setSelectedAccount(res.account);
-      setNotice(
-        `Account updated to ${res.account.status}. Revoked ${res.revokedSessionCount} active session(s).`
-      );
-      setActionReason('');
-      await openAccountDetail(selectedAccount.id);
-      await loadAccounts();
+      setActionMessage({ type: 'success', text: `Account ${res.account.status.toLowerCase()}. ${res.revokedSessionCount} session(s) revoked.` });
+      setStatusModalOpen(false);
+      setStatusTarget(null);
+      setStatusReason('');
+      await loadData();
+      if (detailAccount?.id === statusTarget.id) {
+        const detail = await fetchAdminAccountDetail(statusTarget.id);
+        setDetailAccount(detail.account);
+        setActivityHistory(detail.activityHistory);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update account status.');
+      setActionMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to update account status.' });
     } finally {
       setActionBusy(false);
     }
   };
 
-  const handleRevokeSessions = async () => {
-    if (!selectedAccount) return;
+  const handleRevokeSessions = async (account: AdminAccountRecord) => {
     setActionBusy(true);
-    setError(null);
     try {
-      const res = await revokeAdminAccountSessions({
-        accountId: selectedAccount.id,
-        reason: actionReason.trim() || 'Administrative session revocation',
-      });
-      setNotice(`Revoked ${res.revokedCount} active session(s).`);
-      await openAccountDetail(selectedAccount.id);
-      await loadAccounts();
+      const res = await revokeAdminAccountSessions({ accountId: account.id, reason: 'Administrative session revocation' });
+      setActionMessage({ type: 'success', text: `Revoked ${res.revokedCount} active session(s).` });
+      await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to revoke sessions.');
+      setActionMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to revoke sessions.' });
     } finally {
       setActionBusy(false);
     }
   };
+
+  const handleResendInvite = async (account: AdminAccountRecord) => {
+    setActionBusy(true);
+    try {
+      const res = await resendAdminAccountInvite(account.id);
+      setActionMessage({
+        type: 'success',
+        text: `Invitation token regenerated (expires ${new Date(res.expiresAt).toLocaleString()}). Email delivery is not configured — share the setup link via a secure channel.`,
+      });
+      await loadData();
+    } catch (err) {
+      setActionMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to resend invitation.' });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleProvision = async () => {
+    if (!selectedEmployeeId) return;
+    setProvisioning(true);
+    setProvisionResult(null);
+    try {
+      const res = await provisionEmployeeCrmAccount({
+        employeeId: selectedEmployeeId,
+        primaryRole: provisionRole as 'EMPLOYEE' | 'HR' | 'FINANCE' | 'PROJECT_MANAGER' | 'SALES_MANAGER',
+      });
+      setProvisionResult({
+        email: res.account.email,
+        expiresAt: res.invitationDelivery.expiresAt ?? '',
+        deliveryMessage: res.invitationDelivery.message,
+        setupToken: res.invitationDelivery.setupToken,
+      });
+      setSelectedEmployeeId('');
+      setProvisionRole('EMPLOYEE');
+      await loadData();
+      await loadMeta();
+    } catch (err) {
+      setActionMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to provision account.' });
+    } finally {
+      setProvisioning(false);
+    }
+  };
+
+  const handleBulkAssignRole = async () => {
+    if (!bulkRoleId || selectedAccounts.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const results = await Promise.allSettled(
+        selectedAccounts.map((a) =>
+          a.employee
+            ? assignBackendRole({ employeeId: a.employee.id, roleId: bulkRoleId, isPrimary: true })
+            : Promise.reject(new Error('No linked employee'))
+        )
+      );
+      const failed = results.filter((r) => r.status === 'rejected').length;
+      setActionMessage({
+        type: failed > 0 ? 'error' : 'success',
+        text: `Role assigned to ${results.length - failed} account(s)${failed > 0 ? `, ${failed} failed` : ''}.`,
+      });
+      setBulkRoleModalOpen(false);
+      setBulkRoleId('');
+      setSelectedIds(new Set());
+      await loadData();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkStatus = async () => {
+    if (!bulkReason.trim() || selectedAccounts.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const results = await Promise.allSettled(
+        selectedAccounts.map((a) =>
+          updateAdminAccountStatus({ accountId: a.id, status: bulkStatus, reason: bulkReason.trim() })
+        )
+      );
+      const failed = results.filter((r) => r.status === 'rejected').length;
+      setActionMessage({
+        type: failed > 0 ? 'error' : 'success',
+        text: `Status updated for ${results.length - failed} account(s)${failed > 0 ? `, ${failed} failed` : ''}.`,
+      });
+      setBulkStatusModalOpen(false);
+      setBulkReason('');
+      setSelectedIds(new Set());
+      await loadData();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkResendInvite = async () => {
+    const invited = selectedAccounts.filter((a) => a.status === 'INVITED');
+    if (invited.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const results = await Promise.allSettled(invited.map((a) => resendAdminAccountInvite(a.id)));
+      const failed = results.filter((r) => r.status === 'rejected').length;
+      setActionMessage({
+        type: failed > 0 ? 'error' : 'success',
+        text: `Invitation resent for ${invited.length - failed} account(s)${failed > 0 ? `, ${failed} failed` : ''}.`,
+      });
+      setSelectedIds(new Set());
+      await loadData();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleExport = () => {
+    const rows = [
+      ['Name', 'Email', 'Employee ID', 'Role', 'Department', 'Status', 'Last Login'],
+      ...selectedAccounts.map((a) => [
+        a.employee?.fullName ?? '',
+        a.email,
+        a.employee?.employeeCode ?? '',
+        a.primaryRole,
+        a.employee?.department ?? '',
+        a.status,
+        a.lastLoginAt ? new Date(a.lastLoginAt).toLocaleString() : 'Never',
+      ]),
+    ];
+    const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `crm-accounts-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'ACTIVE':
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Active
+          </span>
+        );
+      case 'INVITED':
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> Invited
+          </span>
+        );
+      case 'SUSPENDED':
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> Suspended
+          </span>
+        );
+      case 'DEACTIVATED':
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700 dark:bg-rose-950/50 dark:text-rose-400">
+            <span className="h-1.5 w-1.5 rounded-full bg-rose-500" /> Deactivated
+          </span>
+        );
+      default:
+        return <Badge variant="default">{status}</Badge>;
+    }
+  };
+
+  const formatDate = (iso: string | null) => {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+
+  const formatDateTime = (iso: string | null) => {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  };
+
+  const departmentsList = useMemo(() => {
+    const set = new Set<string>();
+    accounts.forEach((a) => a.employee?.department && set.add(a.employee.department));
+    return Array.from(set).sort();
+  }, [accounts]);
+
+  const roleOptions = useMemo(() => roles.filter((r) => r.status === 'Active'), [roles]);
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-navy-900">CRM User Accounts</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Provision employee CRM login access, manage lifecycle states, and revoke active sessions.
-          </p>
+    <PageContainer>
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm shadow-blue-500/30">
+              <Users className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-[22px] font-bold text-[#202844] leading-tight dark:text-slate-100">
+                CRM User Accounts
+              </h1>
+              <p className="mt-0.5 text-sm text-[#64718A] dark:text-slate-400">
+                Manage CRM access for your team. Create, update, assign roles, and control user permissions.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="md" onClick={() => router.push('/admin/accounts/create')}>
+              <UserPlus className="h-4 w-4" />
+              Create User
+            </Button>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => openProvisionModal()}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition-colors"
-        >
-          <UserPlus className="w-4 h-4" />
-          <span>Provision Account</span>
-        </button>
-      </div>
+        {/* Tabs */}
+        <AccountsTabs
+          tabs={[
+            { href: '/admin/accounts', label: 'Users', count: summary?.total },
+            { href: '/admin/accounts/roles', label: 'Roles & Permissions' },
+            { href: '/admin/accounts/requests', label: 'Access Requests', count: requestSummary?.pending },
+            { href: '/admin/accounts/deactivated', label: 'Deactivated', count: summary?.deactivated },
+          ]}
+        />
 
-      {notice && (
-        <div
-          className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs flex items-center justify-between gap-3"
-          role="status"
-        >
-          <span>{notice}</span>
+        {/* KPI Cards */}
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <button
-            type="button"
-            onClick={() => setNotice(null)}
-            aria-label="Dismiss notice"
-            className="text-indigo-500 hover:text-indigo-700"
+            onClick={() => {
+              setStatusFilter('ALL');
+              setDepartmentFilter('ALL');
+              setRoleFilter('ALL');
+              setSearchInput('');
+              setSearchQuery('');
+              setPage(1);
+            }}
+            className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-blue-200 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-700"
           >
-            <X className="w-4 h-4" />
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
+              <Users className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Total Users</p>
+              <p className="mt-0.5 text-2xl font-bold text-slate-900 dark:text-slate-100">{summary?.total ?? '—'}</p>
+            </div>
+          </button>
+          <button
+            onClick={() => {
+              setStatusFilter('ACTIVE');
+              setPage(1);
+            }}
+            className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-emerald-200 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-emerald-700"
+          >
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
+              <UserCheck className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Active Users</p>
+              <p className="mt-0.5 text-2xl font-bold text-slate-900 dark:text-slate-100">{summary?.active ?? '—'}</p>
+            </div>
+          </button>
+          <button
+            onClick={() => {
+              setStatusFilter('INVITED');
+              setPage(1);
+            }}
+            className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-amber-200 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-amber-700"
+          >
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">
+              <Clock className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Pending Invites</p>
+              <p className="mt-0.5 text-2xl font-bold text-slate-900 dark:text-slate-100">{summary?.invited ?? '—'}</p>
+            </div>
+          </button>
+          <button
+            onClick={() => router.push('/admin/accounts/deactivated')}
+            className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-rose-200 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-rose-700"
+          >
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+              <Ban className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Deactivated</p>
+              <p className="mt-0.5 text-2xl font-bold text-slate-900 dark:text-slate-100">{summary?.deactivated ?? '—'}</p>
+            </div>
           </button>
         </div>
-      )}
 
-      {error && (
-        <div
-          className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2"
-          role="alert"
-        >
-          <AlertCircle className="w-4 h-4 flex-shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Search & Status Filters */}
-      <div className="bg-white border border-surface-border rounded-xl p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search by email, employee name, or code..."
-            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          />
-        </div>
-
-        <div className="flex items-center gap-2">
+        {/* Filters */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              placeholder="Search by name, email, or employee ID..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          <select
+            value={roleFilter}
+            onChange={(e) => { setRoleFilter(e.target.value); setPage(1); }}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          >
+            <option value="ALL">Role: All Roles</option>
+            {roleOptions.map((r) => (
+              <option key={r.code} value={r.code}>{r.name}</option>
+            ))}
+          </select>
+          <select
+            value={departmentFilter}
+            onChange={(e) => { setDepartmentFilter(e.target.value); setPage(1); }}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          >
+            <option value="ALL">Department: All</option>
+            {departmentsList.map((d) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
+          </select>
           <select
             value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-            aria-label="Filter by account status"
-            className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-navy-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           >
-            <option value="">All Statuses</option>
-            <option value="INVITED">Pending Activation (INVITED)</option>
+            <option value="ALL">Status: All</option>
             <option value="ACTIVE">Active</option>
+            <option value="INVITED">Invited</option>
             <option value="SUSPENDED">Suspended</option>
             <option value="DEACTIVATED">Deactivated</option>
           </select>
-
-          <button
-            type="button"
-            onClick={() => void loadAccounts()}
-            className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600"
-            aria-label="Refresh accounts"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
         </div>
-      </div>
 
-      {/* Desktop Table */}
-      <div className="hidden md:block bg-white border border-surface-border rounded-xl overflow-hidden">
-        <table className="w-full text-left border-collapse">
-          <thead className="bg-slate-50 border-b border-surface-border text-[11px] uppercase tracking-wider text-slate-500">
-            <tr>
-              <th className="py-3 px-4 font-semibold">Employee</th>
-              <th className="py-3 px-4 font-semibold">Login Email</th>
-              <th className="py-3 px-4 font-semibold">Status</th>
-              <th className="py-3 px-4 font-semibold">Roles</th>
-              <th className="py-3 px-4 font-semibold">Sessions</th>
-              <th className="py-3 px-4 font-semibold">Last Login</th>
-              <th className="py-3 px-4 font-semibold text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-xs">
-            {loading ? (
-              <tr>
-                <td colSpan={7} className="py-8 text-center text-slate-500">
-                  Loading CRM accounts...
-                </td>
-              </tr>
-            ) : accounts.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="py-8 text-center text-slate-500">
-                  No CRM accounts found matching the selected filters.
-                </td>
-              </tr>
-            ) : (
-              accounts.map((acc) => (
-                <tr key={acc.id} className="hover:bg-slate-50/60">
-                  <td className="py-3 px-4">
-                    <div className="font-semibold text-navy-900">
-                      {acc.employee?.fullName ?? 'Unlinked Account'}
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      {acc.employee?.employeeCode} • {acc.employee?.department}
-                    </div>
-                  </td>
-                  <td className="py-3 px-4 font-mono text-[11px] text-slate-700">
-                    {acc.email}
-                  </td>
-                  <td className="py-3 px-4">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
-                        STATUS_BADGE[acc.status] ?? 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {acc.isLocked && <Lock className="w-3 h-3" />}
-                      {acc.status}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className="text-[11px] font-medium text-indigo-700">
-                      {acc.primaryRole}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-slate-600">{acc.activeSessionCount}</td>
-                  <td className="py-3 px-4 text-slate-500">
-                    {acc.lastLoginAt ? new Date(acc.lastLoginAt).toLocaleString() : 'Never'}
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      type="button"
-                      onClick={() => void openAccountDetail(acc.id)}
-                      className="px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-100 text-navy-900 font-medium text-[11px]"
-                    >
-                      Manage
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Mobile Card List */}
-      <div className="md:hidden space-y-3">
-        {accounts.map((acc) => (
-          <div
-            key={acc.id}
-            className="bg-white border border-surface-border rounded-xl p-4 space-y-2.5"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="font-semibold text-sm text-navy-900">
-                  {acc.employee?.fullName ?? 'Unlinked Account'}
-                </div>
-                <div className="text-[11px] text-slate-500">{acc.email}</div>
-              </div>
-              <span
-                className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
-                  STATUS_BADGE[acc.status] ?? 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                {acc.status}
+        {/* Bulk actions - Only show when items are selected */}
+        {selectedIds.size > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={selectedIds.size > 0}
+                onChange={toggleSelectAll}
+                className="h-4 w-4 rounded border-slate-300 dark:border-slate-600"
+              />
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                {selectedIds.size} selected
               </span>
             </div>
-            <div className="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-100">
-              <span>{acc.primaryRole}</span>
-              <button
-                type="button"
-                onClick={() => void openAccountDetail(acc.id)}
-                className="text-indigo-600 font-semibold"
-              >
-                Manage
-              </button>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => setBulkRoleModalOpen(true)} disabled={selectedIds.size === 0 || bulkBusy}>
+                <KeyRound className="h-3.5 w-3.5" /> Assign Role
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setBulkStatusModalOpen(true)} disabled={selectedIds.size === 0 || bulkBusy}>
+                <ShieldAlert className="h-3.5 w-3.5" /> Change Status
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void handleBulkResendInvite()} disabled={selectedIds.size === 0 || bulkBusy}>
+                <Mail className="h-3.5 w-3.5" /> Resend Invite
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => { setBulkStatus('DEACTIVATED'); setBulkStatusModalOpen(true); }} disabled={selectedIds.size === 0 || bulkBusy}>
+                <Ban className="h-3.5 w-3.5" /> Deactivate
+              </Button>
+              <Button size="sm" variant="ghost" className="text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30" disabled={selectedIds.size === 0 || bulkBusy}>
+                <Trash2 className="h-3.5 w-3.5" /> Delete
+              </Button>
+              <div className="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" />
+              <Button size="sm" variant="outline" onClick={handleExport} disabled={selectedIds.size === 0 || bulkBusy}>
+                <Download className="h-3.5 w-3.5" /> Export
+              </Button>
             </div>
           </div>
-        ))}
-      </div>
+        )}
 
-      <div className="text-xs text-slate-500">Showing {accounts.length} of {totalCount} account(s)</div>
-
-      {/* Provision Account Modal */}
-      {showProvision && (
-        <div className="fixed inset-0 z-50 bg-navy-950/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-navy-900">Provision Employee Account</h3>
-              <button
-                type="button"
-                onClick={() => setShowProvision(false)}
-                aria-label="Close modal"
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleProvisionSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-navy-900 mb-1">
-                  Eligible Canonical Employee
-                </label>
-                <select
-                  value={selectedEmployeeId}
-                  onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                  required
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                >
-                  {eligibleEmployees.length === 0 ? (
-                    <option value="">No unprovisioned active employees found</option>
-                  ) : (
-                    eligibleEmployees.map((emp) => (
-                      <option key={emp.id} value={emp.id}>
-                        {emp.fullName} ({emp.employeeCode}) — {emp.department}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-navy-900 mb-1">
-                  Initial Account Role
-                </label>
-                <select
-                  value={provisionRole}
-                  onChange={(e) =>
-                    setProvisionRole(
-                      e.target.value as
-                        | 'EMPLOYEE'
-                        | 'SALES_MANAGER'
-                        | 'PROJECT_MANAGER'
-                        | 'HR'
-                        | 'FINANCE'
-                    )
-                  }
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                >
-                  <option value="EMPLOYEE">EMPLOYEE</option>
-                  <option value="SALES_MANAGER">SALES_MANAGER</option>
-                  <option value="PROJECT_MANAGER">PROJECT_MANAGER</option>
-                  <option value="HR">HR</option>
-                  <option value="FINANCE">FINANCE</option>
-                </select>
-              </div>
-
-              {provisionResult ? (
-                <div className="space-y-4 py-2">
-                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-2">
-                    <div className="flex items-center gap-2 font-bold text-emerald-800">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                      <span>Account Provisioned Successfully</span>
-                    </div>
-                    <p className="text-[11px] text-emerald-800">
-                      An activation token has been generated for <strong>{provisionResult.accountEmail}</strong>.
-                      Deliver this link privately to the employee to set their password.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-700">
-                      One-Time Activation Link (Expires in 48 hours)
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        readOnly
-                        value={provisionResult.activationLink}
-                        className="flex-1 px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-lg select-all"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(provisionResult.activationLink);
-                          setNotice('Activation link copied to clipboard.');
-                        }}
-                        className="px-3 py-2 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200"
-                      >
-                        Copy
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProvisionResult(null);
-                        setShowProvision(false);
-                      }}
-                      className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg"
-                    >
-                      Done
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
-                    Outbound invitation email delivery is not configured yet. Provisioning
-                    creates an INVITED account with a hashed 48h setup token without auto-creating
-                    a password.
-                  </div>
-
-                  <div className="flex justify-end gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowProvision(false)}
-                      className="px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={provisioning || !selectedEmployeeId}
-                      className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-50"
-                    >
-                      {provisioning ? 'Provisioning...' : 'Provision Account'}
-                    </button>
-                  </div>
-                </>
-              )}
-            </form>
+        {actionMessage && (
+          <div className={cn(
+            'flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm',
+            actionMessage.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300'
+              : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300'
+          )}>
+            {actionMessage.type === 'success' ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+            {actionMessage.text}
+            <button onClick={() => setActionMessage(null)} className="ml-auto"><X className="h-4 w-4" /></button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Account Detail & Security Modal */}
-      {selectedAccount && (
-        <div className="fixed inset-0 z-50 bg-navy-950/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-navy-900 flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 text-indigo-600" />
-                  <span>{selectedAccount.employee?.fullName ?? selectedAccount.email}</span>
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {selectedAccount.email} • {selectedAccount.primaryRole} • Status:{' '}
-                  <strong>{selectedAccount.status}</strong>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedAccount(null)}
-                aria-label="Close detail"
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {detailLoading ? (
-              <div className="py-6 text-center text-xs text-slate-500">Loading details...</div>
+        {/* Table + Details Panel */}
+        <div className={cn('flex gap-6', detailAccount && 'lg:flex-row')}>
+          {/* Table */}
+          <div className={cn('overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900', detailAccount && 'lg:w-2/3 flex-1')}>
+            {loading ? (
+              <div className="space-y-3 p-6">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+            ) : error ? (
+              <EmptyState
+                icon={AlertTriangle}
+                title="Failed to load accounts"
+                description={error}
+                action={{ label: 'Retry', onClick: () => void loadData() }}
+              />
+            ) : accounts.length === 0 ? (
+              <EmptyState
+                icon={Users}
+                title="No accounts found"
+                description="Try adjusting your search or filters, or create a new CRM user."
+                action={{ label: 'Create User', onClick: () => router.push('/admin/accounts/create') }}
+              />
             ) : (
-              <>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                    <div className="text-[10px] text-slate-500 uppercase font-semibold">Sessions</div>
-                    <div className="font-bold text-navy-900 mt-0.5">{selectedAccount.activeSessionCount}</div>
-                  </div>
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                    <div className="text-[10px] text-slate-500 uppercase font-semibold">Failed Logins</div>
-                    <div className="font-bold text-navy-900 mt-0.5">{selectedAccount.failedLoginAttempts}</div>
-                  </div>
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                    <div className="text-[10px] text-slate-500 uppercase font-semibold">MFA Enabled</div>
-                    <div className="font-bold text-navy-900 mt-0.5">{selectedAccount.mfaEnabled ? 'Yes' : 'No'}</div>
-                  </div>
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                    <div className="text-[10px] text-slate-500 uppercase font-semibold">Created</div>
-                    <div className="font-bold text-navy-900 mt-0.5">
-                      {new Date(selectedAccount.createdAt).toLocaleDateString()}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Lifecycle Actions */}
-                <div className="space-y-3 p-4 rounded-xl border border-slate-200 bg-slate-50/70">
-                  <label className="block text-xs font-semibold text-navy-900">
-                    Administrative Action Reason (required for audit trail)
-                  </label>
-                  <input
-                    type="text"
-                    value={actionReason}
-                    onChange={(e) => setActionReason(e.target.value)}
-                    placeholder="e.g., Employee offboarding, security review, or unlock verified"
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                  />
-
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {selectedAccount.status === 'ACTIVE' && (
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => void handleStatusChange('SUSPENDED')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-50"
-                      >
-                        <Ban className="w-3.5 h-3.5" />
-                        <span>Suspend</span>
-                      </button>
-                    )}
-
-                    {(selectedAccount.status === 'SUSPENDED' ||
-                      selectedAccount.status === 'DEACTIVATED') && (
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => void handleStatusChange('ACTIVE')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Reactivate</span>
-                      </button>
-                    )}
-
-                    {selectedAccount.status !== 'DEACTIVATED' && (
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => void handleStatusChange('DEACTIVATED')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
-                      >
-                        <ShieldOff className="w-3.5 h-3.5" />
-                        <span>Deactivate</span>
-                      </button>
-                    )}
-
-                    {(selectedAccount.isLocked || selectedAccount.failedLoginAttempts > 0) && (
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => void handleStatusChange('UNLOCKED')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-50"
-                      >
-                        <Unlock className="w-3.5 h-3.5" />
-                        <span>Unlock Account</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() => void handleRevokeSessions()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-navy-900 text-xs font-semibold disabled:opacity-50"
+              <div className="overflow-x-auto">
+                <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-10">
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        onChange={toggleSelectAll}
+                        className="h-4 w-4 rounded border-slate-300 dark:border-slate-600"
+                      />
+                    </TableHead>
+                    <TableHead>Name ↓</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Employee ID</TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Department</TableHead>
+                    <TableHead>Account Status</TableHead>
+                    <TableHead>Last Login ↓</TableHead>
+                    <TableHead>Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {accounts.map((account) => (
+                    <TableRow
+                      key={account.id}
+                      className={cn(
+                        'cursor-pointer',
+                        selectedIds.has(account.id) && 'bg-brand-50/50 dark:bg-brand-950/20',
+                        detailAccount?.id === account.id && 'bg-sky-50/50 dark:bg-sky-950/20'
+                      )}
+                      onClick={() => void openDetail(account)}
                     >
-                      <ShieldOff className="w-3.5 h-3.5" />
-                      <span>Revoke All Sessions</span>
-                    </button>
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(account.id)}
+                          onChange={() => { toggleSelect(account.id); openDetail(account); }}
+                          className="h-4 w-4 rounded border-slate-300 dark:border-slate-600"
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <Avatar name={account.employee?.fullName ?? account.email} size="sm" />
+                          <div>
+                            <p className="font-medium text-slate-900 dark:text-slate-100">
+                              {account.employee?.fullName ?? 'Unlinked Account'}
+                            </p>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-sm text-slate-600 dark:text-slate-400">{account.email}</TableCell>
+                      <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                        {account.employee?.employeeCode ?? '—'}
+                      </TableCell>
+                      <TableCell>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-400">
+                          {account.primaryRole}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-sm text-slate-600 dark:text-slate-400">
+                        {account.employee?.department ?? '—'}
+                      </TableCell>
+                      <TableCell>{getStatusBadge(account.status)}</TableCell>
+                      <TableCell className="text-sm text-slate-600 dark:text-slate-400">
+                        {account.lastLoginAt ? formatDate(account.lastLoginAt) : 'Never'}
+                      </TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <div className="relative">
+                          <button
+                            onClick={() => setOpenMenuId(openMenuId === account.id ? null : account.id)}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                          >
+                            <MoreHorizontal className="h-4 w-4 text-slate-500" />
+                          </button>
+                          {openMenuId === account.id && (
+                            <div className="absolute right-0 top-9 z-20 w-48 rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-800">
+                              <button
+                                onClick={() => { void openDetail(account); setOpenMenuId(null); }}
+                                className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700"
+                              >
+                                <Eye className="h-4 w-4" /> View Details
+                              </button>
+                              {account.status === 'INVITED' && (
+                                <button
+                                  onClick={() => { void handleResendInvite(account); setOpenMenuId(null); }}
+                                  className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700"
+                                >
+                                  <Mail className="h-4 w-4" /> Resend Invite
+                                </button>
+                              )}
+                              {account.activeSessionCount > 0 && (
+                                <button
+                                  onClick={() => { void handleRevokeSessions(account); setOpenMenuId(null); }}
+                                  className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700"
+                                >
+                                  <ShieldAlert className="h-4 w-4" /> Revoke Sessions
+                                </button>
+                              )}
+                              <button
+                                onClick={() => {
+                                  setStatusTarget(account);
+                                  setNewStatus(account.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE');
+                                  setStatusModalOpen(true);
+                                  setOpenMenuId(null);
+                                }}
+                                className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700"
+                              >
+                                {account.status === 'DEACTIVATED' ? 'Reactivate' : account.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              </div>
+            )}
+            {pagination && pagination.totalPages > 1 && (
+              <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
+                <Pagination
+                  currentPage={pagination.page}
+                  totalPages={pagination.totalPages}
+                  totalItems={pagination.totalCount}
+                  pageSize={limit}
+                  pageSizeOptions={PAGE_SIZE_OPTIONS}
+                  onPageChange={setPage}
+                  onPageSizeChange={(size) => { setLimit(size); setPage(1); }}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Details Panel (Inline Right Side) */}
+          {detailAccount && (
+            <div className="w-full lg:w-1/3 xl:w-2/5 shrink-0 rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-start justify-between px-6 pt-5">
+                <div className="flex items-center gap-3">
+                  <Avatar name={detailAccount.employee?.fullName ?? detailAccount.email} size="lg" />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                        {detailAccount.employee?.fullName ?? 'Unlinked Account'}
+                      </h2>
+                      {getStatusBadge(detailAccount.status)}
+                    </div>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">{detailAccount.email}</p>
                   </div>
                 </div>
+                <button
+                  onClick={() => setDetailAccount(null)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
 
-                {/* Effective Permissions Summary */}
-                {effectivePerms && (
-                  <div className="p-3 rounded-xl border border-indigo-100 bg-indigo-50/50 space-y-1.5 text-xs">
-                    <div className="font-bold text-navy-900">
-                      Effective Access Summary ({effectivePerms.assignedRoles.length} active role(s))
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {effectivePerms.assignedRoles.map((r) => (
-                        <span
-                          key={r.roleId}
-                          className="px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-700 text-[11px] font-medium"
-                        >
-                          {r.name}
-                        </span>
+              <div className="px-6 pt-4">
+                <div className="flex gap-2">
+                  {(['overview', 'roles', 'activity'] as const).map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => setDetailTab(t)}
+                      className={cn(
+                        'rounded-full px-4 py-1.5 text-sm font-medium transition-all',
+                        detailTab === t
+                          ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white'
+                          : 'border border-slate-200 bg-white text-slate-600 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                      )}
+                    >
+                      {t === 'overview' ? 'Overview' : t === 'roles' ? 'Roles & Access' : 'Activity'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+                {detailTab === 'overview' && (
+                  <>
+                    <div className="space-y-1">
+                      {[
+                        { label: 'Employee ID', value: detailAccount.employee?.employeeCode ?? '—', mono: true, icon: <Mail className="h-4 w-4" /> },
+                        { label: 'Role', value: detailAccount.primaryRole, roleBadge: true, icon: <UserCheck className="h-4 w-4" /> },
+                        { label: 'Department', value: detailAccount.employee?.department ?? '—', icon: <Building2 className="h-4 w-4" /> },
+                        { label: 'Joined On', value: formatDate(detailAccount.createdAt), icon: <Calendar className="h-4 w-4" /> },
+                        { label: 'Last Login', value: formatDateTime(detailAccount.lastLoginAt), icon: <Clock className="h-4 w-4" /> },
+                      ].map((field) => (
+                        <div key={field.label} className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
+                          <span className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                            <span className="text-slate-400">{field.icon}</span>
+                            {field.label}
+                          </span>
+                          {field.roleBadge ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-400">
+                              {field.value}
+                            </span>
+                          ) : (
+                            <span className={cn('text-sm font-medium text-slate-900 dark:text-slate-100', field.mono && 'font-mono text-xs')}>{field.value}</span>
+                          )}
+                        </div>
                       ))}
+                      <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
+                        <span className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                          <CheckCircle2 className="h-4 w-4 text-slate-400" />
+                          Account Status
+                        </span>
+                        {getStatusBadge(detailAccount.status)}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-600">
-                      Authorized Modules:{' '}
-                      <strong>
-                        {Object.keys(effectivePerms.effectiveGrants.modules).length}
-                      </strong>{' '}
-                      • Sensitive Grants:{' '}
-                      <strong>
-                        {effectivePerms.effectiveGrants.sensitiveGrants.length}
-                      </strong>
+
+                    <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+                      <p className="text-sm font-bold text-slate-900 dark:text-slate-100">Permissions Summary</p>
+                      <div className="mt-2 flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        <div>
+                          <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+                            {detailAccount.primaryRole === 'SUPER_ADMIN' ? 'Full system access' : 'Role-based access'}
+                          </p>
+                          <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">
+                            {detailAccount.primaryRole === 'SUPER_ADMIN'
+                              ? 'Access to all CRM modules, data, and settings.'
+                              : `Access based on assigned ${detailAccount.primaryRole} role. Use Roles & Permissions to view detailed module access.`}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {detailTab === 'roles' && (
+                  <div className="space-y-4">
+                    <div>
+                      <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Assigned Roles</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {detailAccount.roleCodes.length > 0
+                          ? detailAccount.roleCodes.map((code) => <Badge key={code} variant="default">{code}</Badge>)
+                          : <span className="text-sm text-slate-400">None</span>}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-900/50 dark:text-emerald-400">
+                          <CheckCircle2 className="h-4 w-4" />
+                        </div>
+                        <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">Permissions Summary</span>
+                      </div>
+                      <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-400">
+                        Access based on assigned roles. Use Roles & Permissions to view detailed module access.
+                      </p>
                     </div>
                   </div>
                 )}
 
-                {/* Audit Activity History */}
-                <div className="space-y-2">
-                  <h4 className="text-xs font-bold text-navy-900 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Recent Security Activity</span>
-                  </h4>
-                  {activityHistory.length === 0 ? (
-                    <p className="text-xs text-slate-500">No security audit events recorded yet.</p>
-                  ) : (
-                    <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-xs">
-                      {activityHistory.map((item) => (
-                        <li key={item.id} className="px-3 py-2 flex items-center justify-between gap-2 bg-white">
-                          <div>
-                            <span className="font-semibold text-navy-900">{item.action}</span>
-                            <span className="text-slate-500 ml-2 text-[11px]">
-                              ({item.actorRole})
-                            </span>
+                {detailTab === 'activity' && (
+                  <div>
+                    {detailLoading ? (
+                      <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}</div>
+                    ) : activityHistory.length > 0 ? (
+                      <div className="space-y-2">
+                        {activityHistory.slice(0, 15).map((log) => (
+                          <div key={log.id} className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800/50">
+                            <Clock className="mt-0.5 h-3 w-3 shrink-0 text-slate-400" />
+                            <div>
+                              <p className="font-medium text-slate-700 dark:text-slate-300">{log.action.replace(/_/g, ' ')}</p>
+                              <p className="text-slate-500 dark:text-slate-400">{formatDateTime(log.timestamp)}</p>
+                            </div>
                           </div>
-                          <span className="text-[11px] text-slate-400 font-mono">
-                            {new Date(item.timestamp).toLocaleString()}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </>
-            )}
+                        ))}
+                      </div>
+                    ) : <p className="text-sm text-slate-500 dark:text-slate-400">No recent activity.</p>}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex gap-3 border-t border-slate-200 px-6 py-4 dark:border-slate-800">
+                <Button variant="outline" className="flex-1" size="md">
+                  <FileText className="h-4 w-4" /> Edit User
+                </Button>
+                <Button className="flex-1" size="md" variant="primary">
+                  <KeyRound className="h-4 w-4" /> Reset Password
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+      {/* Status Change Modal */}
+      <Modal isOpen={statusModalOpen} onClose={() => { setStatusModalOpen(false); setStatusTarget(null); }} title="Change Account Status" maxWidth="md">
+        {statusTarget && (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Update status for <strong>{statusTarget.employee?.fullName ?? statusTarget.email}</strong>
+            </p>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">New Status</label>
+              <select
+                value={newStatus}
+                onChange={(e) => setNewStatus(e.target.value as typeof newStatus)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              >
+                <option value="ACTIVE">Active</option>
+                <option value="SUSPENDED">Suspended</option>
+                <option value="DEACTIVATED">Deactivated</option>
+                {statusTarget.isLocked && <option value="UNLOCKED">Unlock Account</option>}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Reason (required)</label>
+              <Input
+                value={statusReason}
+                onChange={(e) => setStatusReason(e.target.value)}
+                placeholder="Administrative reason for this change..."
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => { setStatusModalOpen(false); setStatusTarget(null); }}>Cancel</Button>
+              <Button onClick={() => void handleStatusChange()} disabled={actionBusy || statusReason.trim().length < 5}>
+                {actionBusy ? 'Updating...' : 'Update Status'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Bulk Assign Role Modal */}
+      <Modal isOpen={bulkRoleModalOpen} onClose={() => setBulkRoleModalOpen(false)} title="Assign Role" maxWidth="md">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Assign a role to {selectedIds.size} selected account(s).
+          </p>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Role</label>
+            <select
+              value={bulkRoleId}
+              onChange={(e) => setBulkRoleId(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
+              <option value="">Select a role...</option>
+              {roleOptions.map((r) => (
+                <option key={r.id} value={r.id}>{r.name} ({r.code})</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setBulkRoleModalOpen(false)}>Cancel</Button>
+            <Button onClick={() => void handleBulkAssignRole()} disabled={bulkBusy || !bulkRoleId}>
+              {bulkBusy ? 'Assigning...' : 'Assign Role'}
+            </Button>
           </div>
         </div>
-      )}
-    </div>
+      </Modal>
+
+      {/* Bulk Status Modal */}
+      <Modal isOpen={bulkStatusModalOpen} onClose={() => setBulkStatusModalOpen(false)} title="Change Status" maxWidth="md">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Update status for {selectedIds.size} selected account(s).
+          </p>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">New Status</label>
+            <select
+              value={bulkStatus}
+              onChange={(e) => setBulkStatus(e.target.value as typeof bulkStatus)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
+              <option value="ACTIVE">Active</option>
+              <option value="SUSPENDED">Suspended</option>
+              <option value="DEACTIVATED">Deactivated</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Reason (required)</label>
+            <Input value={bulkReason} onChange={(e) => setBulkReason(e.target.value)} placeholder="Reason for bulk status change..." />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setBulkStatusModalOpen(false)}>Cancel</Button>
+            <Button onClick={() => void handleBulkStatus()} disabled={bulkBusy || bulkReason.trim().length < 5}>
+              {bulkBusy ? 'Updating...' : 'Update Status'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Provision Modal */}
+      <Modal isOpen={provisionModalOpen} onClose={() => { setProvisionModalOpen(false); setProvisionResult(null); }} title="Provision CRM Account" maxWidth="lg">
+        {provisionResult ? (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+              <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
+                <CheckCircle2 className="h-5 w-5" />
+                <span className="font-semibold">Account Provisioned</span>
+              </div>
+              <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-400">{provisionResult.deliveryMessage}</p>
+            </div>
+            <div className="space-y-2 text-sm">
+              <p><span className="text-slate-500 dark:text-slate-400">Email:</span> <strong>{provisionResult.email}</strong></p>
+              <p><span className="text-slate-500 dark:text-slate-400">Expires:</span> {provisionResult.expiresAt ? formatDateTime(provisionResult.expiresAt) : '—'}</p>
+              {provisionResult.setupToken && (
+                <div className="rounded-lg bg-amber-50 p-3 dark:bg-amber-950/30">
+                  <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Secure Setup Token (single-use, shown once):</p>
+                  <code className="mt-1 block break-all text-xs text-amber-900 dark:text-amber-200">{provisionResult.setupToken}</code>
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end">
+              <Button onClick={() => { setProvisionModalOpen(false); setProvisionResult(null); }}>Done</Button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Eligible Employee</label>
+              <select
+                value={selectedEmployeeId}
+                onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              >
+                <option value="">Select an employee without a CRM account...</option>
+                {eligibleEmployees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.fullName} ({emp.employeeCode}) — {emp.department}
+                  </option>
+                ))}
+              </select>
+              {eligibleEmployees.length === 0 && (
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">No eligible employees without CRM accounts.</p>
+              )}
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Initial Role</label>
+              <select
+                value={provisionRole}
+                onChange={(e) => setProvisionRole(e.target.value as 'EMPLOYEE' | 'HR' | 'FINANCE' | 'PROJECT_MANAGER' | 'SALES_MANAGER')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              >
+                <option value="EMPLOYEE">Employee</option>
+                <option value="HR">HR</option>
+                <option value="FINANCE">Finance</option>
+                <option value="PROJECT_MANAGER">Project Manager</option>
+                <option value="SALES_MANAGER">Sales Manager</option>
+              </select>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setProvisionModalOpen(false)}>Cancel</Button>
+              <Button onClick={() => void handleProvision()} disabled={provisioning || !selectedEmployeeId}>
+                {provisioning ? 'Provisioning...' : 'Provision Account'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+      </div>
+    </PageContainer>
   );
 }

@@ -180,6 +180,45 @@ AuditLogSchema.index({ action: 1, createdAt: -1 }, { name: 'idx_audit_action_tim
 AuditLogSchema.index({ createdAt: -1 }, { name: 'idx_audit_created_time' });
 AuditLogSchema.index({ requestId: 1 }, { name: 'idx_audit_request_id' });
 
+export interface IAccessRequest {
+  employeeId: Types.ObjectId;
+  userId?: Types.ObjectId | null;
+  requestedRoleId: Types.ObjectId;
+  requestedRoleCode: string;
+  requestedModules: string[];
+  justification: string;
+  status: 'Pending' | 'Approved' | 'Rejected' | 'ChangesRequested';
+  submittedBy: Types.ObjectId;
+  reviewedBy?: Types.ObjectId | null;
+  reviewedAt?: Date | null;
+  reviewNotes?: string;
+}
+
+const AccessRequestSchema = new Schema<IAccessRequest>(
+  {
+    employeeId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    requestedRoleId: { type: Schema.Types.ObjectId, ref: 'Role', required: true },
+    requestedRoleCode: { type: String, required: true, trim: true },
+    requestedModules: { type: [String], default: [] },
+    justification: { type: String, required: true, trim: true, maxlength: 1000 },
+    status: {
+      type: String,
+      enum: ['Pending', 'Approved', 'Rejected', 'ChangesRequested'],
+      required: true,
+      default: 'Pending',
+    },
+    submittedBy: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+    reviewedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    reviewedAt: { type: Date, default: null },
+    reviewNotes: { type: String, trim: true, maxlength: 500 },
+  },
+  { timestamps: true, collection: 'access_requests' }
+);
+
+AccessRequestSchema.index({ status: 1, createdAt: -1 }, { name: 'idx_access_request_status' });
+AccessRequestSchema.index({ employeeId: 1, status: 1 }, { name: 'idx_access_request_employee' });
+
 export const RoleModel = mongoose.models.Role || mongoose.model<IRole>('Role', RoleSchema);
 export const EmployeeRoleAssignmentModel =
   mongoose.models.EmployeeRoleAssignment ||
@@ -188,3 +227,6 @@ export const SessionModel =
   mongoose.models.Session || mongoose.model<ISession>('Session', SessionSchema);
 export const AuditLogModel =
   mongoose.models.AuditLog || mongoose.model<IAuditLog>('AuditLog', AuditLogSchema);
+export const AccessRequestModel =
+  mongoose.models.AccessRequest ||
+  mongoose.model<IAccessRequest>('AccessRequest', AccessRequestSchema);

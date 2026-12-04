@@ -200,7 +200,7 @@ export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
   {
     id: 'admin-permissions',
     label: 'Roles & Permissions',
-    href: '/admin/permissions',
+    href: '/admin/accounts/roles',
     iconName: 'Key',
     description: 'Access control matrices, role assignments, and security audit configurations',
     section: 'admin',

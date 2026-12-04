@@ -21,6 +21,8 @@ export interface AdminAccountDto {
   isLocked: boolean;
   lockoutUntil: string | null;
   lastLoginAt: string | null;
+  deactivatedAt: string | null;
+  deactivationReason: string | null;
   createdAt: string;
   updatedAt: string;
   invitationStatus: 'PENDING_DELIVERY' | 'ACTIVATED' | 'NONE';
@@ -54,6 +56,8 @@ export function toAdminAccountDto(params: {
     failedLoginAttempts: number;
     lockoutUntil?: Date | null;
     lastLoginAt?: Date | null;
+    deactivatedAt?: Date | null;
+    deactivationReason?: string;
     createdAt: Date;
     updatedAt: Date;
   };
@@ -91,6 +95,8 @@ export function toAdminAccountDto(params: {
     isLocked,
     lockoutUntil: user.lockoutUntil ? user.lockoutUntil.toISOString() : null,
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
+    deactivatedAt: user.deactivatedAt ? user.deactivatedAt.toISOString() : null,
+    deactivationReason: user.deactivationReason ?? null,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
     invitationStatus,

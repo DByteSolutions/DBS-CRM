@@ -172,6 +172,38 @@ export function getCanonicalPermissionRegistry() {
   };
 }
 
+export async function getRoleSummary(): Promise<{
+  totalRoles: number;
+  assignedUsers: number;
+  systemRoles: number;
+  customRoles: number;
+}> {
+  const [totalRoles, systemRoles, customRoles, assignedUserIds] =
+    await Promise.all([
+      RoleModel.countDocuments({}).exec(),
+      RoleModel.countDocuments({ isSystem: true }).exec(),
+      RoleModel.countDocuments({ isSystem: false }).exec(),
+      EmployeeRoleAssignmentModel.distinct('userId', {
+        status: 'Active',
+        userId: { $ne: null },
+      }).exec(),
+    ]);
+
+  const userIds = assignedUserIds.filter(
+    (id): id is Types.ObjectId => id instanceof Types.ObjectId
+  );
+  const assignedUsers =
+    userIds.length > 0
+      ? await UserModel.countDocuments({
+          _id: { $in: userIds },
+          status: 'ACTIVE',
+          isDeleted: false,
+        }).exec()
+      : 0;
+
+  return { totalRoles, assignedUsers, systemRoles, customRoles };
+}
+
 export async function listRoles(
   rawQuery: ListRolesQuery
 ): Promise<{ items: RoleDto[]; pagination: PaginationMeta }> {
@@ -283,7 +315,7 @@ export async function createCustomRole(
         isSystem: false,
         isProtected: false,
         category: input.category,
-        status: 'Active',
+        status: input.status,
         permissions: new Map(Object.entries(basePermissions)),
         sensitiveGrants: baseSensitiveGrants,
         createdBy: new Types.ObjectId(actor.user.id),
@@ -303,7 +335,11 @@ export async function createCustomRole(
           primaryRole: actor.user.primaryRole,
           roleIds: actor.roleAssignments.map((r) => r.roleId),
           ipAddress: ctx.ipAddress,
-          metadata: { code: saved.code, name: saved.name },
+          metadata: {
+            code: saved.code,
+            name: saved.name,
+            status: saved.status,
+          },
         },
         dbSession
       );

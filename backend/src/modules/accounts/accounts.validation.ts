@@ -23,6 +23,8 @@ export const listAccountsQuerySchema = z.object({
   sortOrder: z.enum(['asc', 'desc']).optional(),
   search: z.string().trim().max(100).optional(),
   status: z.enum(ACCOUNT_STATUSES).optional(),
+  department: z.string().trim().max(100).optional(),
+  roleCode: z.string().trim().max(64).optional(),
   lockedOnly: z
     .enum(['true', 'false'])
     .optional()
@@ -53,7 +55,26 @@ export const revokeAccountSessionsBodySchema = z.object({
     .default('Administrative session revocation'),
 });
 
+export const updateAccountRoleBodySchema = z.object({
+  roleId: objectIdSchema,
+  reason: z
+    .string()
+    .trim()
+    .min(5, 'Administrative reason must be at least 5 characters.')
+    .max(300),
+});
+
+export const deleteAccountBodySchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(5, 'Administrative reason must be at least 5 characters.')
+    .max(300),
+});
+
 export type ListAccountsQuery = z.infer<typeof listAccountsQuerySchema>;
 export type ProvisionAccountBody = z.infer<typeof provisionAccountBodySchema>;
 export type UpdateAccountStatusBody = z.infer<typeof updateAccountStatusBodySchema>;
 export type RevokeAccountSessionsBody = z.infer<typeof revokeAccountSessionsBodySchema>;
+export type UpdateAccountRoleBody = z.infer<typeof updateAccountRoleBodySchema>;
+export type DeleteAccountBody = z.infer<typeof deleteAccountBodySchema>;

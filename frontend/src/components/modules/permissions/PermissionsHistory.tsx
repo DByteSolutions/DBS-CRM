@@ -142,7 +142,7 @@ export function PermissionsHistory() {
             </h3>
           </div>
           <span className="text-xs text-slate-500 font-medium">
-            Append-only in-memory governance log
+            Append-only backend-audited governance log
           </span>
         </div>
 
