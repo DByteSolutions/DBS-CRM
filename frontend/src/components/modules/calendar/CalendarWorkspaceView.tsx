@@ -36,7 +36,15 @@ import {
   fetchCalendarRelatedRecords,
   completeCalendarEvent,
   cancelCalendarEvent,
+  fetchCalendarMyAttendance,
+  CalendarAttendanceDay,
 } from '@/lib/calendarApi';
+import {
+  ATTENDANCE_STATUS_COLORS,
+  ATTENDANCE_STATUS_LABELS,
+  ATTENDANCE_LEGEND_ITEMS,
+  getAttendanceColor,
+} from '@/lib/attendanceColors';
 import { fetchEmployeesList } from '@/lib/leadsApi';
 import { useAuth } from '@/context/AuthContext';
 import { ExportDropdown } from '@/components/ui/ExportDropdown';
@@ -116,6 +124,12 @@ function getCategoryStyle(category: CalendarActivityCategory) {
         pill: 'bg-amber-50 text-amber-800 border-amber-200',
         badge: 'bg-amber-100 text-amber-700',
       };
+    case 'HR Request':
+      return {
+        dot: 'bg-teal-500',
+        pill: 'bg-teal-50 text-teal-800 border-teal-200',
+        badge: 'bg-teal-100 text-teal-700',
+      };
     case 'Holiday':
       return {
         dot: 'bg-slate-500',
@@ -171,6 +185,7 @@ export function CalendarWorkspaceView() {
   const [employees, setEmployees] = useState<Array<{ id: string; fullName: string; designation?: string }>>([]);
   const [relatedRecords, setRelatedRecords] = useState<CalendarRelatedRecordsMap | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attendanceByDate, setAttendanceByDate] = useState<Map<string, string>>(new Map());
 
   // Filters
   const [search, setSearch] = useState('');
@@ -247,6 +262,25 @@ export function CalendarWorkspaceView() {
     }
   }, [currentYear, currentMonth, ownerFilter, typeFilter, statusFilter, quickFilter, selectedScopes, savedView, search]);
 
+  const loadAttendance = useCallback(async () => {
+    try {
+      const monthStart = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-01`;
+      const startDate = addDaysStr(monthStart, -7);
+      const endDate = addDaysStr(monthStart, 45);
+
+      const res = await fetchCalendarMyAttendance({ startDate, endDate });
+      const map = new Map<string, string>();
+      (res?.days || []).forEach((d: CalendarAttendanceDay) => {
+        map.set(d.date, d.status);
+      });
+      setAttendanceByDate(map);
+    } catch (err) {
+      // Attendance coloring is non-critical; keep the calendar fully functional.
+      console.error('Failed to load calendar attendance:', err);
+      setAttendanceByDate(new Map());
+    }
+  }, [currentYear, currentMonth]);
+
   useEffect(() => {
     loadMeta();
   }, [loadMeta]);
@@ -255,13 +289,17 @@ export function CalendarWorkspaceView() {
     loadEvents();
   }, [loadEvents]);
 
+  useEffect(() => {
+    loadAttendance();
+  }, [loadAttendance]);
+
   // Selected Activity for Right Panel
   const selectedActivity = useMemo(() => {
     if (selectedActivityId) {
       const found = activities.find((a) => a.id === selectedActivityId);
       if (found) return found;
     }
-    const forDay = activities.find((a) => a.date === selectedDate && a.sourceType !== 'HOLIDAY');
+    const forDay = activities.find((a) => a.date === selectedDate && a.sourceType !== 'HOLIDAY' && a.sourceType !== 'EMPLOYEE_REQUEST');
     if (forDay) return forDay;
     return activities.find((a) => a.date >= todayStr && a.status !== 'Completed') || activities[0] || null;
   }, [activities, selectedActivityId, selectedDate, todayStr]);
@@ -679,6 +717,24 @@ export function CalendarWorkspaceView() {
         </div>
       </div>
 
+      {/* Attendance Status Legend */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <span className="text-xs font-bold text-slate-800">Attendance Status:</span>
+          {ATTENDANCE_LEGEND_ITEMS.map((status) => (
+            <div key={status} className="flex items-center gap-1.5">
+              <span
+                className="w-3.5 h-3.5 rounded-sm border border-black/10 shrink-0"
+                style={{ backgroundColor: ATTENDANCE_STATUS_COLORS[status] }}
+              />
+              <span className="text-[11px] font-medium text-slate-600">
+                {ATTENDANCE_STATUS_LABELS[status]}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* 4. Three-Column Workspace */}
       <div className="grid grid-cols-1 xl:grid-cols-[240px_1fr_300px] gap-4 items-start">
         {/* LEFT COLUMN: Mini Calendar + My Schedules + Saved Views + Legend */}
@@ -919,6 +975,7 @@ export function CalendarWorkspaceView() {
                   const dayEvents = activities.filter((a) => a.date === cell.iso);
                   const isToday = cell.iso === todayStr;
                   const isSelected = cell.iso === selectedDate;
+                  const attendanceColor = getAttendanceColor(attendanceByDate.get(cell.iso));
                   return (
                     <div
                       key={cell.iso}
@@ -928,8 +985,13 @@ export function CalendarWorkspaceView() {
                         setScheduleModalMode('activity');
                       }}
                       className={`min-h-[104px] p-1.5 border-b border-r border-slate-100 transition-colors cursor-pointer ${
-                        cell.inCurrentMonth ? 'bg-white hover:bg-slate-50/60' : 'bg-slate-50/40 text-slate-400'
-                      } ${isSelected ? 'ring-1 ring-inset ring-blue-400 bg-blue-50/20' : ''}`}
+                        attendanceColor
+                          ? 'hover:brightness-[0.97]'
+                          : cell.inCurrentMonth
+                          ? 'bg-white hover:bg-slate-50/60'
+                          : 'bg-slate-50/40 text-slate-400'
+                      } ${isSelected ? 'ring-1 ring-inset ring-blue-400' : ''}`}
+                      style={attendanceColor ? { backgroundColor: attendanceColor } : undefined}
                     >
                       <div className="flex items-center justify-between mb-1">
                         <span
@@ -998,13 +1060,15 @@ export function CalendarWorkspaceView() {
                 <div className="py-2 px-2 text-[11px] font-semibold text-slate-400">IST</div>
                 {weekDays.map((iso) => {
                   const isToday = iso === todayStr;
+                  const attendanceColor = getAttendanceColor(attendanceByDate.get(iso));
                   return (
                     <div
                       key={iso}
                       onClick={() => setSelectedDate(iso)}
                       className={`py-2 px-2 text-center text-xs font-semibold cursor-pointer ${
-                        isToday ? 'text-blue-600 bg-blue-50/50' : 'text-slate-600'
+                        isToday ? 'text-blue-600' : 'text-slate-600'
                       }`}
+                      style={attendanceColor ? { backgroundColor: attendanceColor } : undefined}
                     >
                       {formatDisplayDate(iso).split(',')[0]} {iso.slice(8)}
                     </div>
@@ -1023,8 +1087,13 @@ export function CalendarWorkspaceView() {
                         const slotEvents = activities.filter(
                           (a) => a.date === iso && (a.startTime || '10:00').startsWith(hourPrefix)
                         );
+                        const attendanceColor = getAttendanceColor(attendanceByDate.get(iso));
                         return (
-                          <div key={iso} className="p-1 border-r border-slate-100 space-y-1">
+                          <div
+                            key={iso}
+                            className="p-1 border-r border-slate-100 space-y-1"
+                            style={attendanceColor ? { backgroundColor: attendanceColor } : undefined}
+                          >
                             {slotEvents.map((ev) => {
                               const st = getCategoryStyle(ev.category);
                               return (
@@ -1060,12 +1129,16 @@ export function CalendarWorkspaceView() {
                 const slotEvents = dayAgenda.filter((a) =>
                   (a.startTime || '10:00').startsWith(hourPrefix)
                 );
+                const attendanceColor = getAttendanceColor(attendanceByDate.get(selectedDate));
                 return (
                   <div key={hour} className="grid grid-cols-[75px_1fr] min-h-[56px]">
                     <div className="py-2.5 px-3 text-xs font-medium text-slate-400 border-r border-slate-100">
                       {hourPrefix}:00
                     </div>
-                    <div className="p-2 space-y-1.5">
+                    <div
+                      className="p-2 space-y-1.5"
+                      style={attendanceColor ? { backgroundColor: attendanceColor } : undefined}
+                    >
                       {slotEvents.map((ev) => {
                         const st = getCategoryStyle(ev.category);
                         return (

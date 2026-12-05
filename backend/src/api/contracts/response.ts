@@ -61,15 +61,14 @@ export function sendPaginated<T>(
   items: T[],
   pagination: PaginationMeta,
   message?: string
-): Response<ApiResponse<T[]>> {
-  const payload: ApiResponse<T[]> = {
+): Response<ApiResponse<{ items: T[]; pagination: PaginationMeta }>> {
+  const payload: ApiResponse<{ items: T[]; pagination: PaginationMeta }> = {
     success: true,
     ...(message ? { message } : {}),
-    data: items,
+    data: { items, pagination },
     meta: {
       timestamp: new Date().toISOString(),
       requestId: req.requestId,
-      pagination,
     },
   };
 

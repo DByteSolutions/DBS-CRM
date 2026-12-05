@@ -13,6 +13,7 @@ import {
   Settings,
   ArrowRight,
   CalendarCheck,
+  ClipboardList,
 } from 'lucide-react';
 
 export const AdminQuickNavigation: React.FC = () => {
@@ -44,6 +45,13 @@ export const AdminQuickNavigation: React.FC = () => {
       icon: <CalendarCheck className="h-5 w-5 text-indigo-600" />,
       href: '/admin/attendance',
       statusBadge: 'HR Register Active',
+    },
+    {
+      title: 'Employee Requests',
+      description: 'All leave, attendance, and work arrangement requests across the organisation',
+      icon: <ClipboardList className="h-5 w-5 text-indigo-600" />,
+      href: '/admin/requests',
+      statusBadge: 'HR Center Active',
     },
     {
       title: 'Finance Overview',

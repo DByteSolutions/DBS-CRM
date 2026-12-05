@@ -5,6 +5,7 @@ import { requireModuleAccess } from '../../middleware/authorizeModule.js';
 import {
   getCalendarEventsHandler,
   getCalendarRelatedRecordsHandler,
+  getCalendarMyAttendanceHandler,
   createCalendarActivityHandler,
   rescheduleCalendarActivityHandler,
   completeCalendarActivityHandler,
@@ -17,6 +18,7 @@ calendarRouter.use(authenticateSession);
 
 calendarRouter.get('/events', getCalendarEventsHandler);
 calendarRouter.get('/related-records', getCalendarRelatedRecordsHandler);
+calendarRouter.get('/my-attendance', getCalendarMyAttendanceHandler);
 
 calendarRouter.post(
   '/activities',

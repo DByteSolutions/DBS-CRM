@@ -36,6 +36,7 @@ import { fetchConversations, ChatConversationSummary, getChatStreamUrl } from '@
 import { fetchGlobalSearch, GlobalSearchResultItem } from '@/lib/dashboardApi';
 import { MAIN_NAV_ITEMS, filterNavByRole } from '@/lib/navigation';
 import { useDismissable } from '@/hooks/useDismissable';
+import { HeaderAttendanceTimer } from '@/components/attendance/HeaderAttendanceTimer';
 
 interface TopHeaderProps {
   onOpenMobile: () => void;
@@ -411,7 +412,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
           </div>
         </div>
 
-        {/* Right: + Create, Chat, Notifications & User Profile */}
+        {/* Right: + Create, Attendance Timer, Chat, Notifications & User Profile */}
         <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
           {/* Permission-Gated + Create Dropdown */}
           {createOptions.length > 0 && (
@@ -450,6 +451,9 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
               )}
             </div>
           )}
+
+          {/* Attendance Timer — between Create and Chat */}
+          <HeaderAttendanceTimer />
 
           {/* Internal Chat / Messages */}
           <Link

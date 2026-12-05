@@ -5,11 +5,14 @@ import { csrfGuard } from '../../middleware/csrfGuard.js';
 import { validateRequest } from '../../middleware/validate.js';
 import {
   bulkMarkAttendanceController,
+  checkOutController,
   correctAttendanceController,
   getCorrectionsHistoryController,
   getDailyAttendanceController,
   getMonthlyRegisterController,
   getMyAttendanceController,
+  getPersonalHistoryController,
+  getTodayAttendanceController,
   markAttendanceController,
 } from './attendance.controller.js';
 import {
@@ -26,6 +29,15 @@ export const attendanceRouter = Router();
 attendanceRouter.use(authenticateSession);
 
 attendanceRouter.get('/me', getMyAttendanceController);
+
+// Personal today's attendance widget — no extra permission required (own data)
+attendanceRouter.get('/me/today', getTodayAttendanceController);
+
+// Employee self-service checkout — CSRF protected, no extra module permission
+attendanceRouter.post('/me/checkout', csrfGuard, checkOutController);
+
+// Personal history — for My Attendance Records page
+attendanceRouter.get('/me/history', getPersonalHistoryController);
 
 attendanceRouter.get(
   '/daily',

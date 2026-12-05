@@ -258,10 +258,119 @@ async function resolveAuthorizedEmployeeFilter(
   return filter;
 }
 
-function derivePrimaryClassification(record: any | null): string {
+export function derivePrimaryClassification(record: any | null): string {
   if (!record) return 'Not Marked';
   if (record.status === 'Present' && record.isLateArrival) return 'Late';
   return record.status;
+}
+
+const CALENDAR_ATTENDANCE_STATUSES = [
+  'Present',
+  'Absent',
+  'Late',
+  'Half Day',
+  'On Leave',
+  'Weekly Off',
+  'Holiday',
+] as const;
+
+function isValidIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+}
+
+function datesInRange(startDate: string, endDate: string): string[] {
+  const dates: string[] = [];
+  const [sy, sm, sd] = startDate.split('-').map(Number);
+  const [ey, em, ed] = endDate.split('-').map(Number);
+  let cursor = Date.UTC(sy, sm - 1, sd);
+  const end = Date.UTC(ey, em - 1, ed);
+  while (cursor <= end) {
+    dates.push(new Date(cursor).toISOString().slice(0, 10));
+    cursor += 24 * 60 * 60 * 1000;
+  }
+  return dates;
+}
+
+/**
+ * Returns a minimal date -> status map for the authenticated employee's calendar.
+ * Only dates with a finalized attendance classification are returned so the
+ * frontend can apply the corresponding background color. Unrecorded working
+ * days are intentionally omitted (neutral calendar cell).
+ */
+export async function getCalendarAttendanceSummary(
+  rawQuery: { startDate?: string; endDate?: string },
+  actor: AuthenticatedActor
+): Promise<{ days: Array<{ date: string; status: string }> }> {
+  if (!actor.employee?.id) {
+    throw new PermissionDeniedError('No canonical employee profile is linked to this account.');
+  }
+
+  const today = todayIstStr();
+  const startDate = rawQuery.startDate && isValidIsoDate(rawQuery.startDate)
+    ? rawQuery.startDate
+    : addDaysStr(today, -45);
+  const endDate = rawQuery.endDate && isValidIsoDate(rawQuery.endDate)
+    ? rawQuery.endDate
+    : addDaysStr(today, 45);
+
+  if (startDate > endDate) {
+    throw new ValidationError('startDate must be on or before endDate.');
+  }
+
+  const empObjId = new Types.ObjectId(actor.employee.id);
+
+  const [records, scheduleData, holidays] = await Promise.all([
+    AttendanceRecordModel.find({
+      employeeId: empObjId,
+      attendanceDate: { $gte: startDate, $lte: endDate },
+    })
+      .select('attendanceDate status isLateArrival')
+      .lean<any[]>()
+      .exec(),
+    resolveSchedulesForEmployees([empObjId], today),
+    HolidayModel.find({
+      date: { $gte: startDate, $lte: endDate },
+      isActive: true,
+      isDeleted: false,
+    })
+      .select('date')
+      .lean<any[]>()
+      .exec(),
+  ]);
+
+  const schedule = scheduleData.scheduleByEmp.get(empObjId.toHexString());
+  const weeklyOffDays = schedule?.weeklyOffDays ?? [0];
+  const holidaySet = new Set(holidays.map((h) => h.date));
+  const recordByDate = new Map<string, any>();
+  for (const r of records) recordByDate.set(r.attendanceDate, r);
+
+  const days: Array<{ date: string; status: string }> = [];
+  for (const date of datesInRange(startDate, endDate)) {
+    const record = recordByDate.get(date);
+    if (record) {
+      const status = derivePrimaryClassification(record);
+      if (CALENDAR_ATTENDANCE_STATUSES.includes(status as any)) {
+        days.push({ date, status });
+      }
+      continue;
+    }
+    // No attendance record: classify only non-working days so the rest stay neutral.
+    if (holidaySet.has(date)) {
+      days.push({ date, status: 'Holiday' });
+      continue;
+    }
+    const dayOfWeek = new Date(`${date}T00:00:00+05:30`).getDay();
+    if (weeklyOffDays.includes(dayOfWeek)) {
+      days.push({ date, status: 'Weekly Off' });
+    }
+  }
+
+  return { days };
+}
+
+function addDaysStr(dateStr: string, days: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
 export async function getDailyAttendance(

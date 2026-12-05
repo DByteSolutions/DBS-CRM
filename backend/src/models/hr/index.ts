@@ -290,6 +290,12 @@ export interface IAttendanceRecord {
   status: 'Present' | 'Absent' | 'Half Day' | 'On Leave' | 'Weekly Off' | 'Holiday';
   checkInTime?: string;
   checkOutTime?: string;
+  checkInAt?: Date;        // exact server UTC timestamp of first auto check-in
+  checkOutAt?: Date;       // exact server UTC timestamp of manual checkout
+  checkInSource?: 'CRM_AUTO_LOGIN' | 'HR_MANUAL' | 'CORRECTION';
+  checkOutSource?: 'EMPLOYEE_MANUAL' | 'HR_MANUAL' | 'CORRECTION';
+  finalizationState?: 'PROVISIONAL' | 'PENDING_REVIEW' | 'FINALIZED';
+  exceptionCodes?: string[];
   workDurationMinutes?: number;
   isLateArrival: boolean;
   workArrangement: 'In Office' | 'Work From Home' | 'Field Work';
@@ -325,6 +331,24 @@ const AttendanceRecordSchema = new Schema<IAttendanceRecord>(
         message: TIME_HHMM_VALIDATOR.message,
       },
     },
+    checkInAt: { type: Date, default: null },
+    checkOutAt: { type: Date, default: null },
+    checkInSource: {
+      type: String,
+      enum: ['CRM_AUTO_LOGIN', 'HR_MANUAL', 'CORRECTION'],
+      default: null,
+    },
+    checkOutSource: {
+      type: String,
+      enum: ['EMPLOYEE_MANUAL', 'HR_MANUAL', 'CORRECTION'],
+      default: null,
+    },
+    finalizationState: {
+      type: String,
+      enum: ['PROVISIONAL', 'PENDING_REVIEW', 'FINALIZED'],
+      default: 'PROVISIONAL',
+    },
+    exceptionCodes: { type: [String], default: [] },
     workDurationMinutes: { type: Number, min: 0, max: 1440 },
     isLateArrival: { type: Boolean, default: false },
     workArrangement: {
@@ -532,3 +556,234 @@ export const AttendanceRecordModel =
 export const AttendanceCorrectionModel =
   mongoose.models.AttendanceCorrection ||
   mongoose.model<IAttendanceCorrection>('AttendanceCorrection', AttendanceCorrectionSchema);
+
+// ---------------------------------------------------------------------------
+// Employee Requests & Approvals
+// ---------------------------------------------------------------------------
+
+export type EmployeeRequestType =
+  | 'WFH'
+  | 'WFO'
+  | 'FIELD_WORK'
+  | 'HYBRID_CHANGE'
+  | 'HALF_DAY'
+  | 'LEAVE'
+  | 'SHORT_LEAVE'
+  | 'LATE_ARRIVAL'
+  | 'ATTENDANCE_REGULARIZATION'
+  | 'COMP_OFF'
+  | 'OPTIONAL_HOLIDAY'
+  | 'WORK_ON_OFF_DAY'
+  | 'OTHER';
+
+export type EmployeeRequestStatus =
+  | 'Pending'
+  | 'Approved'
+  | 'Rejected'
+  | 'Cancelled'
+  | 'MoreInfoRequired';
+
+export interface IEmployeeRequest {
+  requestId: string;
+  employeeId: Types.ObjectId;
+  requestType: EmployeeRequestType;
+  startDate: string;
+  endDate: string;
+  details: Record<string, unknown>;
+  reason: string;
+  attachments: Array<{
+    fileName: string;
+    storageKey: string;
+    mimeType: string;
+    sizeBytes: number;
+    uploadedAt: Date;
+  }>;
+  status: EmployeeRequestStatus;
+  assignedApproverEmployeeId?: Types.ObjectId | null;
+  resolvedBy?: Types.ObjectId | null;
+  resolvedAt?: Date | null;
+  resolutionNotes?: string;
+  cancelledBy?: Types.ObjectId | null;
+  cancelledAt?: Date | null;
+  version: number;
+}
+
+const EmployeeRequestSchema = new Schema<IEmployeeRequest>(
+  {
+    requestId: { type: String, required: true, trim: true, uppercase: true },
+    employeeId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+    requestType: {
+      type: String,
+      required: true,
+      enum: [
+        'WFH',
+        'WFO',
+        'FIELD_WORK',
+        'HYBRID_CHANGE',
+        'HALF_DAY',
+        'LEAVE',
+        'SHORT_LEAVE',
+        'LATE_ARRIVAL',
+        'ATTENDANCE_REGULARIZATION',
+        'COMP_OFF',
+        'OPTIONAL_HOLIDAY',
+        'WORK_ON_OFF_DAY',
+        'OTHER',
+      ],
+    },
+    startDate: { type: String, required: true, validate: ISO_DATE_VALIDATOR },
+    endDate: { type: String, required: true, validate: ISO_DATE_VALIDATOR },
+    details: { type: Schema.Types.Mixed, default: {} },
+    reason: { type: String, required: true, trim: true, minlength: 5, maxlength: 1000 },
+    attachments: {
+      type: [
+        {
+          fileName: { type: String, required: true, trim: true, maxlength: 220 },
+          storageKey: { type: String, required: true, trim: true },
+          mimeType: { type: String, required: true, trim: true },
+          sizeBytes: { type: Number, required: true, min: 1 },
+          uploadedAt: { type: Date, required: true, default: Date.now },
+        },
+      ],
+      default: [],
+    },
+    status: {
+      type: String,
+      required: true,
+      enum: ['Pending', 'Approved', 'Rejected', 'Cancelled', 'MoreInfoRequired'],
+      default: 'Pending',
+    },
+    assignedApproverEmployeeId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Employee',
+      default: null,
+    },
+    resolvedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    resolvedAt: { type: Date, default: null },
+    resolutionNotes: { type: String, trim: true, maxlength: 1000 },
+    cancelledBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    cancelledAt: { type: Date, default: null },
+    version: { type: Number, required: true, default: 1, min: 1 },
+  },
+  { timestamps: true, collection: 'employee_requests' }
+);
+
+EmployeeRequestSchema.index({ requestId: 1 }, { name: 'uniq_emp_request_id', unique: true });
+EmployeeRequestSchema.index(
+  { employeeId: 1, status: 1, createdAt: -1 },
+  { name: 'idx_emp_request_employee_status' }
+);
+EmployeeRequestSchema.index(
+  { assignedApproverEmployeeId: 1, status: 1 },
+  { name: 'idx_emp_request_approver_status' }
+);
+EmployeeRequestSchema.index({ status: 1, createdAt: -1 }, { name: 'idx_emp_request_status_created' });
+EmployeeRequestSchema.index(
+  { employeeId: 1, requestType: 1, startDate: 1, endDate: 1 },
+  { name: 'idx_emp_request_overlap' }
+);
+
+export interface IRequestApprovalHistory {
+  requestId: string;
+  requestRef: Types.ObjectId;
+  actorUserId?: Types.ObjectId | null;
+  actorEmployeeId?: Types.ObjectId | null;
+  actorName: string;
+  action: 'Submitted' | 'Assigned' | 'Approved' | 'Rejected' | 'Cancelled' | 'MoreInfoRequired' | 'InfoProvided';
+  previousStatus: EmployeeRequestStatus;
+  newStatus: EmployeeRequestStatus;
+  comment?: string;
+  timestamp: Date;
+  correlationId?: string;
+}
+
+const RequestApprovalHistorySchema = new Schema<IRequestApprovalHistory>(
+  {
+    requestId: { type: String, required: true, trim: true },
+    requestRef: { type: Schema.Types.ObjectId, ref: 'EmployeeRequest', required: true },
+    actorUserId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    actorEmployeeId: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
+    actorName: { type: String, required: true, trim: true, maxlength: 120 },
+    action: {
+      type: String,
+      required: true,
+      enum: [
+        'Submitted',
+        'Assigned',
+        'Approved',
+        'Rejected',
+        'Cancelled',
+        'MoreInfoRequired',
+        'InfoProvided',
+      ],
+    },
+    previousStatus: {
+      type: String,
+      required: true,
+      enum: ['Pending', 'Approved', 'Rejected', 'Cancelled', 'MoreInfoRequired'],
+    },
+    newStatus: {
+      type: String,
+      required: true,
+      enum: ['Pending', 'Approved', 'Rejected', 'Cancelled', 'MoreInfoRequired'],
+    },
+    comment: { type: String, trim: true, maxlength: 1000 },
+    timestamp: { type: Date, required: true, default: Date.now },
+    correlationId: { type: String, trim: true },
+  },
+  { timestamps: { createdAt: true, updatedAt: false }, collection: 'request_approval_history' }
+);
+
+RequestApprovalHistorySchema.index(
+  { requestRef: 1, timestamp: 1 },
+  { name: 'idx_req_history_request_time' }
+);
+RequestApprovalHistorySchema.index({ requestId: 1 }, { name: 'idx_req_history_request_id' });
+
+export interface IWorkArrangementOverride {
+  employeeId: Types.ObjectId;
+  workMode: 'In Office' | 'Work From Home' | 'Field Work' | 'Hybrid';
+  startDate: string;
+  endDate: string;
+  sourceRequestId?: string;
+  sourceRequestRef?: Types.ObjectId | null;
+  assignedBy?: Types.ObjectId | null;
+  isActive: boolean;
+}
+
+const WorkArrangementOverrideSchema = new Schema<IWorkArrangementOverride>(
+  {
+    employeeId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+    workMode: {
+      type: String,
+      required: true,
+      enum: ['In Office', 'Work From Home', 'Field Work', 'Hybrid'],
+    },
+    startDate: { type: String, required: true, validate: ISO_DATE_VALIDATOR },
+    endDate: { type: String, required: true, validate: ISO_DATE_VALIDATOR },
+    sourceRequestId: { type: String, trim: true },
+    sourceRequestRef: { type: Schema.Types.ObjectId, ref: 'EmployeeRequest', default: null },
+    assignedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    isActive: { type: Boolean, default: true },
+  },
+  { timestamps: true, collection: 'work_arrangement_overrides' }
+);
+
+WorkArrangementOverrideSchema.index(
+  { employeeId: 1, startDate: 1, endDate: 1 },
+  { name: 'idx_work_override_employee_dates' }
+);
+WorkArrangementOverrideSchema.index(
+  { sourceRequestRef: 1 },
+  { name: 'idx_work_override_request' }
+);
+
+export const EmployeeRequestModel =
+  mongoose.models.EmployeeRequest ||
+  mongoose.model<IEmployeeRequest>('EmployeeRequest', EmployeeRequestSchema);
+export const RequestApprovalHistoryModel =
+  mongoose.models.RequestApprovalHistory ||
+  mongoose.model<IRequestApprovalHistory>('RequestApprovalHistory', RequestApprovalHistorySchema);
+export const WorkArrangementOverrideModel =
+  mongoose.models.WorkArrangementOverride ||
+  mongoose.model<IWorkArrangementOverride>('WorkArrangementOverride', WorkArrangementOverrideSchema);

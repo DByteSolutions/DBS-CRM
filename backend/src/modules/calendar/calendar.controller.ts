@@ -11,6 +11,7 @@ import {
   getCalendarRelatedRecords,
   CalendarActor,
 } from './calendar.service.js';
+import { getCalendarAttendanceSummary } from '../attendance/attendance.service.js';
 
 function toCalendarActor(req: Request): CalendarActor {
   const actor = getTrustedActor(req);
@@ -62,6 +63,19 @@ export const getCalendarEventsHandler = asyncHandler(async (req: Request, res: R
 export const getCalendarRelatedRecordsHandler = asyncHandler(async (req: Request, res: Response) => {
   const records = await getCalendarRelatedRecords();
   sendSuccess(req, res, { records });
+});
+
+export const getCalendarMyAttendanceHandler = asyncHandler(async (req: Request, res: Response) => {
+  const actor = getTrustedActor(req);
+  const { startDate, endDate } = req.query;
+  const result = await getCalendarAttendanceSummary(
+    {
+      startDate: typeof startDate === 'string' ? startDate : undefined,
+      endDate: typeof endDate === 'string' ? endDate : undefined,
+    },
+    actor
+  );
+  sendSuccess(req, res, result);
 });
 
 export const createCalendarActivityHandler = asyncHandler(async (req: Request, res: Response) => {

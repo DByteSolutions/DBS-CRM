@@ -312,3 +312,98 @@ export async function correctEmployeeAttendance(payload: {
     body: payload,
   });
 }
+
+// ─── Personal attendance (self-service) ──────────────────────────────────────
+
+export interface TodayAttendanceData {
+  attendanceDate: string;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  workMode: string;
+  attendanceStatus: string;
+  finalizationState: string;
+  isCheckedIn: boolean;
+  isCheckedOut: boolean;
+  isFinalized: boolean;
+  workDurationMinutes: number | null;
+  exceptionCodes: string[];
+  widgetState: string;
+  schedule: { workdayStart: string; workdayEnd: string; lateGraceMinutes: number };
+}
+
+export async function fetchTodayAttendance(): Promise<TodayAttendanceData> {
+  return apiRequest<TodayAttendanceData>('/attendance/me/today');
+}
+
+export async function selfCheckOut(): Promise<{
+  attendanceDate: string;
+  checkInTime: string;
+  checkOutTime: string;
+  checkOutAt: string;
+  workDurationMinutes: number;
+  attendanceStatus: string;
+  finalizationState: string;
+  exceptionCodes: string[];
+}> {
+  return apiRequest('/attendance/me/checkout', { method: 'POST' });
+}
+
+export interface PersonalAttendanceHistoryRow {
+  id: string;
+  attendanceDate: string;
+  status: string;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  workDurationMinutes: number | null;
+  workArrangement: string;
+  isLateArrival: boolean;
+  isFinalized: boolean;
+  finalizationState: string;
+  exceptionCodes: string[];
+  remarks: string;
+}
+
+export interface PersonalAttendanceSummary {
+  month: string;
+  present: number;
+  late: number;
+  halfDay: number;
+  absent: number;
+  onLeave: number;
+  weeklyOff: number;
+  holiday: number;
+  notMarked: number;
+  totalWorkMinutes: number;
+  pendingReview: number;
+  scheduledWorkingDays: number;
+}
+
+export interface PersonalAttendanceHistoryResponse {
+  items: PersonalAttendanceHistoryRow[];
+  summary: PersonalAttendanceSummary;
+  calendarDays: Array<{ date: string; status: string }>;
+  pagination: { page: number; limit: number; totalCount: number; totalPages: number };
+}
+
+export async function fetchPersonalAttendanceHistory(params?: {
+  month?: string;
+  workMode?: string;
+  status?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}): Promise<PersonalAttendanceHistoryResponse> {
+  const qs = new URLSearchParams();
+  if (params?.month) qs.set('month', params.month);
+  if (params?.workMode) qs.set('workMode', params.workMode);
+  if (params?.status) qs.set('status', params.status);
+  if (params?.search) qs.set('search', params.search);
+  if (params?.page) qs.set('page', String(params.page));
+  if (params?.limit) qs.set('limit', String(params.limit));
+  const query = qs.toString();
+  return apiRequest<PersonalAttendanceHistoryResponse>(
+    `/attendance/me/history${query ? `?${query}` : ''}`
+  );
+}

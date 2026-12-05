@@ -6,6 +6,7 @@ import {
 } from './outbox.service.js';
 import { IOutboxEvent } from '../../models/events/outbox.model.js';
 import { logger } from '../../utils/logger.js';
+import { handleSuccessfulLogin } from '../attendance/autoAttendance.service.js';
 
 export type EventHandler = (event: IOutboxEvent) => Promise<void>;
 
@@ -71,6 +72,30 @@ registerEventHandler('LEAD_ASSIGNED', async (event) => {
   logger.info(
     { eventId: event.eventId, leadId, assigneeId, leadName },
     'Processing LEAD_ASSIGNED notification event'
+  );
+});
+
+registerEventHandler('AUTO_ATTENDANCE_CHECKIN', async (event) => {
+  const { employeeId, userId, loginTimestamp, requestId, ipAddress } = event.payload as {
+    employeeId: string;
+    userId: string;
+    loginTimestamp: string;
+    requestId: string;
+    ipAddress?: string;
+  };
+  logger.info(
+    { eventId: event.eventId, employeeId, userId, loginTimestamp },
+    'Processing AUTO_ATTENDANCE_CHECKIN event'
+  );
+  // Call the actual check-in logic directly
+  await handleSuccessfulLogin(
+    employeeId,
+    userId,
+    new Date(loginTimestamp),
+    {
+      requestId,
+      ipAddress,
+    }
   );
 });
 

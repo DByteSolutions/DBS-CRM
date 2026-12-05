@@ -8,11 +8,12 @@ export type CalendarActivityCategory =
   | 'Demo'
   | 'Project Task'
   | 'Project Milestone'
-  | 'Holiday';
+  | 'Holiday'
+  | 'HR Request';
 
 export interface CalendarActivity {
   id: string;
-  sourceType: 'TASK' | 'PROJECT_MILESTONE' | 'PROJECT_DEADLINE' | 'LEAD_FOLLOWUP' | 'HOLIDAY' | 'CALENDAR_EVENT';
+  sourceType: 'TASK' | 'PROJECT_MILESTONE' | 'PROJECT_DEADLINE' | 'LEAD_FOLLOWUP' | 'HOLIDAY' | 'CALENDAR_EVENT' | 'EMPLOYEE_REQUEST';
   sourceId: string;
   title: string;
   description?: string;
@@ -95,6 +96,27 @@ export async function fetchCalendarEvents(params: {
 
 export async function fetchCalendarRelatedRecords(): Promise<{ records: CalendarRelatedRecordsMap }> {
   return apiRequest<{ records: CalendarRelatedRecordsMap }>('/calendar/related-records', {
+    method: 'GET',
+  });
+}
+
+export interface CalendarAttendanceDay {
+  date: string; // YYYY-MM-DD
+  status: string;
+}
+
+export interface CalendarAttendanceSummary {
+  days: CalendarAttendanceDay[];
+}
+
+export async function fetchCalendarMyAttendance(params: {
+  startDate: string;
+  endDate: string;
+}): Promise<CalendarAttendanceSummary> {
+  const qs = new URLSearchParams();
+  qs.set('startDate', params.startDate);
+  qs.set('endDate', params.endDate);
+  return apiRequest<CalendarAttendanceSummary>(`/calendar/my-attendance?${qs.toString()}`, {
     method: 'GET',
   });
 }

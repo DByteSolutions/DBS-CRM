@@ -28,6 +28,7 @@ import { attendanceRouter } from '../modules/attendance/attendance.routes.js';
 import { candidatesRouter } from '../modules/candidates/candidates.routes.js';
 import { employeeDocumentsRouter } from '../modules/employee-documents/employeeDocuments.routes.js';
 import { financeRouter } from '../modules/finance/finance.routes.js';
+import { employeeRequestsRouter } from '../modules/employee-requests/employeeRequests.routes.js';
 import { adminProfileRouter } from '../modules/admin-profile/adminProfile.routes.js';
 import { userPreferencesRouter } from '../modules/admin-profile/userPreferences.routes.js';
 import {
@@ -70,6 +71,7 @@ apiV1Router.use('/admin/permissions', adminPermissionsRouter);
 apiV1Router.use('/admin/role-assignments', adminRoleAssignmentsRouter);
 apiV1Router.use('/admin/access-requests', adminAccessRequestsRouter);
 apiV1Router.use('/access-requests', accessRequestsRouter);
+apiV1Router.use('/employee-requests', employeeRequestsRouter);
 apiV1Router.use('/admin/audit', auditRouter);
 apiV1Router.use('/admin/events', eventsRouter);
 apiV1Router.use('/settings', settingsRouter);

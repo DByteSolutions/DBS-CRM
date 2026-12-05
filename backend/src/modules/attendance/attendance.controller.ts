@@ -78,3 +78,34 @@ export const correctAttendanceController = asyncHandler(async (req: Request, res
   });
   sendSuccess(req, res, result, { message: 'Attendance corrected with audit record.' });
 });
+
+import { getTodayAttendance, checkOutEmployee, getPersonalAttendanceHistory } from './autoAttendance.service.js';
+
+export const getTodayAttendanceController = asyncHandler(async (req: Request, res: Response) => {
+  const actor = getTrustedActor(req);
+  const data = await getTodayAttendance(actor);
+  sendSuccess(req, res, data);
+});
+
+export const checkOutController = asyncHandler(async (req: Request, res: Response) => {
+  const actor = getTrustedActor(req);
+  const result = await checkOutEmployee(actor, {
+    requestId: req.requestId,
+    ipAddress: req.ip,
+  });
+  sendSuccess(req, res, result, { message: 'Checked out successfully.' });
+});
+
+export const getPersonalHistoryController = asyncHandler(async (req, res) => {
+  const actor = getTrustedActor(req);
+  const { month, workMode, status, search, page, limit } = req.query as Record<string, string | undefined>;
+  const data = await getPersonalAttendanceHistory(actor, {
+    month,
+    workMode,
+    status,
+    search,
+    page: page ? Number(page) : undefined,
+    limit: limit ? Number(limit) : undefined,
+  });
+  sendSuccess(req, res, data);
+});

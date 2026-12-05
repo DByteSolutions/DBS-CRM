@@ -19,6 +19,7 @@ export const NAV_ID_TO_MODULE_MAP: Record<string, PermissionModuleId> = {
   projects: 'projects',
   chat: 'chat',
   reports: 'reports',
+  // requests is intentionally not mapped to a module - visible to all roles initially
   'admin-dashboard': 'super_admin',
   'admin-accounts': 'super_admin',
   'admin-employees': 'hr_records',
@@ -37,6 +38,7 @@ const ROUTE_PREFIX_MODULE_RULES: Array<{
   prefix: string;
   moduleId: PermissionModuleId;
 }> = [
+  // requests is intentionally not mapped - accessible to all roles initially
   { prefix: '/admin/employees', moduleId: 'hr_records' },
   { prefix: '/admin/documents', moduleId: 'hr_documents' },
   { prefix: '/admin/resumes', moduleId: 'resumes' },
@@ -90,6 +92,10 @@ export function canAccessRoute(
   primaryRole?: UserRole
 ): boolean {
   const requiredModule = getRequiredModuleForRoute(pathname);
+  // Allow access to requests route for all authenticated users
+  if (pathname === '/requests' || pathname.startsWith('/requests/')) {
+    return true;
+  }
   if (!requiredModule) {
     return false;
   }
@@ -120,8 +126,9 @@ export function filterNavByPermissions(
       return false;
     }
     const moduleId = NAV_ID_TO_MODULE_MAP[item.id];
+    // Skip module permission check if no moduleId is mapped (e.g., for requests)
     if (!moduleId) {
-      return false;
+      return true;
     }
     return hasModuleViewPermission(effectiveGrants, moduleId);
   });

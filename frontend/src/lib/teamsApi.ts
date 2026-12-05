@@ -154,10 +154,7 @@ export async function fetchTeams(params: QueryTeamsParams = {}): Promise<ListTea
   });
   const qs = query.toString();
 
-  // The list endpoint returns a paginated envelope: the items array lives in
-  // `data` while pagination metadata lives in `meta.pagination`. apiRequest
-  // only unwraps `data`, so we read the raw response here to also capture
-  // pagination (mirrors accountsApi.fetchAdminAccounts).
+  // The list endpoint returns a paginated envelope with items and pagination in data
   const baseUrl = getApiBaseUrl().replace(/\/+$/, '');
   const response = await fetch(`${baseUrl}/teams${qs ? `?${qs}` : ''}`, {
     method: 'GET',
@@ -169,11 +166,11 @@ export async function fetchTeams(params: QueryTeamsParams = {}): Promise<ListTea
     throw new Error(json.message || 'Failed to load teams.');
   }
   return {
-    items: (json.data ?? []) as TeamRecord[],
-    pagination: json.meta?.pagination ?? {
+    items: (json.data?.items ?? []) as TeamRecord[],
+    pagination: json.data?.pagination ?? {
       page: params.page ?? 1,
       limit: params.limit ?? 10,
-      totalCount: (json.data ?? []).length,
+      totalCount: (json.data?.items ?? []).length,
       totalPages: 1,
     },
   };

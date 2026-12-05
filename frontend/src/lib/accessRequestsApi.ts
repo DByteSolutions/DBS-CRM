@@ -64,8 +64,8 @@ export async function fetchAccessRequests(
     throw new Error(json.message || 'Failed to load access requests.');
   }
   return {
-    items: json.data as AccessRequestDto[],
-    pagination: json.meta.pagination as PaginationMeta,
+    items: json.data.items as AccessRequestDto[],
+    pagination: json.data.pagination as PaginationMeta,
   };
 }
 

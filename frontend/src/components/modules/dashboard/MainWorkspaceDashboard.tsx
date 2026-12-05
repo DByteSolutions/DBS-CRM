@@ -33,6 +33,7 @@ import { completeTask } from '@/lib/tasksApi';
 import { formatInrCompact } from '@/lib/reportsApi';
 import { useAuth } from '@/context/AuthContext';
 import { CustomizeDashboardModal } from './CustomizeDashboardModal';
+import { DashboardAttendanceWidget } from '@/components/attendance/DashboardAttendanceWidget';
 
 function getIstGreeting(): string {
   const hourStr = new Date().toLocaleString('en-US', {
@@ -708,11 +709,16 @@ export function MainWorkspaceDashboard() {
         )}
       </div>
 
-      {/* Row 3: Team Activity + Open Tasks + Calendar Today */}
+      {/* Row 3: Today's Attendance + Team Activity + Open Tasks + Calendar Today */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Today's Attendance Widget */}
+        <div className="lg:col-span-3">
+          <DashboardAttendanceWidget />
+        </div>
+
         {/* Team Activity */}
         {data.teamActivity && (
-          <div className="lg:col-span-4 crm-glass-card rounded-2xl p-5">
+          <div className="lg:col-span-3 crm-glass-card rounded-2xl p-5">
             <div className="flex items-center justify-between mb-3.5">
               <div>
                 <h2 className="text-[15px] font-bold text-[#202844]">Team Activity</h2>
@@ -778,7 +784,7 @@ export function MainWorkspaceDashboard() {
 
         {/* Open Tasks */}
         {data.myTasks && isEnabled('my_tasks') && (
-          <div className="lg:col-span-4 crm-glass-card rounded-2xl p-5">
+          <div className="lg:col-span-3 crm-glass-card rounded-2xl p-5">
             <div className="flex items-center justify-between mb-3.5">
               <div className="flex items-center gap-2">
                 <CheckSquare className="w-4 h-4 text-[#4655F5]" />
@@ -843,7 +849,7 @@ export function MainWorkspaceDashboard() {
 
         {/* Calendar — Today */}
         {data.todaysSchedule && isEnabled('todays_schedule') && (
-          <div className="lg:col-span-4 crm-glass-card rounded-2xl p-5">
+          <div className="lg:col-span-3 crm-glass-card rounded-2xl p-5">
             <div className="flex items-center justify-between mb-3.5">
               <div className="flex items-center gap-2 min-w-0">
                 <CalendarIcon className="w-4 h-4 text-[#4655F5] shrink-0" />

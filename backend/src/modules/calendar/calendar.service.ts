@@ -7,6 +7,7 @@ import {
 import { LeadModel, ClientModel, DealModel } from '../../models/crm/index.js';
 import { EmployeeModel, TeamMembershipModel } from '../../models/identity/index.js';
 import { HolidayModel } from '../../models/system/index.js';
+import { EmployeeRequestModel } from '../../models/hr/index.js';
 import {
   createTask,
   updateTask,
@@ -25,11 +26,12 @@ export type CalendarActivityCategory =
   | 'Demo'
   | 'Project Task'
   | 'Project Milestone'
-  | 'Holiday';
+  | 'Holiday'
+  | 'HR Request';
 
 export interface CalendarActivityDTO {
   id: string;
-  sourceType: 'TASK' | 'PROJECT_MILESTONE' | 'PROJECT_DEADLINE' | 'LEAD_FOLLOWUP' | 'HOLIDAY' | 'CALENDAR_EVENT';
+  sourceType: 'TASK' | 'PROJECT_MILESTONE' | 'PROJECT_DEADLINE' | 'LEAD_FOLLOWUP' | 'HOLIDAY' | 'CALENDAR_EVENT' | 'EMPLOYEE_REQUEST';
   sourceId: string;
   title: string;
   description?: string;
@@ -220,7 +222,7 @@ export async function getCalendarActivities(
     }
   }
 
-  const [tasks, projects, leadsWithFollowUp, holidays, standaloneEvents] = await Promise.all([
+  const [tasks, projects, leadsWithFollowUp, holidays, standaloneEvents, approvedRequests] = await Promise.all([
     TaskModel.find(taskFilter).sort({ dueDate: 1, dueTime: 1 }).lean(),
     ProjectModel.find({ isDeleted: false })
       .select('projectCode title clientId clientName projectManagerId projectManagerName deadline status priority milestones teamMembers')
@@ -245,6 +247,18 @@ export async function getCalendarActivities(
             ],
           }),
     }).lean(),
+    // Approved employee requests — always scoped to the current employee
+    // (privileged users see their own approved requests on their own calendar)
+    actor.employeeId
+      ? EmployeeRequestModel.find({
+          employeeId: actor.employeeId,
+          status: 'Approved',
+          ...(params.startDate ? { endDate: { $gte: params.startDate } } : {}),
+          ...(params.endDate ? { startDate: { $lte: params.endDate } } : {}),
+        })
+          .select('requestId requestType startDate endDate reason resolvedAt')
+          .lean()
+      : Promise.resolve([]),
   ]);
 
   const activities: CalendarActivityDTO[] = [];
@@ -470,9 +484,57 @@ export async function getCalendarActivities(
     });
   }
 
+  // Map Approved Employee Requests — shown on the requesting employee's own calendar
+  const REQUEST_TYPE_LABELS_CAL: Record<string, string> = {
+    WFH: 'Work From Home',
+    WFO: 'Work From Office',
+    FIELD_WORK: 'Field Work / Client Visit',
+    HYBRID_CHANGE: 'Hybrid Schedule Change',
+    HALF_DAY: 'Half Day',
+    LEAVE: 'Leave',
+    SHORT_LEAVE: 'Short Leave',
+    LATE_ARRIVAL: 'Late Arrival',
+    ATTENDANCE_REGULARIZATION: 'Attendance Regularization',
+    COMP_OFF: 'Compensatory Off',
+    OPTIONAL_HOLIDAY: 'Optional Holiday',
+    WORK_ON_OFF_DAY: 'Work on Holiday / Weekly Off',
+    OTHER: 'HR Request',
+  };
+
+  for (const req of approvedRequests as any[]) {
+    const startDate: string = (req.startDate || '').slice(0, 10);
+    const endDate: string = (req.endDate || '').slice(0, 10);
+    if (!startDate) continue;
+    if (params.startDate && endDate < params.startDate) continue;
+    if (params.endDate && startDate > params.endDate) continue;
+
+    const label = REQUEST_TYPE_LABELS_CAL[req.requestType] ?? req.requestType;
+    const isMultiDay = startDate !== endDate;
+
+    activities.push({
+      id: `employee_request:${req._id.toString()}`,
+      sourceType: 'EMPLOYEE_REQUEST',
+      sourceId: req._id.toString(),
+      title: `${label} ✓ (${req.requestId})`,
+      description: req.reason,
+      category: 'HR Request',
+      rawType: req.requestType,
+      status: 'Confirmed',
+      rawStatus: 'Approved',
+      priority: 'Low',
+      date: startDate,
+      startTime: isMultiDay ? undefined : '09:00',
+      endTime: isMultiDay ? undefined : '18:00',
+      isAllDay: isMultiDay,
+      ownerId: actor.employeeId?.toString(),
+      ownerName: actor.fullName,
+      canEdit: false,
+    });
+  }
+
   // Compute KPIs from authorized activities before UI-specific filters
   const kpis = {
-    totalActivities: activities.filter((a) => a.sourceType !== 'HOLIDAY').length,
+    totalActivities: activities.filter((a) => a.sourceType !== 'HOLIDAY' && a.sourceType !== 'EMPLOYEE_REQUEST').length,
     todaysMeetings: activities.filter(
       (a) => a.date === todayStr && (a.category === 'Meeting' || a.category === 'Demo') && a.status !== 'Cancelled'
     ).length,
@@ -488,6 +550,8 @@ export async function getCalendarActivities(
   if (params.scopes && params.scopes.length > 0 && params.scopes.length < 4) {
     filtered = filtered.filter((a) => {
       if (a.sourceType === 'HOLIDAY') return true;
+      // Always show the employee's own approved requests on their calendar
+      if (a.sourceType === 'EMPLOYEE_REQUEST') return true;
       const matchMy = params.scopes!.includes('my') && actor.employeeId && a.ownerId === actor.employeeId.toString();
       const matchTeam =
         params.scopes!.includes('team') &&

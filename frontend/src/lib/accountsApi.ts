@@ -188,8 +188,8 @@ async function fetchPaginatedEmployees(
     throw new Error(json.message || 'Failed to load employee directory.');
   }
   return {
-    items: json.data as EmployeeDirectoryRecord[],
-    pagination: json.meta.pagination as PaginationMeta,
+    items: json.data.items as EmployeeDirectoryRecord[],
+    pagination: json.data.pagination as PaginationMeta,
   };
 }
 

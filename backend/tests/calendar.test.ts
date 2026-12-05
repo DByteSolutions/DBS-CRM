@@ -6,6 +6,7 @@ import {
   formatKolkataDateStr,
   formatKolkataTimeStr,
 } from '../src/modules/calendar/calendar.service.js';
+import { derivePrimaryClassification } from '../src/modules/attendance/attendance.service.js';
 
 describe('Phase 3 — Step 3.18 Calendar & Scheduling Unit + Security Tests', () => {
   it('1. getTodayKolkataStr returns valid YYYY-MM-DD in Asia/Kolkata', () => {
@@ -38,5 +39,26 @@ describe('Phase 3 — Step 3.18 Calendar & Scheduling Unit + Security Tests', ()
     const app = createApp();
     const res = await request(app).post('/api/v1/calendar/events/task:123/complete');
     expect([401, 403]).toContain(res.status);
+  });
+
+  it('6. Unauthenticated GET /api/v1/calendar/my-attendance is rejected with 401', async () => {
+    const app = createApp();
+    const res = await request(app).get('/api/v1/calendar/my-attendance');
+    expect(res.status).toBe(401);
+  });
+
+  it('7. derivePrimaryClassification maps Present + late arrival to Late', () => {
+    expect(derivePrimaryClassification(null)).toBe('Not Marked');
+    expect(
+      derivePrimaryClassification({ status: 'Present', isLateArrival: false })
+    ).toBe('Present');
+    expect(
+      derivePrimaryClassification({ status: 'Present', isLateArrival: true })
+    ).toBe('Late');
+    expect(derivePrimaryClassification({ status: 'Absent' })).toBe('Absent');
+    expect(derivePrimaryClassification({ status: 'Half Day' })).toBe('Half Day');
+    expect(derivePrimaryClassification({ status: 'On Leave' })).toBe('On Leave');
+    expect(derivePrimaryClassification({ status: 'Weekly Off' })).toBe('Weekly Off');
+    expect(derivePrimaryClassification({ status: 'Holiday' })).toBe('Holiday');
   });
 });
