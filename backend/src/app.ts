@@ -11,6 +11,7 @@ import { generalApiLimiter } from './middleware/rateLimiter.js';
 import { notFoundMiddleware } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { apiRouter } from './routes/index.js';
+import { validateProxyTopologyAtStartup } from './utils/clientIp.js';
 
 export interface CreateAppOptions {
   allowedOrigins?: string[];
@@ -24,6 +25,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   app.disable('x-powered-by');
   app.set('trust proxy', env.TRUST_PROXY);
+  validateProxyTopologyAtStartup();
 
   // Request ID & HTTP Security Headers
   app.use(requestIdMiddleware);

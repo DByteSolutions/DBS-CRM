@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { env } from '../../config/env.js';
 import { sendSuccess } from '../../api/contracts/response.js';
 import { asyncHandler, getTrustedActor } from '../../api/controllers/controllerTypes.js';
+import { resolveTrustedClientIp } from '../../utils/clientIp.js';
 import { toAuthMeDto } from './auth.dto.js';
 import {
   activateAccountWithSetupToken,
@@ -62,9 +63,10 @@ export const loginController = asyncHandler(
       | string
       | undefined;
 
+    const resolvedIp = resolveTrustedClientIp(req);
     const { actor, session } = await loginWithCredentials(body, {
       requestId: req.requestId,
-      ipAddress: req.ip,
+      ipAddress: resolvedIp.ip ?? req.ip,
       userAgent: req.get('user-agent'),
       existingSessionToken,
     });

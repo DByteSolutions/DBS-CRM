@@ -8,31 +8,16 @@ const nextConfig = {
   },
 
   /**
-   * API Proxy Rewrite
+   * API Proxy
    *
-   * In production, the browser talks to /api/v1/* on the Vercel origin
-   * (dbs-crm-nine.vercel.app). Vercel rewrites that to the Render backend.
-   * This makes all API requests same-origin, so SameSite: Lax cookies
-   * (dbs_csrf, dbs_session) are set and sent correctly without weakening
-   * SameSite or disabling CSRF.
+   * In production, /api/v1/* is handled by the Next.js Route Handler at
+   * src/app/api/v1/[...path]/route.ts, which forwards requests to
+   * BACKEND_INTERNAL_URL while attaching a signed client-IP assertion
+   * from Vercel's trusted edge headers.
    *
-   * In local development NEXT_PUBLIC_BACKEND_INTERNAL_URL is undefined, so
-   * no rewrite is added and the browser continues to hit localhost:5001
-   * directly (credentials: include still works for same-site localhost).
+   * In local development, NEXT_PUBLIC_API_URL defaults to http://localhost:5001/api/v1
+   * so the browser talks directly to the Express dev server.
    */
-  async rewrites() {
-    const backendUrl = process.env.BACKEND_INTERNAL_URL;
-    if (!backendUrl) {
-      // Local dev: no proxy needed, browser talks to localhost:5001 directly
-      return [];
-    }
-    return [
-      {
-        source: '/api/v1/:path*',
-        destination: `${backendUrl}/api/v1/:path*`,
-      },
-    ];
-  },
 };
 
 export default nextConfig;

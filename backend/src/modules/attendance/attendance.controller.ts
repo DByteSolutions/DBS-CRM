@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { sendPaginated, sendSuccess } from '../../api/contracts/response.js';
 import { asyncHandler, getTrustedActor } from '../../api/controllers/controllerTypes.js';
+import { resolveTrustedClientIp } from '../../utils/clientIp.js';
 import {
   bulkMarkAttendance,
   correctAttendanceRecord,
@@ -89,21 +90,24 @@ import {
 
 export const getTodayAttendanceController = asyncHandler(async (req: Request, res: Response) => {
   const actor = getTrustedActor(req);
-  const data = await getTodayAttendance(actor, { ipAddress: req.ip });
+  const resolvedIp = resolveTrustedClientIp(req);
+  const data = await getTodayAttendance(actor, { ipAddress: resolvedIp.ip ?? undefined });
   sendSuccess(req, res, data);
 });
 
 export const getAttendanceNetworkStatusController = asyncHandler(async (req: Request, res: Response) => {
   const actor = getTrustedActor(req);
-  const data = await getAttendanceNetworkStatus(actor, { ipAddress: req.ip });
+  const resolvedIp = resolveTrustedClientIp(req);
+  const data = await getAttendanceNetworkStatus(actor, { ipAddress: resolvedIp.ip ?? undefined });
   sendSuccess(req, res, data);
 });
 
 export const verifyOfficeNetworkController = asyncHandler(async (req: Request, res: Response) => {
   const actor = getTrustedActor(req);
+  const resolvedIp = resolveTrustedClientIp(req);
   const result = await verifyOfficeNetworkAndCheckIn(actor, {
     requestId: req.requestId,
-    ipAddress: req.ip,
+    ipAddress: resolvedIp.ip ?? undefined,
   });
   sendSuccess(req, res, result, {
     message: result.checkedIn

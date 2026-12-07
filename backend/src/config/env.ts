@@ -35,6 +35,11 @@ export const envSchema = z
       .string()
       .default('false')
       .transform((val) => val === 'true'),
+    INTERNAL_PROXY_SECRET: z
+      .string()
+      .trim()
+      .optional()
+      .transform((val) => (val === '' ? undefined : val)),
 
     // MongoDB Configuration (Step 3.3)
     MONGODB_URI: z

@@ -1,8 +1,16 @@
-import { isIP, isIPv4, isIPv6 } from 'node:net';
+import { isIPv4 } from 'node:net';
 import { Types } from 'mongoose';
 import { AuthenticatedActor } from '@dream-byte/shared';
 import { env } from '../../config/env.js';
 import { AppError } from '../../errors/AppError.js';
+import {
+  ClientIpSource,
+  isLoopbackIp,
+  isPrivateOrLoopbackIp,
+  maskIpAddress,
+  normalizeIpAddress,
+  TrustedClientIpResult,
+} from '../../utils/clientIp.js';
 import {
   IOfficeNetwork,
   IOfficeNetworkPolicy,
@@ -14,6 +22,8 @@ import {
 } from '../../models/system/officeNetwork.model.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 
+export { normalizeIpAddress, isPrivateOrLoopbackIp, maskIpAddress };
+
 export type NetworkVerificationResult = {
   verified: boolean;
   decision: NetworkVerificationDecision;
@@ -23,79 +33,10 @@ export type NetworkVerificationResult = {
   requiresNetworkVerification: boolean;
   canRetry: boolean;
   reason?: string;
+  sourceCategory?: ClientIpSource;
 };
 
 // ─── IP Normalization, Masking & Safety ───────────────────────────────────────
-
-export function normalizeIpAddress(raw?: string | null): string | null {
-  if (!raw || typeof raw !== 'string') return null;
-  let cleaned = raw.trim();
-  if (!cleaned) return null;
-
-  // Strip zone index if present (e.g. fe80::1%en0)
-  const zoneIdx = cleaned.indexOf('%');
-  if (zoneIdx !== -1) {
-    cleaned = cleaned.slice(0, zoneIdx);
-  }
-
-  // Handle IPv4-mapped IPv6 addresses like ::ffff:106.219.144.130
-  if (cleaned.toLowerCase().startsWith('::ffff:')) {
-    const v4Candidate = cleaned.slice(7);
-    if (isIPv4(v4Candidate)) {
-      return v4Candidate;
-    }
-  }
-
-  // Handle IPv4 with port (defensive)
-  if (cleaned.includes('.') && cleaned.includes(':') && !cleaned.startsWith('[')) {
-    const lastColon = cleaned.lastIndexOf(':');
-    const hostPart = cleaned.slice(0, lastColon);
-    if (isIPv4(hostPart)) {
-      return hostPart;
-    }
-  }
-
-  if (isIPv4(cleaned)) return cleaned;
-  if (isIPv6(cleaned)) return cleaned.toLowerCase();
-  return null;
-}
-
-export function isPrivateOrLoopbackIp(ip: string): boolean {
-  const normalized = normalizeIpAddress(ip);
-  if (!normalized) return true;
-
-  if (isIPv4(normalized)) {
-    const parts = normalized.split('.').map(Number);
-    const [a, b] = parts;
-    if (a === 127) return true; // 127.0.0.0/8 loopback
-    if (a === 10) return true; // 10.0.0.0/8 RFC1918
-    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 RFC1918
-    if (a === 192 && b === 168) return true; // 192.168.0.0/16 RFC1918
-    if (a === 169 && b === 254) return true; // link-local
-    if (a === 0) return true;
-    return false;
-  }
-
-  if (isIPv6(normalized)) {
-    if (normalized === '::1' || normalized === '::') return true;
-    if (normalized.startsWith('fe80:')) return true; // link-local
-    if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true; // ULA
-    return false;
-  }
-
-  return true;
-}
-
-export function maskIpAddress(ip?: string | null): string | null {
-  const normalized = normalizeIpAddress(ip);
-  if (!normalized) return null;
-  if (isIPv4(normalized)) {
-    const parts = normalized.split('.');
-    return `${parts[0]}.${parts[1]}.${parts[2]}.xxx`;
-  }
-  const segs = normalized.split(':');
-  return `${segs.slice(0, 3).join(':')}:xxxx`;
-}
 
 function ipv4ToInt(ip: string): number {
   const parts = ip.split('.').map(Number);
@@ -260,15 +201,18 @@ export async function ensureInitialOfficeNetworkSetup(): Promise<void> {
 
 // ─── Policy Helpers ───────────────────────────────────────────────────────────
 
-export async function getOfficeNetworkPolicy(): Promise<IOfficeNetworkPolicy> {
+export type EffectiveOfficeNetworkPolicy = IOfficeNetworkPolicy & {
+  envFlagEnabled: boolean;
+  effectiveEnforcementEnabled: boolean;
+};
+
+export async function getOfficeNetworkPolicy(): Promise<EffectiveOfficeNetworkPolicy> {
   await ensureInitialOfficeNetworkSetup();
   const doc = await OfficeNetworkPolicyModel.findOne({ policyKey: 'organization_default' })
     .lean<IOfficeNetworkPolicy>()
     .exec();
 
-  if (doc) return doc;
-
-  return {
+  const base: IOfficeNetworkPolicy = doc ?? {
     policyKey: 'organization_default',
     enabled: env.OFFICE_NETWORK_ATTENDANCE_ENABLED,
     applyToWfo: true,
@@ -278,6 +222,12 @@ export async function getOfficeNetworkPolicy(): Promise<IOfficeNetworkPolicy> {
     enableManualReverification: true,
     failureMessage: 'Your current network is not registered as an authorized office connection.',
     updatedByName: 'System Default',
+  };
+
+  return {
+    ...base,
+    envFlagEnabled: env.OFFICE_NETWORK_ATTENDANCE_ENABLED,
+    effectiveEnforcementEnabled: env.OFFICE_NETWORK_ATTENDANCE_ENABLED === true && base.enabled === true,
   };
 }
 
@@ -355,8 +305,8 @@ export async function evaluateNetworkGateForWorkMode(params: {
 }): Promise<NetworkVerificationResult> {
   const policy = await getOfficeNetworkPolicy();
 
-  // Feature flag / policy disabled → existing automatic attendance continues unchanged
-  if (!policy.enabled) {
+  // Deployment-level safety switch: BOTH env flag AND DB policy must be enabled
+  if (!policy.effectiveEnforcementEnabled) {
     return {
       verified: true,
       decision: 'NOT_REQUIRED',
@@ -415,14 +365,18 @@ export async function evaluateNetworkGateForWorkMode(params: {
     };
   }
 
-  // Localhost / private LAN IPs are never authorized office egress IPs
+  // Localhost / private LAN / internal hosting proxy IPs are never authorized office egress IPs
   if (isPrivateOrLoopbackIp(normalizedIp)) {
+    const loopback = isLoopbackIp(normalizedIp);
     return {
       verified: false,
-      decision: 'NETWORK_NOT_APPROVED',
+      decision: loopback ? 'NETWORK_NOT_APPROVED' : 'NETWORK_VERIFICATION_UNAVAILABLE',
       requiresNetworkVerification: true,
       canRetry: policy.enableManualReverification,
-      reason: 'Private or loopback address is not an authorized public office network.',
+      sourceCategory: loopback ? 'LOCALHOST' : 'INTERNAL_PROXY_IP',
+      reason: loopback
+        ? 'Local development connection detected. Verify the public office IP through a deployed backend.'
+        : 'The backend is receiving an internal hosting IP instead of the verified client IP. Office network verification is unavailable.',
     };
   }
 
@@ -693,7 +647,7 @@ export async function updateOfficeNetwork(
 export async function verifyOfficeNetworkConnection(
   id: string,
   actor: AuthenticatedActor,
-  ctx: { requestId: string; ipAddress?: string }
+  ctx: { requestId: string; ipAddress?: string; clientIpResult?: TrustedClientIpResult }
 ) {
   if (!Types.ObjectId.isValid(id)) {
     throw new AppError('Invalid office network ID.', 400, 'VALIDATION_ERROR');
@@ -703,16 +657,35 @@ export async function verifyOfficeNetworkConnection(
     throw new AppError('Office network not found.', 404, 'NOT_FOUND');
   }
 
-  const observedIp = normalizeIpAddress(ctx.ipAddress);
+  const resolved = ctx.clientIpResult;
+  const observedIp = resolved ? resolved.ip : normalizeIpAddress(ctx.ipAddress);
+
   if (!observedIp) {
-    throw new AppError(
-      'Could not determine trusted source IP for this request.',
-      400,
-      'VALIDATION_ERROR'
-    );
+    return {
+      matched: false,
+      isLocalOrPrivate: false,
+      isInternalProxyIp: false,
+      sourceCategory: resolved?.source ?? ('UNRESOLVED' as ClientIpSource),
+      observedIpMasked: null,
+      diagnosticReason:
+        resolved?.diagnosticReason ??
+        'The original client IP could not be verified securely.',
+      network: { ...network.toObject(), id: network._id.toString() },
+    };
   }
 
-  const isLocalOrPrivate = isPrivateOrLoopbackIp(observedIp);
+  const isLocalOrPrivate = resolved ? resolved.isLocalOrPrivate : isPrivateOrLoopbackIp(observedIp);
+  const isInternalProxyIp = resolved
+    ? resolved.isInternalProxyIp
+    : isLocalOrPrivate && !observedIp.startsWith('127.') && observedIp !== '::1';
+  const sourceCategory: ClientIpSource =
+    resolved?.source ??
+    (isInternalProxyIp
+      ? 'INTERNAL_PROXY_IP'
+      : isLocalOrPrivate
+      ? 'LOCALHOST'
+      : 'DIRECT_SOCKET_OR_TRUSTED_HOP');
+
   const matched =
     !isLocalOrPrivate &&
     doesIpMatchRegisteredAddress(observedIp, network.publicAddress);
@@ -745,10 +718,12 @@ export async function verifyOfficeNetworkConnection(
     requestId: ctx.requestId,
     primaryRole: actor.user.primaryRole,
     roleIds: actor.roleAssignments.map((r) => r.roleId),
-    ipAddress: ctx.ipAddress,
+    ipAddress: observedIp,
     metadata: {
       matched,
       isLocalOrPrivate,
+      isInternalProxyIp,
+      sourceCategory,
       observedIpMasked: maskIpAddress(observedIp),
       resultingStatus: nextStatus,
     },
@@ -757,7 +732,10 @@ export async function verifyOfficeNetworkConnection(
   return {
     matched,
     isLocalOrPrivate,
+    isInternalProxyIp,
+    sourceCategory,
     observedIpMasked: maskIpAddress(observedIp),
+    diagnosticReason: resolved?.diagnosticReason,
     network: { ...network.toObject(), id: network._id.toString() },
   };
 }

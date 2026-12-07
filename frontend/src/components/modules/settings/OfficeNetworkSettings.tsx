@@ -232,13 +232,21 @@ export const OfficeNetworkSettings: React.FC = () => {
     setBanner(null);
     try {
       const res = await verifyOfficeNetworkConnection(net.id);
+      let text: string;
+      if (res.matched) {
+        text = `Your current connection (${res.observedIpMasked ?? 'verified IP'}) matches the authorized office network.`;
+      } else if (res.sourceCategory === 'UNRESOLVED' || !res.observedIpMasked) {
+        text = 'The original client IP could not be verified securely. Attendance verification has been withheld.';
+      } else if (res.isInternalProxyIp || res.sourceCategory === 'INTERNAL_PROXY_IP') {
+        text = `The backend is receiving an internal hosting IP (${res.observedIpMasked}) instead of the verified client IP. Office network verification is unavailable. Check the trusted proxy configuration.`;
+      } else if (res.isLocalOrPrivate || res.sourceCategory === 'LOCALHOST') {
+        text = `Local development connection detected (${res.observedIpMasked}). Verify the public office IP through a deployed backend.`;
+      } else {
+        text = `Your current internet connection (${res.observedIpMasked}) does not match this registered office network (${net.publicAddress}).`;
+      }
       setBanner({
         type: res.matched ? 'success' : 'error',
-        text: res.matched
-          ? `Current connection (${res.observedIpMasked ?? 'server IP'}) matched ${net.name}.`
-          : res.isLocalOrPrivate
-          ? `Observed a local/private connection (${res.observedIpMasked ?? 'localhost'}). Public office network verification cannot be proven through localhost — test from the deployed backend over the office internet.`
-          : `Current connection (${res.observedIpMasked ?? 'unknown'}) did not match ${net.publicAddress}.`,
+        text,
       });
       await loadAll();
     } catch (err) {
@@ -356,12 +364,13 @@ export const OfficeNetworkSettings: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span
               className={`px-2.5 py-1 rounded-full border font-semibold ${
-                policy?.enabled
+                policy?.effectiveEnforcementEnabled
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-[#10B981]/30 dark:bg-[#10B981]/15 dark:text-[#34D399]'
                   : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-[#334155] dark:bg-[#1F2937] dark:text-[#94A3B8]'
               }`}
             >
-              Enforcement: {policy?.enabled ? 'Active for WFO' : 'Disabled'}
+              Enforcement: {policy?.effectiveEnforcementEnabled ? 'Active for WFO' : 'Disabled'}
+              {policy && policy.enabled && !policy.envFlagEnabled ? ' (Env Kill-Switch Off)' : ''}
             </span>
             <span className="px-2.5 py-1 rounded-full border border-slate-200 dark:border-[#334155] bg-slate-50 dark:bg-[#1F2937] font-semibold text-slate-700 dark:text-[#CBD5E1]">
               Approved Networks: {activeCount}

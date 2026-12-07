@@ -45,6 +45,8 @@ export interface OfficeNetworkPolicy {
   failureMessage: string;
   updatedByName?: string;
   updatedAt?: string;
+  envFlagEnabled?: boolean;
+  effectiveEnforcementEnabled?: boolean;
 }
 
 export interface OfficeNetworkAuditEvent {
@@ -131,7 +133,10 @@ export async function updateOfficeNetwork(
 export async function verifyOfficeNetworkConnection(id: string): Promise<{
   matched: boolean;
   isLocalOrPrivate?: boolean;
+  isInternalProxyIp?: boolean;
+  sourceCategory?: string;
   observedIpMasked: string | null;
+  diagnosticReason?: string;
   network: OfficeNetworkRecord;
 }> {
   return apiRequest(`/admin/office-networks/${id}/verify`, {

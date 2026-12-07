@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { sendSuccess } from '../../api/contracts/response.js';
 import { asyncHandler, getTrustedActor } from '../../api/controllers/controllerTypes.js';
+import { resolveTrustedClientIp } from '../../utils/clientIp.js';
 import {
   approveOfficeNetwork,
   createOfficeNetwork,
@@ -111,14 +112,20 @@ export const updateOfficeNetworkController = asyncHandler(async (req: Request, r
 
 export const verifyOfficeNetworkController = asyncHandler(async (req: Request, res: Response) => {
   const actor = getTrustedActor(req);
+  const clientIpResult = resolveTrustedClientIp(req);
   const result = await verifyOfficeNetworkConnection(req.params.id, actor, {
     requestId: req.requestId,
-    ipAddress: req.ip,
+    ipAddress: clientIpResult.ip ?? undefined,
+    clientIpResult,
   });
   sendSuccess(req, res, result, {
     message: result.matched
-      ? 'Current connection matched the registered public address.'
-      : 'Current connection did not match the registered public address.',
+      ? 'Your current connection matches the authorized office network.'
+      : result.isInternalProxyIp
+      ? 'The backend is receiving an internal hosting IP instead of the verified client IP. Office network verification is unavailable.'
+      : result.isLocalOrPrivate
+      ? 'Local development connection detected. Verify the public office IP through a deployed backend.'
+      : 'Your current internet connection does not match this registered office network.',
   });
 });
 

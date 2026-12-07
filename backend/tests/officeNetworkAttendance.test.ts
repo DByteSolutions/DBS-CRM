@@ -27,6 +27,14 @@ import {
   verifyOfficeNetworkAndCheckIn,
   getTodayAttendance,
 } from '../src/modules/attendance/autoAttendance.service.js';
+import {
+  resolveTrustedClientIp,
+  signProxyClientIp,
+  PROXY_IP_HEADER,
+  PROXY_TS_HEADER,
+  PROXY_SIG_HEADER,
+} from '../src/utils/clientIp.js';
+import { env } from '../src/config/env.js';
 
 const TEST_EMP_ID = '507f1f77bcf86cd799439021';
 const TEST_USER_ID = '507f1f77bcf86cd799439022';
@@ -142,6 +150,8 @@ describe('Layer 2B — Network Verification Gate (Approved, Denied, Disabled, Pe
         }),
       }),
     } as any);
+    (env as any).OFFICE_NETWORK_ATTENDANCE_ENABLED =
+      policyOverrides.envEnabled !== undefined ? Boolean(policyOverrides.envEnabled) : true;
   };
 
   const mockNetworksFind = (networks: Array<Record<string, unknown>>) => {
@@ -217,7 +227,7 @@ describe('Layer 2B — Network Verification Gate (Approved, Denied, Disabled, Pe
       },
     ]);
 
-    for (const ip of ['198.51.100.50', '127.0.0.1', '::1', '192.168.1.124', '106.219.144.130', '103.143.50.136']) {
+    for (const ip of ['198.51.100.50', '127.0.0.1', '::1', '106.219.144.130', '103.143.50.136']) {
       const res = await evaluateNetworkGateForWorkMode({
         workArrangement: 'In Office',
         rawWorkMode: 'In Office',
@@ -226,6 +236,14 @@ describe('Layer 2B — Network Verification Gate (Approved, Denied, Disabled, Pe
       expect(res.verified).toBe(false);
       expect(res.decision).toBe('NETWORK_NOT_APPROVED');
     }
+
+    const privateRes = await evaluateNetworkGateForWorkMode({
+      workArrangement: 'In Office',
+      rawWorkMode: 'In Office',
+      ipAddress: '192.168.1.124',
+    });
+    expect(privateRes.verified).toBe(false);
+    expect(privateRes.decision).toBe('NETWORK_VERIFICATION_UNAVAILABLE');
   });
 });
 
@@ -242,6 +260,7 @@ describe('Layer 2C — Canonical Attendance Service Integration (WFO, WFH, Field
     auditEvents = [];
     overrideWorkMode = null;
     employeeDefaultArrangement = 'In Office';
+    (env as any).OFFICE_NETWORK_ATTENDANCE_ENABLED = policyEnabled;
 
     vi.spyOn(OfficeNetworkPolicyModel, 'findOneAndUpdate').mockReturnValue({
       exec: vi.fn().mockResolvedValue(null),
@@ -493,5 +512,126 @@ describe('Layer 2D — API Security, Auth, CSRF & Spoofed Header Protection', ()
 
     const statusRes = await request(defaultApp).get('/api/v1/attendance/network-status');
     expect(statusRes.status).toBe(401);
+  });
+});
+
+describe('Layer 2E — Trusted Proxy Assertion, Replay/Forgery Protection & Internal Proxy Detection', () => {
+  const originalSecret = env.INTERNAL_PROXY_SECRET;
+  const originalEnvFlag = env.OFFICE_NETWORK_ATTENDANCE_ENABLED;
+
+  afterEach(() => {
+    (env as any).INTERNAL_PROXY_SECRET = originalSecret;
+    (env as any).OFFICE_NETWORK_ATTENDANCE_ENABLED = originalEnvFlag;
+    vi.restoreAllMocks();
+  });
+
+  function makeMockReq(opts: {
+    ip?: string;
+    remoteAddress?: string;
+    headers?: Record<string, string>;
+  }) {
+    const h = new Map<string, string>();
+    for (const [k, v] of Object.entries(opts.headers || {})) {
+      h.set(k.toLowerCase(), v);
+    }
+    return {
+      requestId: 'req-proxy-test',
+      ip: opts.ip,
+      socket: { remoteAddress: opts.remoteAddress },
+      header: (name: string) => h.get(name.toLowerCase()),
+    } as any;
+  }
+
+  it('resolves genuine client IP from valid HMAC-signed Vercel proxy assertion even when Render socket IP is 10.27.218.42', () => {
+    (env as any).INTERNAL_PROXY_SECRET = 'test-super-secret-proxy-key-2026';
+    const ts = Date.now();
+    const sig = signProxyClientIp('106.219.144.130', ts, env.INTERNAL_PROXY_SECRET!);
+
+    const req = makeMockReq({
+      ip: '10.27.218.42',
+      remoteAddress: '10.27.218.42',
+      headers: {
+        [PROXY_IP_HEADER]: '106.219.144.130',
+        [PROXY_TS_HEADER]: String(ts),
+        [PROXY_SIG_HEADER]: sig,
+      },
+    });
+
+    const resolved = resolveTrustedClientIp(req);
+    expect(resolved.ip).toBe('106.219.144.130');
+    expect(resolved.source).toBe('TRUSTED_PROXY_ASSERTION');
+    expect(resolved.isLocalOrPrivate).toBe(false);
+    expect(resolved.isInternalProxyIp).toBe(false);
+  });
+
+  it('rejects forged signature, expired timestamp, and spoofed X-Forwarded-For, categorizing 10.27.218.42 as INTERNAL_PROXY_IP', () => {
+    (env as any).INTERNAL_PROXY_SECRET = 'test-super-secret-proxy-key-2026';
+
+    // 1. Forged signature
+    const forgedReq = makeMockReq({
+      ip: '10.27.218.42',
+      remoteAddress: '10.27.218.42',
+      headers: {
+        [PROXY_IP_HEADER]: '106.219.144.130',
+        [PROXY_TS_HEADER]: String(Date.now()),
+        [PROXY_SIG_HEADER]: 'deadbeef'.repeat(8),
+        'x-forwarded-for': '106.219.144.130',
+      },
+    });
+    const forgedRes = resolveTrustedClientIp(forgedReq);
+    expect(forgedRes.ip).toBe('10.27.218.42');
+    expect(forgedRes.source).toBe('INTERNAL_PROXY_IP');
+    expect(forgedRes.isInternalProxyIp).toBe(true);
+    expect(forgedRes.isLocalOrPrivate).toBe(true);
+
+    // 2. Expired timestamp (> 60s old)
+    const oldTs = Date.now() - 120_000;
+    const oldSig = signProxyClientIp('106.219.144.130', oldTs, env.INTERNAL_PROXY_SECRET!);
+    const expiredReq = makeMockReq({
+      ip: '127.0.0.1',
+      remoteAddress: '127.0.0.1',
+      headers: {
+        [PROXY_IP_HEADER]: '106.219.144.130',
+        [PROXY_TS_HEADER]: String(oldTs),
+        [PROXY_SIG_HEADER]: oldSig,
+      },
+    });
+    const expiredRes = resolveTrustedClientIp(expiredReq);
+    expect(expiredRes.ip).toBe('127.0.0.1');
+    expect(expiredRes.source).toBe('LOCALHOST');
+    expect(expiredRes.isInternalProxyIp).toBe(false);
+  });
+
+  it('enforces deployment safety switch: env OFFICE_NETWORK_ATTENDANCE_ENABLED=false overrides DB policy.enabled=true', async () => {
+    (env as any).OFFICE_NETWORK_ATTENDANCE_ENABLED = false;
+    vi.spyOn(OfficeNetworkPolicyModel, 'findOneAndUpdate').mockReturnValue({
+      exec: vi.fn().mockResolvedValue(null),
+    } as any);
+    vi.spyOn(OfficeNetworkModel, 'findOneAndUpdate').mockReturnValue({
+      exec: vi.fn().mockResolvedValue(null),
+    } as any);
+    vi.spyOn(OfficeNetworkPolicyModel, 'findOne').mockReturnValue({
+      lean: () => ({
+        exec: vi.fn().mockResolvedValue({
+          policyKey: 'organization_default',
+          enabled: true,
+          applyToWfo: true,
+          applyToHybridOfficeDays: true,
+          allowStandardWfhCheckIn: true,
+          allowStandardFieldWorkCheckIn: true,
+          enableManualReverification: true,
+          failureMessage: 'Denied',
+        }),
+      }),
+    } as any);
+
+    const res = await evaluateNetworkGateForWorkMode({
+      workArrangement: 'In Office',
+      rawWorkMode: 'In Office',
+      ipAddress: '198.51.100.50',
+    });
+    expect(res.verified).toBe(true);
+    expect(res.decision).toBe('NOT_REQUIRED');
+    expect(res.requiresNetworkVerification).toBe(false);
   });
 });
