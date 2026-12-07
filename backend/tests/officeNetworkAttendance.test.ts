@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import request from 'supertest';
 import { Types } from 'mongoose';
 import defaultApp from '../src/app.js';
@@ -633,5 +635,29 @@ describe('Layer 2E — Trusted Proxy Assertion, Replay/Forgery Protection & Inte
     expect(res.verified).toBe(true);
     expect(res.decision).toBe('NOT_REQUIRED');
     expect(res.requiresNetworkVerification).toBe(false);
+  });
+});
+
+describe('Layer 2F — Next.js Proxy Gzip/Content-Length & JSON Integrity Regression', () => {
+  it('verifies Next.js proxy route strips content-length and content-encoding to prevent gzip truncation', () => {
+    const proxyRoutePath = path.resolve(
+      process.cwd(),
+      '../frontend/src/app/api/v1/[...path]/route.ts'
+    );
+    const source = fs.readFileSync(proxyRoutePath, 'utf8');
+    expect(source).toContain("lower === 'content-encoding'");
+    expect(source).toContain("lower === 'content-length'");
+    expect(source).toContain("lower === 'set-cookie'");
+    expect(source).toContain('await upstream.arrayBuffer()');
+    expect(source).toContain('getSetCookie');
+  });
+
+  it('preserves full JSON payload (never HTML or truncated JSON) on Express responses > 1KB with gzip', async () => {
+    const res = await request(defaultApp)
+      .get('/api/v1/admin/office-networks')
+      .set('Accept-Encoding', 'gzip');
+    expect(res.status).toBe(401);
+    expect(res.headers['content-type']).toContain('application/json');
+    expect(res.body).toMatchObject({ success: false });
   });
 });

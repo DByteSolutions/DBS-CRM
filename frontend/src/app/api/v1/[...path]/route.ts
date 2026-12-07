@@ -28,11 +28,24 @@ function extractVercelClientIp(req: NextRequest): string | null {
   return null;
 }
 
+function buildBackendTargetUrl(
+  backendInternalUrl: string,
+  pathSegments: string[],
+  search: string
+): string {
+  const cleanBase = backendInternalUrl
+    .trim()
+    .replace(/\/api\/v1\/?$/i, '')
+    .replace(/\/+$/, '');
+  const joinedPath = pathSegments.join('/');
+  return `${cleanBase}/api/v1/${joinedPath}${search}`;
+}
+
 async function proxyToBackend(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> | { path: string[] } }
 ) {
-  const backendBase = process.env.BACKEND_INTERNAL_URL?.trim().replace(/\/+$/, '');
+  const backendBase = process.env.BACKEND_INTERNAL_URL?.trim();
   if (!backendBase) {
     return NextResponse.json(
       {
@@ -45,7 +58,7 @@ async function proxyToBackend(
 
   const resolvedParams = await Promise.resolve(context.params);
   const pathSegments = resolvedParams.path || [];
-  const targetUrl = `${backendBase}/api/v1/${pathSegments.join('/')}${req.nextUrl.search}`;
+  const targetUrl = buildBackendTargetUrl(backendBase, pathSegments, req.nextUrl.search);
 
   const headers = new Headers();
   req.headers.forEach((value, key) => {
@@ -92,7 +105,15 @@ async function proxyToBackend(
   const responseHeaders = new Headers();
   upstream.headers.forEach((value, key) => {
     const lower = key.toLowerCase();
-    if (lower === 'set-cookie' || lower === 'content-encoding' || lower === 'transfer-encoding') {
+    // CRITICAL: Node fetch() transparently decompresses gzip/br responses, so forwarding
+    // the upstream compressed content-length causes response truncation & JSON parse failure!
+    if (
+      lower === 'set-cookie' ||
+      lower === 'content-encoding' ||
+      lower === 'content-length' ||
+      lower === 'transfer-encoding' ||
+      lower === 'connection'
+    ) {
       return;
     }
     responseHeaders.set(key, value);
@@ -111,7 +132,28 @@ async function proxyToBackend(
     }
   }
 
-  return new NextResponse(upstream.body, {
+  const hasResponseBody =
+    method !== 'HEAD' && upstream.status !== 204 && upstream.status !== 304;
+
+  if (!hasResponseBody) {
+    return new NextResponse(null, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: responseHeaders,
+    });
+  }
+
+  const contentType = upstream.headers.get('content-type') || '';
+  if (contentType.includes('text/event-stream')) {
+    return new NextResponse(upstream.body, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: responseHeaders,
+    });
+  }
+
+  const responseBuffer = await upstream.arrayBuffer();
+  return new NextResponse(responseBuffer, {
     status: upstream.status,
     statusText: upstream.statusText,
     headers: responseHeaders,
