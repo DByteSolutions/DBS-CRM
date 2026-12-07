@@ -736,6 +736,7 @@ export async function verifyOfficeNetworkConnection(
     sourceCategory,
     observedIpMasked: maskIpAddress(observedIp),
     diagnosticReason: resolved?.diagnosticReason,
+    proxyAssertionDetails: resolved?.proxyAssertionDetails,
     network: { ...network.toObject(), id: network._id.toString() },
   };
 }

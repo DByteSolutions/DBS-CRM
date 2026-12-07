@@ -18,6 +18,14 @@ export interface TrustedClientIpResult {
   isLocalOrPrivate: boolean;
   isInternalProxyIp: boolean;
   diagnosticReason?: string;
+  proxyAssertionDetails?: {
+    hasSecret: boolean;
+    hasIpHeader: boolean;
+    hasTsHeader: boolean;
+    hasSigHeader: boolean;
+    timestampDelta?: number;
+    assertionReason?: string;
+  };
 }
 
 export const PROXY_IP_HEADER = 'x-dbs-proxy-client-ip';
@@ -115,47 +123,153 @@ function verifyProxyAssertion(req: Request): {
   valid: boolean;
   ip: string | null;
   reason?: string;
+  diagnosticDetails?: {
+    hasSecret: boolean;
+    hasIpHeader: boolean;
+    hasTsHeader: boolean;
+    hasSigHeader: boolean;
+    timestampDelta?: number;
+    originAllowed?: boolean;
+    origin?: string;
+  };
 } {
   const secret = env.INTERNAL_PROXY_SECRET;
   const rawIp = req.header(PROXY_IP_HEADER);
   const rawTs = req.header(PROXY_TS_HEADER);
   const rawSig = req.header(PROXY_SIG_HEADER);
 
+  const diagnosticDetails: {
+    hasSecret: boolean;
+    hasIpHeader: boolean;
+    hasTsHeader: boolean;
+    hasSigHeader: boolean;
+    timestampDelta?: number;
+    originAllowed?: boolean;
+    origin?: string;
+  } = {
+    hasSecret: !!secret,
+    hasIpHeader: !!rawIp,
+    hasTsHeader: !!rawTs,
+    hasSigHeader: !!rawSig,
+  };
+
   if (!rawIp && !rawTs && !rawSig) {
-    return { valid: false, ip: null };
+    logger.info(
+      {
+        requestId: req.requestId,
+        diagnosticDetails,
+        socketRemoteMasked: maskIpAddress(req.socket?.remoteAddress),
+      },
+      'Proxy assertion headers not present - client may be accessing backend directly or proxy not configured'
+    );
+    return { valid: false, ip: null, diagnosticDetails };
+  }
+
+  // Audit direct-origin access to prevent forged assertions
+  const origin = req.header('origin') || req.header('referer');
+  const originAllowed = origin
+    ? env.FRONTEND_ORIGINS.some((allowed) => {
+        const allowedUrl = new URL(allowed);
+        const originUrl = origin ? new URL(origin) : null;
+        return originUrl && originUrl.origin === allowedUrl.origin;
+      })
+    : false;
+
+  diagnosticDetails.originAllowed = originAllowed;
+  diagnosticDetails.origin = origin ? new URL(origin).origin : undefined;
+
+  if (!originAllowed && origin) {
+    logger.warn(
+      {
+        requestId: req.requestId,
+        diagnosticDetails,
+        allowedOrigins: env.FRONTEND_ORIGINS,
+      },
+      'Proxy assertion received from untrusted origin - possible direct-origin attack or forged assertion'
+    );
+    return {
+      valid: false,
+      ip: null,
+      reason: 'PROXY_ASSERTION_UNTRUSTED_ORIGIN',
+      diagnosticDetails,
+    };
   }
 
   if (!secret) {
+    logger.warn(
+      {
+        requestId: req.requestId,
+        diagnosticDetails,
+      },
+      'Proxy assertion received but INTERNAL_PROXY_SECRET not configured on backend'
+    );
     return {
       valid: false,
       ip: null,
       reason: 'PROXY_ASSERTION_UNCONFIGURED',
+      diagnosticDetails,
     };
   }
 
   if (!rawIp || !rawTs || !rawSig) {
+    logger.warn(
+      {
+        requestId: req.requestId,
+        diagnosticDetails: {
+          ...diagnosticDetails,
+          missingHeaders: {
+            ip: !rawIp,
+            ts: !rawTs,
+            sig: !rawSig,
+          },
+        },
+      },
+      'Incomplete proxy assertion headers received'
+    );
     return {
       valid: false,
       ip: null,
       reason: 'PROXY_ASSERTION_INCOMPLETE',
+      diagnosticDetails,
     };
   }
 
   const ts = Number(rawTs);
-  if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > MAX_PROXY_CLOCK_SKEW_MS) {
+  const timestampDelta = Date.now() - ts;
+  diagnosticDetails.timestampDelta = timestampDelta;
+
+  if (!Number.isFinite(ts) || Math.abs(timestampDelta) > MAX_PROXY_CLOCK_SKEW_MS) {
+    logger.warn(
+      {
+        requestId: req.requestId,
+        diagnosticDetails,
+        maxSkewMs: MAX_PROXY_CLOCK_SKEW_MS,
+      },
+      'Proxy assertion timestamp expired or invalid'
+    );
     return {
       valid: false,
       ip: null,
       reason: 'PROXY_ASSERTION_EXPIRED',
+      diagnosticDetails,
     };
   }
 
   const normalizedIp = normalizeIpAddress(rawIp);
   if (!normalizedIp) {
+    logger.warn(
+      {
+        requestId: req.requestId,
+        diagnosticDetails,
+        rawIp: maskIpAddress(rawIp),
+      },
+      'Proxy assertion contains malformed IP address'
+    );
     return {
       valid: false,
       ip: null,
       reason: 'PROXY_ASSERTION_MALFORMED_IP',
+      diagnosticDetails,
     };
   }
 
@@ -167,14 +281,32 @@ function verifyProxyAssertion(req: Request): {
     providedBuf.length !== expectedBuf.length ||
     !crypto.timingSafeEqual(providedBuf, expectedBuf)
   ) {
+    logger.warn(
+      {
+        requestId: req.requestId,
+        diagnosticDetails,
+        ipMasked: maskIpAddress(normalizedIp),
+      },
+      'Proxy assertion signature verification failed - possible secret mismatch or tampering'
+    );
     return {
       valid: false,
       ip: null,
       reason: 'PROXY_SIGNATURE_INVALID',
+      diagnosticDetails,
     };
   }
 
-  return { valid: true, ip: normalizedIp };
+  logger.info(
+    {
+      requestId: req.requestId,
+      diagnosticDetails,
+      ipMasked: maskIpAddress(normalizedIp),
+    },
+    'Proxy assertion successfully validated'
+  );
+
+  return { valid: true, ip: normalizedIp, diagnosticDetails };
 }
 
 /**
@@ -200,6 +332,7 @@ export function resolveTrustedClientIp(req: Request): TrustedClientIpResult {
         source: 'TRUSTED_PROXY_ASSERTION',
         isLocalOrPrivate: false,
         isInternalProxyIp: false,
+        proxyAssertionDetails: assertion.diagnosticDetails,
       };
     }
     return {
@@ -211,6 +344,7 @@ export function resolveTrustedClientIp(req: Request): TrustedClientIpResult {
       diagnosticReason: loopback
         ? 'Localhost connection detected inside proxy assertion.'
         : 'Internal private IP detected inside proxy assertion.',
+      proxyAssertionDetails: assertion.diagnosticDetails,
     };
   }
 
@@ -219,9 +353,19 @@ export function resolveTrustedClientIp(req: Request): TrustedClientIpResult {
       {
         requestId: req.requestId,
         reason: assertion.reason,
+        diagnosticDetails: assertion.diagnosticDetails,
         socketRemoteMasked: maskIpAddress(req.socket?.remoteAddress),
       },
       'Rejected untrusted or invalid proxy IP assertion'
+    );
+  } else {
+    logger.info(
+      {
+        requestId: req.requestId,
+        diagnosticDetails: assertion.diagnosticDetails,
+        socketRemoteMasked: maskIpAddress(req.socket?.remoteAddress),
+      },
+      'No proxy assertion present - using direct socket IP (may be internal proxy IP in production)'
     );
   }
 
@@ -236,6 +380,7 @@ export function resolveTrustedClientIp(req: Request): TrustedClientIpResult {
       isLocalOrPrivate: false,
       isInternalProxyIp: false,
       diagnosticReason: 'Could not determine client IP from socket or trusted proxy.',
+      proxyAssertionDetails: assertion.diagnosticDetails,
     };
   }
 
@@ -247,6 +392,7 @@ export function resolveTrustedClientIp(req: Request): TrustedClientIpResult {
       isLocalOrPrivate: true,
       isInternalProxyIp: false,
       diagnosticReason: 'Local development loopback connection detected.',
+      proxyAssertionDetails: assertion.diagnosticDetails,
     };
   }
 
@@ -256,6 +402,7 @@ export function resolveTrustedClientIp(req: Request): TrustedClientIpResult {
         requestId: req.requestId,
         observedIpMasked: maskIpAddress(normalized),
         trustProxy: env.TRUST_PROXY,
+        diagnosticDetails: assertion.diagnosticDetails,
       },
       'TRUSTED_PROXY_MISCONFIGURED: Backend observed an internal hosting proxy IP instead of the client public IP'
     );
@@ -266,7 +413,8 @@ export function resolveTrustedClientIp(req: Request): TrustedClientIpResult {
       isLocalOrPrivate: true,
       isInternalProxyIp: true,
       diagnosticReason:
-        'Backend received an internal hosting IP instead of the verified client IP.',
+        'Backend received an internal hosting IP instead of the verified client IP. INTERNAL_PROXY_SECRET may not be configured on Vercel frontend.',
+      proxyAssertionDetails: assertion.diagnosticDetails,
     };
   }
 
@@ -276,6 +424,7 @@ export function resolveTrustedClientIp(req: Request): TrustedClientIpResult {
     source: 'DIRECT_SOCKET_OR_TRUSTED_HOP',
     isLocalOrPrivate: false,
     isInternalProxyIp: false,
+    proxyAssertionDetails: assertion.diagnosticDetails,
   };
 }
 

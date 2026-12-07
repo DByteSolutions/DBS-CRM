@@ -80,6 +80,15 @@ async function proxyToBackend(
   // Attach cryptographically signed original client IP assertion if secret is configured
   const clientIp = extractVercelClientIp(req);
   const proxySecret = process.env.INTERNAL_PROXY_SECRET?.trim();
+
+  console.log('[PROXY DIAGNOSTICS]', {
+    path: pathSegments.join('/'),
+    hasClientIp: !!clientIp,
+    clientIpMasked: clientIp ? clientIp.replace(/\.\d+$/, '.xxx') : null,
+    hasProxySecret: !!proxySecret,
+    timestamp: Date.now(),
+  });
+
   if (clientIp && proxySecret) {
     const timestamp = Date.now();
     const signature = crypto
@@ -89,6 +98,16 @@ async function proxyToBackend(
     headers.set(PROXY_IP_HEADER, clientIp);
     headers.set(PROXY_TS_HEADER, String(timestamp));
     headers.set(PROXY_SIG_HEADER, signature);
+    console.log('[PROXY ASSERTION GENERATED]', {
+      path: pathSegments.join('/'),
+      clientIpMasked: clientIp.replace(/\.\d+$/, '.xxx'),
+      timestamp,
+    });
+  } else {
+    console.log('[PROXY ASSERTION SKIPPED]', {
+      path: pathSegments.join('/'),
+      reason: !clientIp ? 'CLIENT_IP_NOT_EXTRACTED' : 'INTERNAL_PROXY_SECRET_NOT_CONFIGURED',
+    });
   }
 
   const method = req.method.toUpperCase();
