@@ -649,10 +649,12 @@ describe('Phase 3 — Step 3.11: Audit Logs & Reliable Event Infrastructure (Rea
       expect(retryRes.status).toBe(200);
       expect(retryRes.body.data.status).toBe('PENDING');
 
-      // Confirm stats updated
+      // Confirm stats updated: the dead-letter event moved back to PENDING.
+      // Other earlier tests in this suite may leave their own PENDING events,
+      // so assert the delta rather than an absolute count.
       const updatedStats = await getOutboxStats();
       expect(updatedStats.deadLetter).toBe(0);
-      expect(updatedStats.pending).toBe(1);
+      expect(updatedStats.pending).toBe((statsRes.body.data.pending as number) + 1);
     });
   });
 });

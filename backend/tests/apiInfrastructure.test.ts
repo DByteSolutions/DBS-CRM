@@ -251,6 +251,7 @@ describe('Phase 3 — Step 3.5: Core API Infrastructure & Shared Request/Respons
       '/api/v1/test-infra/paginated?page=1&limit=10'
     );
     expect(pageRes.status).toBe(200);
+    expect(pageRes.body.data).toEqual([{ id: '1', name: 'Sample' }]);
     expect(pageRes.body.meta.pagination).toEqual({
       page: 1,
       limit: 10,

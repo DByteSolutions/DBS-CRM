@@ -71,10 +71,16 @@ export function canAccessTeamOverview(actor: AuthenticatedActor): boolean {
   return modulesToCheck.some((mod) => hasModulePermission(actor, mod, 'view', 'team'));
 }
 
+// Per-request cache for team member IDs to avoid repeated DB queries within a single request.
+// Must be created fresh per request — never share across requests to avoid stale
+// membership data and unbounded growth.
+type TeamScopeCache = Map<string, Types.ObjectId[]>;
+
 async function resolveScopeEmployeeIds(
   actor: AuthenticatedActor,
   moduleId: PermissionModuleId,
-  requestedTab: 'my' | 'team'
+  requestedTab: 'my' | 'team',
+  teamScopeCache?: TeamScopeCache
 ): Promise<{ allowed: boolean; ownerIds: Types.ObjectId[] | null }> {
   if (!hasModulePermission(actor, moduleId, 'view', 'own')) {
     return { allowed: false, ownerIds: [] };
@@ -94,6 +100,14 @@ async function resolveScopeEmployeeIds(
   }
   if (scope === 'team') {
     if (!empId) return { allowed: true, ownerIds: [] };
+    
+    // Use per-request cache to avoid repeated team member resolution
+    const cacheKey = empId.toString();
+    const cached = teamScopeCache?.get(cacheKey);
+    if (cached) {
+      return { allowed: true, ownerIds: cached };
+    }
+
     const myMemberships = await TeamMembershipModel.find({
       employeeId: empId,
       isActive: true,
@@ -101,7 +115,10 @@ async function resolveScopeEmployeeIds(
       .select('teamId')
       .lean();
     const teamIds = myMemberships.map((m: any) => m.teamId);
-    if (teamIds.length === 0) return { allowed: true, ownerIds: [empId] };
+    if (teamIds.length === 0) {
+      teamScopeCache?.set(cacheKey, [empId]);
+      return { allowed: true, ownerIds: [empId] };
+    }
 
     const teamPeers = await TeamMembershipModel.find({
       teamId: { $in: teamIds },
@@ -114,7 +131,9 @@ async function resolveScopeEmployeeIds(
     teamPeers.forEach((p: any) => {
       if (p.employeeId) uniqueIds.set(p.employeeId.toString(), p.employeeId);
     });
-    return { allowed: true, ownerIds: Array.from(uniqueIds.values()) };
+    const ownerIds = Array.from(uniqueIds.values());
+    teamScopeCache?.set(cacheKey, ownerIds);
+    return { allowed: true, ownerIds };
   }
 
   // Own/assigned only — fallback to own when user has team overview from another module
@@ -145,15 +164,22 @@ export async function getWorkspaceDashboard(
   const todayStr = toIstDateStr(new Date());
   const empId = actor.employee?.id ? new Types.ObjectId(actor.employee.id) : null;
 
-  // Evaluate permissions & scopes in parallel
-  const [leadScope, dealScope, projectScope, taskScope, calendarScope, clientScope] = await Promise.all([
-    resolveScopeEmployeeIds(actor, 'leads', tab),
-    resolveScopeEmployeeIds(actor, 'deals', tab),
-    resolveScopeEmployeeIds(actor, 'projects', tab),
-    resolveScopeEmployeeIds(actor, 'tasks', tab),
-    resolveScopeEmployeeIds(actor, 'calendar', tab),
-    resolveScopeEmployeeIds(actor, 'clients', tab),
-  ]);
+  // Evaluate permissions, scopes and preferences in parallel.
+  // teamScopeCache dedupes team-membership lookups across the 6 module scopes
+  // within this request only.
+  const teamScopeCache: TeamScopeCache = new Map();
+  const [leadScope, dealScope, projectScope, taskScope, calendarScope, clientScope, prefDoc] =
+    await Promise.all([
+      resolveScopeEmployeeIds(actor, 'leads', tab, teamScopeCache),
+      resolveScopeEmployeeIds(actor, 'deals', tab, teamScopeCache),
+      resolveScopeEmployeeIds(actor, 'projects', tab, teamScopeCache),
+      resolveScopeEmployeeIds(actor, 'tasks', tab, teamScopeCache),
+      resolveScopeEmployeeIds(actor, 'calendar', tab, teamScopeCache),
+      resolveScopeEmployeeIds(actor, 'clients', tab, teamScopeCache),
+      WorkspacePreferenceModel.findOne({
+        userId: new Types.ObjectId(actor.user.id),
+      }).lean(),
+    ]);
 
   const canViewFinancials =
     hasSensitivePermission(actor, 'finance:view_summary') ||
@@ -178,12 +204,8 @@ export async function getWorkspaceDashboard(
       }
     : {};
 
-  // Preferences
   const eligibleWidgets = getEligibleWidgets(actor);
   const eligibleIds = new Set(eligibleWidgets.map((w) => w.id));
-  const prefDoc = await WorkspacePreferenceModel.findOne({
-    userId: new Types.ObjectId(actor.user.id),
-  }).lean();
   const enabledWidgetIds =
     prefDoc && prefDoc.enabledWidgetIds.length > 0
       ? prefDoc.enabledWidgetIds.filter((id: string) => eligibleIds.has(id))
@@ -191,7 +213,9 @@ export async function getWorkspaceDashboard(
 
   const isEnabled = (id: string) => enabledWidgetIds.includes(id) && eligibleIds.has(id);
 
-  // Execute ONLY authorized queries
+  // Execute ONLY authorized queries in a single parallel batch.
+  // Splitting into sequential batches would add a full round-trip of latency
+  // because the second batch must wait for the first to resolve.
   const [
     totalLeadsCurr,
     totalLeadsPrev,
@@ -962,15 +986,18 @@ export async function globalSearchWorkspace(
     return { query: '', results: [] };
   }
 
+  // Escape user input before building a case-insensitive regex to prevent
+  // regex injection / ReDoS and to keep literal searches (e.g. "C++") working.
   const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const regex = new RegExp(escaped, 'i');
 
+  const teamScopeCache: TeamScopeCache = new Map();
   const [leadScope, clientScope, dealScope, taskScope, projectScope] = await Promise.all([
-    resolveScopeEmployeeIds(actor, 'leads', 'team'),
-    resolveScopeEmployeeIds(actor, 'clients', 'team'),
-    resolveScopeEmployeeIds(actor, 'deals', 'team'),
-    resolveScopeEmployeeIds(actor, 'tasks', 'team'),
-    resolveScopeEmployeeIds(actor, 'projects', 'team'),
+    resolveScopeEmployeeIds(actor, 'leads', 'team', teamScopeCache),
+    resolveScopeEmployeeIds(actor, 'clients', 'team', teamScopeCache),
+    resolveScopeEmployeeIds(actor, 'deals', 'team', teamScopeCache),
+    resolveScopeEmployeeIds(actor, 'tasks', 'team', teamScopeCache),
+    resolveScopeEmployeeIds(actor, 'projects', 'team', teamScopeCache),
   ]);
 
   const canViewEmployees =

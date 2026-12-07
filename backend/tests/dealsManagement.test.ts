@@ -148,7 +148,13 @@ describe('Phase 3 — Sales Pipeline & Opportunity Management (Integration Tests
     expect(res.body.success).toBe(true);
     expect(res.body.data.deals).toBeInstanceOf(Array);
     expect(res.body.data.deals.length).toBeGreaterThanOrEqual(1);
-    expect(res.body.data.deals[0].title).toContain('Nexora');
+    // Search matches title OR associated company/contact fields; the seeded
+    // Nexora deal is titled 'CRM Implementation' with companyName 'Nexora Tech Pvt. Ltd.'
+    const first = res.body.data.deals[0];
+    const matchesNexora = [first.title, first.companyName, first.dealCode]
+      .filter(Boolean)
+      .some((v: string) => v.includes('Nexora'));
+    expect(matchesNexora).toBe(true);
   });
 
   it('4. POST /deals creates a new deal with sequential DEAL-2026 code & weighted calculation', async () => {

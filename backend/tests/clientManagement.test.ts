@@ -56,12 +56,14 @@ describe('Phase 3 — Client Management / Accounts (Integration Tests)', () => {
     const adminEmployee = await EmployeeModel.create({
       employeeCode: 'EMP-ADMIN-01',
       fullName: 'Deepansh Tyagi',
+      initials: 'DT',
       workEmail: 'admin.clienttest@dreambyte.ai',
-      department: 'Management',
+      department: 'Sales & Business Development',
       designation: 'Managing Director',
       employmentStatus: 'Active',
-      employmentType: 'Full-Time',
-      joiningDate: '2024-01-01',
+      employmentType: 'Full-time Permanent',
+      joinDate: '2024-01-01',
+      location: 'Noida',
     });
     adminEmployeeId = String(adminEmployee._id);
 
@@ -70,17 +72,25 @@ describe('Phase 3 — Client Management / Accounts (Integration Tests)', () => {
       email: 'admin.clienttest@dreambyte.ai',
       passwordHash: 'dummyhash',
       primaryRole: 'SUPER_ADMIN',
-      status: 'Active',
+      status: 'ACTIVE',
       employeeId: adminEmployee._id,
       mfaConfigured: false,
     });
 
-    const superAdminRole = await RoleModel.findOne({ name: 'SUPER_ADMIN' });
+    adminEmployee.userId = adminUser._id;
+    await adminEmployee.save();
+
+    const superAdminRole = await RoleModel.findOne({ code: 'SUPER_ADMIN' });
     if (superAdminRole) {
       await EmployeeRoleAssignmentModel.create({
         employeeId: adminEmployee._id,
+        userId: adminUser._id,
         roleId: superAdminRole._id,
+        roleCode: 'SUPER_ADMIN',
+        isPrimary: true,
+        status: 'Active',
         assignedBy: adminUser._id,
+        assignedAt: new Date(),
       });
     }
 

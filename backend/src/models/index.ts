@@ -92,6 +92,7 @@ export const ALL_CRM_MODELS = [
   ClientModel,
   DealModel,
   DealActivityModel,
+  LeadScoringConfigModel,
   ProjectModel,
   ProjectMemberModel,
   ProjectMilestoneModel,

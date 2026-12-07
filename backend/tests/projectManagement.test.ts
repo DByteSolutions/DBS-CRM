@@ -13,7 +13,6 @@ import { createAuthenticatedSession } from '../src/modules/auth/session.service.
 
 const TEST_URI =
   process.env.TEST_MONGODB_URI ||
-  process.env.MONGODB_URI ||
   'mongodb://127.0.0.1:27017/dream_byte_crm_integration_test?replicaSet=rs0';
 const TEST_DB = process.env.TEST_MONGODB_DB_NAME || 'dream_byte_crm_integration_test';
 

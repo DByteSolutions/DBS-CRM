@@ -13,32 +13,35 @@ function makeActor(
   primaryRole: 'EMPLOYEE' | 'SALES_MANAGER' | 'PROJECT_MANAGER' | 'SUPER_ADMIN' = 'EMPLOYEE'
 ): AuthenticatedActor {
   return {
-    sessionId: 'sess-test',
     user: {
       id: '65f000000000000000000001',
       email: 'test@dreambyte.local',
       primaryRole,
       status: 'ACTIVE',
+      isEmailVerified: true,
       mfaEnabled: false,
-      mfaEnforced: false,
-      mustResetPassword: false,
-      permissionVersion: 1,
-      tokenVersion: 1,
     },
     employee: {
       id: '65f000000000000000000002',
       employeeCode: 'EMP-001',
       fullName: 'Test Employee',
+      workEmail: 'test@dreambyte.local',
       designation: 'Executive',
       department: 'Sales',
-      status: 'Active',
+      employmentStatus: 'Active',
     },
     roleAssignments: [],
     effectiveGrants: {
       modules,
       sensitiveGrants: [],
     },
-    mfaVerified: false,
+    session: {
+      sessionId: 'sess-test',
+      issuedAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      idleExpiresAt: new Date(Date.now() + 1800_000).toISOString(),
+      assuranceLevel: 'MFA_VERIFIED',
+    },
   };
 }
 

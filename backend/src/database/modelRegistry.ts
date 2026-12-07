@@ -1,5 +1,5 @@
 /**
- * Dream Byte Solutions — Canonical MongoDB Model & Collection Registry (41 Collections)
+ * Dream Byte Solutions — Canonical MongoDB Model & Collection Registry (48 Collections)
  * Phase 3 — Step 3.4
  */
 
@@ -24,7 +24,7 @@ export interface CollectionRegistryEntry {
 }
 
 export const CANONICAL_COLLECTION_REGISTRY: readonly CollectionRegistryEntry[] = [
-  // 1. Identity & Access (10)
+  // 1. Identity & Access (11)
   { collectionName: 'users', modelName: 'User', domain: 'Identity & Access', confidentiality: 'SecurityAudit', purpose: 'Login accounts, password hashes & MFA state', primaryReferences: [], implementedInStep34: true },
   { collectionName: 'employees', modelName: 'Employee', domain: 'Identity & Access', confidentiality: 'PublicInternal', purpose: 'Canonical employee directory & EMP-DBS codes', primaryReferences: ['users', 'employees'], implementedInStep34: true },
   { collectionName: 'hr_records', modelName: 'HRRecord', domain: 'Identity & Access', confidentiality: 'RestrictedHR', purpose: 'Employment lifecycle, probation & HR notes', primaryReferences: ['employees'], implementedInStep34: true },
@@ -35,15 +35,22 @@ export const CANONICAL_COLLECTION_REGISTRY: readonly CollectionRegistryEntry[] =
   { collectionName: 'team_memberships', modelName: 'TeamMembership', domain: 'Identity & Access', confidentiality: 'PublicInternal', purpose: 'Team member rosters & squad roles', primaryReferences: ['teams', 'employees'], implementedInStep34: true },
   { collectionName: 'sessions', modelName: 'Session', domain: 'Identity & Access', confidentiality: 'SecurityAudit', purpose: 'SHA-256 hashed server session tokens', primaryReferences: ['users'], implementedInStep34: true },
   { collectionName: 'audit_logs', modelName: 'AuditLog', domain: 'Identity & Access', confidentiality: 'SecurityAudit', purpose: 'Immutable append-only security audit trail', primaryReferences: ['users', 'employees'], implementedInStep34: true },
+  { collectionName: 'access_requests', modelName: 'AccessRequest', domain: 'Identity & Access', confidentiality: 'SecurityAudit', purpose: 'Employee role/module access change requests & approvals', primaryReferences: ['employees', 'users', 'roles'], implementedInStep34: false },
 
-  // 2. Settings & Attendance (4)
+  // 2. Settings & Attendance (6)
   { collectionName: 'system_settings', modelName: 'SystemSettings', domain: 'Settings & Attendance', confidentiality: 'Scoped', purpose: 'Versioned company profile, INR, 6-day Mon-Sat schedule & defaults', primaryReferences: ['users'], implementedInStep34: true },
+  { collectionName: 'workday_templates', modelName: 'WorkdayTemplate', domain: 'Settings & Attendance', confidentiality: 'PublicInternal', purpose: 'Configurable weekly work schedules, hours & break rules', primaryReferences: ['employees'], implementedInStep34: false },
+  { collectionName: 'holiday_calendars', modelName: 'HolidayCalendar', domain: 'Settings & Attendance', confidentiality: 'PublicInternal', purpose: 'Named holiday calendar groupings assigned to teams', primaryReferences: ['holidays', 'teams'], implementedInStep34: false },
   { collectionName: 'holidays', modelName: 'Holiday', domain: 'Settings & Attendance', confidentiality: 'PublicInternal', purpose: 'Organization holiday calendar', primaryReferences: [], implementedInStep34: true },
   { collectionName: 'attendance_records', modelName: 'AttendanceRecord', domain: 'Settings & Attendance', confidentiality: 'RestrictedHR', purpose: 'Daily attendance (employeeId + attendanceDate unique)', primaryReferences: ['employees', 'users'], implementedInStep34: true },
   { collectionName: 'attendance_corrections', modelName: 'AttendanceCorrection', domain: 'Settings & Attendance', confidentiality: 'RestrictedHR', purpose: 'Append-only attendance correction history', primaryReferences: ['attendance_records', 'employees', 'users'], implementedInStep34: true },
 
-  // 3. Sales, Clients, Projects, Tasks & Calendar (14)
+  // 3. Sales, Clients, Projects, Tasks & Calendar (18)
   { collectionName: 'prospects', modelName: 'Prospect', domain: 'Sales & Operations', confidentiality: 'Scoped', purpose: 'Raw data-collection staging & deduplication', primaryReferences: ['employees', 'leads'], implementedInStep34: true },
+  { collectionName: 'collection_forms', modelName: 'CollectionForm', domain: 'Sales & Operations', confidentiality: 'Scoped', purpose: 'Public data-collection form definitions & field mappings', primaryReferences: ['employees', 'capture_sources'], implementedInStep34: false },
+  { collectionName: 'capture_sources', modelName: 'CaptureSource', domain: 'Sales & Operations', confidentiality: 'Scoped', purpose: 'Lead capture source registry (forms, ads, referrals, campaigns)', primaryReferences: ['employees', 'collection_forms'], implementedInStep34: false },
+  { collectionName: 'data_import_jobs', modelName: 'ImportJob', domain: 'Sales & Operations', confidentiality: 'Scoped', purpose: 'Bulk prospect import job tracking, field mapping & error logs', primaryReferences: ['employees'], implementedInStep34: false },
+  { collectionName: 'lead_scoring_configs', modelName: 'LeadScoringConfig', domain: 'Sales & Operations', confidentiality: 'Scoped', purpose: 'Versioned lead scoring activity weights & hot/warm thresholds', primaryReferences: ['leads', 'employees'], implementedInStep34: false },
   { collectionName: 'leads', modelName: 'Lead', domain: 'Sales & Operations', confidentiality: 'Scoped', purpose: 'Qualified leads & outreach pipeline', primaryReferences: ['prospects', 'employees', 'teams'], implementedInStep34: true },
   { collectionName: 'lead_activities', modelName: 'LeadActivity', domain: 'Sales & Operations', confidentiality: 'Scoped', purpose: 'Lead call/email/status timeline', primaryReferences: ['leads', 'employees'], implementedInStep34: true },
   { collectionName: 'daily_update_tracking', modelName: 'DailyUpdateTracking', domain: 'Sales & Operations', confidentiality: 'Scoped', purpose: 'Daily sales rep update compliance tracking', primaryReferences: ['employees'], implementedInStep34: true },
