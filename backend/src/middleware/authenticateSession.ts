@@ -6,7 +6,7 @@ import {
   MfaRequiredError,
   PermissionDeniedError,
 } from '../errors/AppError.js';
-import { IUser, UserModel } from '../models/identity/index.js';
+import { IUser, UserModel, EmployeeModel, IEmployee } from '../models/identity/index.js';
 import {
   clearAuthCookies,
   revokeAllUserSessions,
@@ -58,10 +58,21 @@ function createAuthenticateMiddleware(allowEnrollmentOnly: boolean) {
         return;
       }
 
-      const user = await UserModel.findById(lookup.session.userId)
-        .select('-passwordHash -mfaSecretEncrypted -mfaBackupCodeHashes -passwordHistory')
-        .lean<(IUser & { _id: Types.ObjectId }) | null>()
-        .exec();
+      // Fetch user profile and linked employee record in parallel — both only
+      // depend on session.userId. This removes one sequential DB round-trip
+      // from every authenticated API request.
+      const [user, prefetchedEmployee] = await Promise.all([
+        UserModel.findById(lookup.session.userId)
+          .select('-passwordHash -mfaSecretEncrypted -mfaBackupCodeHashes -passwordHistory')
+          .lean<(IUser & { _id: Types.ObjectId }) | null>()
+          .exec(),
+        EmployeeModel.findOne({
+          userId: lookup.session.userId,
+          isDeleted: false,
+        })
+          .lean<(IEmployee & { _id: Types.ObjectId }) | null>()
+          .exec(),
+      ]);
 
       if (!user || user.isDeleted || user.status !== 'ACTIVE') {
         if (user) {
@@ -97,7 +108,7 @@ function createAuthenticateMiddleware(allowEnrollmentOnly: boolean) {
         return;
       }
 
-      const actor = await resolveAuthenticatedActor(user, lookup.session);
+      const actor = await resolveAuthenticatedActor(user, lookup.session, prefetchedEmployee);
       req.actor = actor;
       req.authSession = lookup.session;
       next();

@@ -12,7 +12,6 @@ import {
 import {
   EmployeeRoleAssignmentModel,
   IRole,
-  RoleModel,
 } from '../models/access/index.js';
 import { EmployeeModel, IEmployee, IUser } from '../models/identity/index.js';
 import { SessionRecordWithId } from '../modules/auth/session.service.js';
@@ -40,38 +39,31 @@ const VALID_MODULE_SET = new Set<string>(PERMISSION_MODULE_IDS);
 export async function getAssignedRoles(
   employeeId: Types.ObjectId
 ): Promise<ResolvedRoleRecord[]> {
-  const assignments = await EmployeeRoleAssignmentModel.find({
-    employeeId,
-    status: 'Active',
-  })
-    .lean()
-    .exec();
-
-  if (assignments.length === 0) {
-    return [];
-  }
-
-  const roleIds = assignments.map((a) => a.roleId);
-  const activeRoles = await RoleModel.find({
-    _id: { $in: roleIds },
-    status: 'Active',
-  })
-    .lean<(IRole & { _id: Types.ObjectId })[]>()
-    .exec();
-
-  const roleById = new Map<string, IRole & { _id: Types.ObjectId }>();
-  for (const role of activeRoles) {
-    roleById.set(role._id.toHexString(), role);
-  }
+  // Single aggregation joins active assignments to their active roles,
+  // removing one sequential DB round-trip from every authenticated request.
+  const joined = await EmployeeRoleAssignmentModel.aggregate<{
+    assignment: {
+      roleId: Types.ObjectId;
+      assignedAt?: Date;
+    };
+    role: IRole & { _id: Types.ObjectId };
+  }>([
+    { $match: { employeeId, status: 'Active' } },
+    {
+      $lookup: {
+        from: 'roles',
+        localField: 'roleId',
+        foreignField: '_id',
+        as: 'role',
+      },
+    },
+    { $unwind: '$role' },
+    { $match: { 'role.status': 'Active' } },
+    { $project: { _id: 0, assignment: '$$ROOT', role: 1 } },
+  ]).exec();
 
   const resolved: ResolvedRoleRecord[] = [];
-  for (const assignment of assignments) {
-    const role = roleById.get(assignment.roleId.toHexString());
-    if (!role) {
-      // Inactive or deleted role is ignored safely
-      continue;
-    }
-
+  for (const { assignment, role } of joined) {
     const permMap =
       role.permissions instanceof Map
         ? role.permissions
@@ -145,18 +137,25 @@ export function getEffectivePermissions(
 
 export async function resolveAuthenticatedActor(
   user: IUser & { _id: Types.ObjectId },
-  session: SessionRecordWithId
+  session: SessionRecordWithId,
+  prefetchedEmployee?: (IEmployee & { _id: Types.ObjectId }) | null
 ): Promise<AuthenticatedActor> {
   if (user.status !== 'ACTIVE' || user.isDeleted) {
     throw new PermissionDeniedError('User account is not active.');
   }
 
-  const employee = await EmployeeModel.findOne({
-    userId: user._id,
-    isDeleted: false,
-  })
-    .lean<(IEmployee & { _id: Types.ObjectId }) | null>()
-    .exec();
+  // Callers on hot paths may prefetch the employee record in parallel with
+  // the user lookup (it only depends on session.userId). Pass `null` to
+  // indicate a confirmed miss and skip the query entirely.
+  const employee =
+    prefetchedEmployee !== undefined
+      ? prefetchedEmployee
+      : await EmployeeModel.findOne({
+          userId: user._id,
+          isDeleted: false,
+        })
+          .lean<(IEmployee & { _id: Types.ObjectId }) | null>()
+          .exec();
 
   if (!employee) {
     throw new PermissionDeniedError(

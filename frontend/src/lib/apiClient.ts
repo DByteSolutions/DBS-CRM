@@ -99,7 +99,35 @@ export async function resolveCsrfTokenForMutation(signal?: AbortSignal): Promise
   return fetchCsrfToken(signal);
 }
 
+// Dedupe concurrent identical GET requests: on initial page load several
+// providers/components frequently request the same endpoint at once. Sharing
+// the in-flight promise halves the backend/proxy round-trips without any
+// caching — each new call after completion still hits the network.
+const inFlightGetRequests = new Map<string, Promise<unknown>>();
+
 export async function apiRequest<T>(
+  path: string,
+  options: ApiRequestOptions = {}
+): Promise<T> {
+  const method = options.method ?? 'GET';
+
+  if (method === 'GET' && !options.signal && !options.skipUnauthorizedHook) {
+    const dedupeKey = `${getApiBaseUrl().replace(/\/+$/, '')}${path.startsWith('/') ? path : `/${path}`}`;
+    const existing = inFlightGetRequests.get(dedupeKey);
+    if (existing) {
+      return existing as Promise<T>;
+    }
+    const promise = apiRequestInternal<T>(path, options).finally(() => {
+      inFlightGetRequests.delete(dedupeKey);
+    });
+    inFlightGetRequests.set(dedupeKey, promise);
+    return promise;
+  }
+
+  return apiRequestInternal<T>(path, options);
+}
+
+async function apiRequestInternal<T>(
   path: string,
   options: ApiRequestOptions = {}
 ): Promise<T> {
