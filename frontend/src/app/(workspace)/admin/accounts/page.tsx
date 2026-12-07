@@ -121,8 +121,8 @@ export default function AdminAccountsPage() {
         }),
         fetchAdminAccountsSummary(),
       ]);
-      setAccounts(accRes.items);
-      setPagination(accRes.pagination);
+      setAccounts(Array.isArray(accRes.items) ? accRes.items : []);
+      setPagination(accRes.pagination ?? null);
       setSummary(sumRes);
       setSelectedIds(new Set());
     } catch (err) {

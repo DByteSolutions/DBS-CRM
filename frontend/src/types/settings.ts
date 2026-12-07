@@ -9,6 +9,7 @@ export type SettingsCategory =
   | 'company_profile'
   | 'branding'
   | 'working_schedule'
+  | 'office_network'
   | 'crm_defaults'
   | 'finance_defaults'
   | 'notifications'
@@ -47,6 +48,14 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryMeta[] = [
     shortLabel: 'Hours & Holidays',
     description: 'Operational workdays, shift timings, grace periods, and organization holiday calendar',
     iconName: 'CalendarClock',
+    requiresAdmin: true,
+  },
+  {
+    id: 'office_network',
+    label: 'Office Network Verification',
+    shortLabel: 'Office Network',
+    description: 'Authorized office internet egress IPs, security review status, and WFO check-in policy',
+    iconName: 'Wifi',
     requiresAdmin: true,
   },
   {

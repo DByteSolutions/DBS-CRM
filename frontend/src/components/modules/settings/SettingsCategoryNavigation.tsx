@@ -17,6 +17,7 @@ import {
   Bell,
   ShieldCheck,
   History,
+  Wifi,
 } from 'lucide-react';
 
 const iconMap: Record<string, React.ReactNode> = {
@@ -28,6 +29,7 @@ const iconMap: Record<string, React.ReactNode> = {
   Bell: <Bell className="h-4 w-4" />,
   ShieldCheck: <ShieldCheck className="h-4 w-4" />,
   History: <History className="h-4 w-4" />,
+  Wifi: <Wifi className="h-4 w-4" />,
 };
 
 export const SettingsCategoryNavigation: React.FC = () => {

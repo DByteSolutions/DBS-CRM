@@ -47,6 +47,10 @@ export interface DailyAttendanceRow {
   checkOutTime: string | null;
   workDurationMinutes: number | null;
   workArrangement: 'In Office' | 'Work From Home' | 'Field Work';
+  checkInVerificationMethod?: 'STANDARD_LOGIN' | 'OFFICE_NETWORK' | null;
+  verifiedOfficeNetworkName?: string | null;
+  networkVerifiedAt?: string | null;
+  exceptionCodes?: string[];
   remarks: string;
   isFinalized: boolean;
   correctionCount: number;
@@ -361,6 +365,9 @@ export interface PersonalAttendanceHistoryRow {
   isLateArrival: boolean;
   isFinalized: boolean;
   finalizationState: string;
+  checkInSource?: string;
+  checkOutSource?: string | null;
+  correctionCount?: number;
   exceptionCodes: string[];
   remarks: string;
 }

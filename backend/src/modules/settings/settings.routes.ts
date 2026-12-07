@@ -37,6 +37,11 @@ settingsRouter.patch(
   updateOrganizationSettingsController
 );
 
+settingsRouter.get(
+  '/branding',
+  requireModuleAccess('settings', 'view'),
+  getOrganizationSettingsController
+);
 settingsRouter.patch(
   '/branding',
   requireMfaVerified,

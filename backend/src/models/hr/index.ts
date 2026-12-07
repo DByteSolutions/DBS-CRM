@@ -292,7 +292,11 @@ export interface IAttendanceRecord {
   checkOutTime?: string;
   checkInAt?: Date;        // exact server UTC timestamp of first auto check-in
   checkOutAt?: Date;       // exact server UTC timestamp of manual checkout
-  checkInSource?: 'CRM_AUTO_LOGIN' | 'HR_MANUAL' | 'CORRECTION';
+  checkInSource?: 'CRM_AUTO_LOGIN' | 'OFFICE_NETWORK_VERIFY' | 'HR_MANUAL' | 'CORRECTION';
+  checkInVerificationMethod?: 'STANDARD_LOGIN' | 'OFFICE_NETWORK';
+  verifiedOfficeNetworkId?: Types.ObjectId | null;
+  verifiedOfficeNetworkName?: string;
+  networkVerifiedAt?: Date | null;
   checkOutSource?: 'EMPLOYEE_MANUAL' | 'HR_MANUAL' | 'CORRECTION';
   finalizationState?: 'PROVISIONAL' | 'PENDING_REVIEW' | 'FINALIZED';
   exceptionCodes?: string[];
@@ -335,9 +339,21 @@ const AttendanceRecordSchema = new Schema<IAttendanceRecord>(
     checkOutAt: { type: Date, default: null },
     checkInSource: {
       type: String,
-      enum: ['CRM_AUTO_LOGIN', 'HR_MANUAL', 'CORRECTION'],
+      enum: ['CRM_AUTO_LOGIN', 'OFFICE_NETWORK_VERIFY', 'HR_MANUAL', 'CORRECTION'],
       default: null,
     },
+    checkInVerificationMethod: {
+      type: String,
+      enum: ['STANDARD_LOGIN', 'OFFICE_NETWORK'],
+      default: null,
+    },
+    verifiedOfficeNetworkId: {
+      type: Schema.Types.ObjectId,
+      ref: 'OfficeNetwork',
+      default: null,
+    },
+    verifiedOfficeNetworkName: { type: String, trim: true, maxlength: 160, default: null },
+    networkVerifiedAt: { type: Date, default: null },
     checkOutSource: {
       type: String,
       enum: ['EMPLOYEE_MANUAL', 'HR_MANUAL', 'CORRECTION'],

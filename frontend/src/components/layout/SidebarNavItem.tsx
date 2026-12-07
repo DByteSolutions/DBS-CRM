@@ -29,14 +29,14 @@ export function SidebarNavItem({ item, isCollapsed, onNavigate }: SidebarNavItem
           'flex items-center gap-2.5 px-2.5 py-2 rounded-[11px] text-[13px] font-medium transition-all duration-150',
           isActive
             ? 'crm-active-gradient text-white font-semibold'
-            : 'text-[#3B4664] hover:text-[#202844] hover:bg-[#EAF0FF]/75'
+            : 'text-[#3B4664] hover:text-[#202844] hover:bg-[#EAF0FF]/75 dark:text-[#CBD5E1] dark:hover:text-[#F8FAFC] dark:hover:bg-[#1F2937]'
         )}
       >
         <NavIcon
           name={item.iconName}
           className={cn(
             'w-[17px] h-[17px] flex-shrink-0 transition-colors',
-            isActive ? 'text-white' : 'text-[#64718A] group-hover:text-[#4655F5]'
+            isActive ? 'text-white' : 'text-[#64718A] group-hover:text-[#4655F5] dark:text-[#94A3B8] dark:group-hover:text-[#F8FAFC]'
           )}
         />
 
@@ -51,7 +51,7 @@ export function SidebarNavItem({ item, isCollapsed, onNavigate }: SidebarNavItem
                   'ml-1.5 px-1.5 py-0.5 text-[9px] uppercase font-bold tracking-wider rounded-md flex-shrink-0',
                   isActive
                     ? 'bg-white/25 text-white'
-                    : 'bg-[#EAF0FF] text-[#4655F5] border border-[#D9DEF0]'
+                    : 'bg-[#EAF0FF] text-[#4655F5] border border-[#D9DEF0] dark:bg-[#6366F1]/20 dark:text-[#A5B4FC] dark:border-[#6366F1]/30'
                 )}
               >
                 {item.badge}

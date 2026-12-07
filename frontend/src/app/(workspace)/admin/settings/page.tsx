@@ -16,6 +16,7 @@ import { SettingsAccessRestricted } from '@/components/modules/settings/Settings
 import { CompanyProfileSettings } from '@/components/modules/settings/CompanyProfileSettings';
 import { BrandingSettings } from '@/components/modules/settings/BrandingSettings';
 import { WorkingScheduleSettings } from '@/components/modules/settings/WorkingScheduleSettings';
+import { OfficeNetworkSettings } from '@/components/modules/settings/OfficeNetworkSettings';
 import { HolidayManagement } from '@/components/modules/settings/HolidayManagement';
 import { CRMPreferencesSettings } from '@/components/modules/settings/CRMPreferencesSettings';
 import { FinanceDefaultsSettings } from '@/components/modules/settings/FinanceDefaultsSettings';
@@ -63,6 +64,7 @@ export default function SystemSettingsPage() {
                   <HolidayManagement />
                 </div>
               )}
+              {activeCategory === 'office_network' && <OfficeNetworkSettings />}
               {activeCategory === 'crm_defaults' && <CRMPreferencesSettings />}
               {activeCategory === 'finance_defaults' && <FinanceDefaultsSettings />}
               {activeCategory === 'notifications' && <NotificationPreferences />}

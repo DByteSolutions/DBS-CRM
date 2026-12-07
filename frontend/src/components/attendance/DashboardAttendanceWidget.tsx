@@ -2,13 +2,23 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Clock, Briefcase, LogOut, ExternalLink, CheckCircle2, Calendar, ChevronRight } from 'lucide-react';
+import { Clock, Briefcase, LogOut, ExternalLink, CheckCircle2, Calendar, ChevronRight, Wifi, Loader2, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLiveAttendance, formatTime12, formatElapsed } from '@/hooks/useLiveAttendance';
 
 export function DashboardAttendanceWidget() {
-  const { data, fetchState, elapsedSeconds, refresh, checkout, checkoutBusy, checkoutError } =
-    useLiveAttendance(true);
+  const {
+    data,
+    fetchState,
+    elapsedSeconds,
+    refresh,
+    checkout,
+    checkoutBusy,
+    checkoutError,
+    verifyOfficeNetwork,
+    verifyBusy,
+    verifyError,
+  } = useLiveAttendance(true);
 
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -103,13 +113,67 @@ export function DashboardAttendanceWidget() {
           <p className="text-xs text-[#7C879B]">No attendance required today</p>
         </div>
       ) : !isCheckedIn || !data?.checkInAt ? (
-        <div className="flex flex-col items-center justify-center py-6">
-          <div className="w-12 h-12 rounded-full bg-[#FFF4E0] flex items-center justify-center mb-3">
-            <Clock className="w-6 h-6 text-[#E8A23D]" />
+        data?.networkVerification?.requiresNetworkVerification ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between py-2 border-b border-[#F1F3FA] dark:border-[#334155]">
+              <span className="text-xs text-[#64718A]">Work Mode</span>
+              <span className="text-xs font-semibold text-[#202844]">WFO</span>
+            </div>
+            <div className="flex items-center justify-between py-2 border-b border-[#F1F3FA] dark:border-[#334155]">
+              <span className="text-xs text-[#64718A]">Check-in</span>
+              <span className="text-xs font-semibold text-amber-600 dark:text-[#FBBF24]">Not Recorded</span>
+            </div>
+            <div className="flex items-center justify-between py-2 border-b border-[#F1F3FA] dark:border-[#334155]">
+              <span className="text-xs text-[#64718A]">Network Status</span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-[#FBBF24] bg-amber-50 dark:bg-[#F59E0B]/15 px-2 py-0.5 rounded-full border border-amber-200 dark:border-[#F59E0B]/30">
+                <Wifi className="w-3 h-3" />
+                Verification Required
+              </span>
+            </div>
+            {verifyError && (
+              <p className="text-[11px] text-rose-600 dark:text-[#F87171]">{verifyError}</p>
+            )}
+            <button
+              type="button"
+              disabled={verifyBusy}
+              onClick={() => void verifyOfficeNetwork()}
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#4655F5] dark:bg-[#6366F1] hover:bg-[#3546E8] dark:hover:bg-[#4F46E5] disabled:opacity-60 text-white py-2.5 text-xs font-semibold transition-all cursor-pointer"
+            >
+              {verifyBusy ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Verifying your office network...</span>
+                </>
+              ) : verifyError ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Retry Verification</span>
+                </>
+              ) : (
+                <>
+                  <Wifi className="w-3.5 h-3.5" />
+                  <span>Verify Office Network</span>
+                </>
+              )}
+            </button>
+            <div className="text-center">
+              <Link
+                href="/requests"
+                className="text-[11px] font-semibold text-[#4655F5] dark:text-[#818CF8] hover:underline"
+              >
+                Request Attendance Regularization
+              </Link>
+            </div>
           </div>
-          <p className="text-sm font-semibold text-[#202844] mb-1">Not Checked In</p>
-          <p className="text-xs text-[#7C879B]">Login to automatically check in</p>
-        </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-6">
+            <div className="w-12 h-12 rounded-full bg-[#FFF4E0] flex items-center justify-center mb-3">
+              <Clock className="w-6 h-6 text-[#E8A23D]" />
+            </div>
+            <p className="text-sm font-semibold text-[#202844] mb-1">Not Checked In</p>
+            <p className="text-xs text-[#7C879B]">Login to automatically check in</p>
+          </div>
+        )
       ) : (
         <div className="space-y-3">
           {/* Check-in row */}

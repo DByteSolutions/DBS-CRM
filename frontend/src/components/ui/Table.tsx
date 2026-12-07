@@ -9,7 +9,7 @@ export function TableContainer({
   return (
     <div
       className={cn(
-        'w-full bg-white rounded-xl border border-surface-border shadow-sm overflow-hidden',
+        'w-full bg-white dark:bg-[#111827] rounded-xl border border-surface-border dark:border-[#334155] shadow-sm overflow-hidden',
         className
       )}
       {...props}
@@ -37,7 +37,7 @@ export function TableHeader({
   ...props
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
-    <thead className={cn('bg-slate-50/90 border-b border-slate-200 text-slate-600 uppercase text-[11px] font-bold tracking-wider', className)} {...props}>
+    <thead className={cn('bg-slate-50/90 dark:bg-[#1F2937] border-b border-slate-200 dark:border-[#334155] text-slate-600 dark:text-[#CBD5E1] uppercase text-[11px] font-bold tracking-wider', className)} {...props}>
       {children}
     </thead>
   );
@@ -49,7 +49,7 @@ export function TableBody({
   ...props
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
-    <tbody className={cn('divide-y divide-slate-100 bg-white', className)} {...props}>
+    <tbody className={cn('divide-y divide-slate-100 dark:divide-[#334155] bg-white dark:bg-[#111827]', className)} {...props}>
       {children}
     </tbody>
   );
@@ -61,7 +61,7 @@ export function TableRow({
   ...props
 }: React.HTMLAttributes<HTMLTableRowElement>) {
   return (
-    <tr className={cn('hover:bg-slate-50/70 transition-colors', className)} {...props}>
+    <tr className={cn('hover:bg-slate-50/70 dark:hover:bg-[#1F2937]/70 transition-colors', className)} {...props}>
       {children}
     </tr>
   );
@@ -85,7 +85,7 @@ export function TableCell({
   ...props
 }: React.TdHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <td className={cn('px-4 py-3.5 text-slate-800', className)} {...props}>
+    <td className={cn('px-4 py-3.5 text-slate-800 dark:text-[#F8FAFC]', className)} {...props}>
       {children}
     </td>
   );

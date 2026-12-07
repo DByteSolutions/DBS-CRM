@@ -253,9 +253,23 @@ export async function fetchAdminAccounts(params?: {
   if (!response.ok || !json.success) {
     throw new Error(json.message || 'Failed to load CRM user accounts.');
   }
+  const payload = json.data;
+  const items = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.items)
+    ? payload.items
+    : [];
+  const pagination = (payload?.pagination ?? json.meta?.pagination ?? {
+    page: params?.page ?? 1,
+    limit: params?.limit ?? 20,
+    total: items.length,
+    totalPages: 1,
+    hasNext: false,
+    hasPrev: false,
+  }) as PaginationMeta;
   return {
-    items: json.data as AdminAccountRecord[],
-    pagination: json.meta.pagination as PaginationMeta,
+    items: items as AdminAccountRecord[],
+    pagination,
   };
 }
 

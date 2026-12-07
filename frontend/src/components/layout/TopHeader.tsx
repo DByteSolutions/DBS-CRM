@@ -211,7 +211,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
   const searchPlaceholder = 'Search leads, accounts, deals, contacts, tasks...';
 
   return (
-    <header className="sticky top-3 z-30 mx-3 sm:mx-5 mt-3.5 rounded-2xl bg-white/88 backdrop-blur-md border border-[#E6E9F5] shadow-[0_4px_18px_rgba(42,57,110,0.05)]">
+    <header className="sticky top-3 z-30 mx-3 sm:mx-5 mt-3.5 rounded-2xl bg-white/88 dark:bg-[#111827] backdrop-blur-md border border-[#E6E9F5] dark:border-[#334155] shadow-[0_4px_18px_rgba(42,57,110,0.05)] dark:shadow-[0_4px_20px_rgba(2,6,23,0.35)]">
       <div className="h-16 px-4 sm:px-5 flex items-center justify-between gap-4">
         {/* Left: Mobile trigger + Compact Brand / Breadcrumbs */}
         <div className="flex items-center gap-3 min-w-0">
@@ -284,7 +284,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
               }}
               placeholder={searchPlaceholder}
               aria-label="Global CRM search"
-              className="w-full pl-9 pr-14 py-2 text-xs bg-[#F4F6FC] hover:bg-white focus:bg-white border border-[#E6E9F5] rounded-xl text-[#202844] placeholder-[#7C879B] focus:outline-hidden focus:ring-2 focus:ring-[#4655F5]/20 focus:border-[#4655F5] transition-colors"
+              className="w-full pl-9 pr-14 py-2 text-xs bg-[#F4F6FC] hover:bg-white focus:bg-white dark:bg-[#1F2937] dark:hover:bg-[#1F2937] dark:focus:bg-[#1F2937] border border-[#E6E9F5] dark:border-[#334155] rounded-xl text-[#202844] dark:text-[#F8FAFC] placeholder-[#7C879B] dark:placeholder-[#94A3B8] focus:outline-hidden focus:ring-2 focus:ring-[#4655F5]/20 dark:focus:ring-[#6366F1]/25 focus:border-[#4655F5] dark:focus:border-[#6366F1] transition-colors"
             />
             {searchQuery ? (
               <button
@@ -300,7 +300,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
                 <X className="w-3.5 h-3.5" />
               </button>
             ) : (
-              <span className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded-md bg-white border border-[#E6E9F5] text-[10px] font-semibold text-[#64718A] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+              <span className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded-md bg-white dark:bg-[#111827] border border-[#E6E9F5] dark:border-[#334155] text-[10px] font-semibold text-[#64718A] dark:text-[#94A3B8] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
                 ⌘K
               </span>
             )}
@@ -464,7 +464,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
           >
             <MessageSquare className="w-4 h-4" />
             {totalUnreadChats > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#DC526A] text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white">
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#DC526A] dark:bg-[#EF4444] text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#111827]">
                 {totalUnreadChats > 9 ? '9+' : totalUnreadChats}
               </span>
             )}
@@ -488,7 +488,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
             >
               <Bell className="w-4 h-4" />
               {totalUnreadChats > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#DC526A] ring-2 ring-white" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#DC526A] dark:bg-[#EF4444] ring-2 ring-white dark:ring-[#111827]" />
               )}
             </button>
 
@@ -630,7 +630,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
                   <div
                     role="radiogroup"
                     aria-label="Theme Appearance"
-                    className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F4F6FC] border border-[#E6E9F5]"
+                    className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F4F6FC] dark:bg-[#111827] border border-[#E6E9F5] dark:border-[#334155]"
                   >
                     {(
                       [
@@ -679,9 +679,9 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
                   type="button"
                   onClick={handleSignOutAll}
                   disabled={isActionBusy}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#DC526A] hover:bg-rose-50 disabled:opacity-50 transition-colors cursor-pointer"
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#DC526A] dark:text-[#F87171] hover:bg-rose-50 dark:hover:bg-[#EF4444]/15 disabled:opacity-50 transition-colors cursor-pointer"
                 >
-                  <ShieldOff className="w-3.5 h-3.5 text-[#DC526A]" />
+                  <ShieldOff className="w-3.5 h-3.5 text-[#DC526A] dark:text-[#F87171]" />
                   <span>Sign Out All Devices</span>
                 </button>
               </div>

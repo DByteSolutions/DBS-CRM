@@ -116,6 +116,8 @@ const SystemSettingsSchema = new Schema<ISystemSettings>(
       faviconTitle: { type: String, required: true, trim: true },
       lightLogoMode: { type: Boolean, default: false },
       portalLogoUrl: { type: String, trim: true },
+      logoUrl: { type: String, default: null },
+      logoFileName: { type: String, trim: true },
     },
     regional: {
       currency: { type: String, enum: ['INR'], required: true, default: 'INR' },
@@ -162,10 +164,11 @@ const SystemSettingsSchema = new Schema<ISystemSettings>(
         enum: ['Qualification', 'Discovery', 'Proposal'],
         default: 'Discovery',
       },
+      dealFollowupGuidance: { type: String, trim: true },
       taskPriority: { type: String, enum: ['Low', 'Medium', 'High', 'Urgent'], default: 'Medium' },
       taskDueReminderDays: { type: Number, min: 0, max: 30, default: 1 },
-      projectPriority: { type: String, enum: ['Urgent', 'High', 'Medium', 'Low'], default: 'Medium' },
-      projectInitialStatus: { type: String, enum: ['Planned', 'Active'], default: 'Planned' },
+      projectPriority: { type: String, enum: ['Urgent', 'High', 'Medium', 'Low', 'Normal'], default: 'Medium' },
+      projectInitialStatus: { type: String, enum: ['Planned', 'Planning', 'Active'], default: 'Planned' },
     },
     financeDefaults: {
       paymentTerms: {
@@ -182,6 +185,11 @@ const SystemSettingsSchema = new Schema<ISystemSettings>(
       defaultIgstRate: { type: Number, min: 0, max: 40, default: 18 },
       invoiceFooterText: { type: String, trim: true },
       quotationFooterText: { type: String, trim: true },
+      demoSupplierGstin: { type: String, trim: true },
+      demoSupplierPan: { type: String, trim: true },
+      demoBankName: { type: String, trim: true },
+      demoAccountNumber: { type: String, trim: true },
+      demoIfscCode: { type: String, trim: true },
     },
     notifications: {
       enableInAppPreview: { type: Boolean, default: true },

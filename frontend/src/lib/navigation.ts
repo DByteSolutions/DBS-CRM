@@ -75,6 +75,15 @@ export const MAIN_NAV_ITEMS: readonly NavItem[] = [
     allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER', 'PROJECT_MANAGER', 'EMPLOYEE', 'HR', 'FINANCE'],
   },
   {
+    id: 'inquiries',
+    label: 'Inquiries & Requests',
+    href: '/inquiries',
+    iconName: 'Mail',
+    description: 'Internal inquiries, permissions, equipment, IT and departmental service requests',
+    section: 'main',
+    allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER', 'PROJECT_MANAGER', 'EMPLOYEE', 'HR', 'FINANCE'],
+  },
+  {
     id: 'tasks',
     label: 'Tasks & Follow-ups',
     href: '/tasks',

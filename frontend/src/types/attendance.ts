@@ -63,6 +63,8 @@ export interface AttendanceRecord {
   isLateArrival?: boolean;
   isEarlyDeparture?: boolean;
   workArrangement?: AttendanceWorkArrangement;
+  checkInVerificationMethod?: 'STANDARD_LOGIN' | 'OFFICE_NETWORK' | null;
+  verifiedOfficeNetworkName?: string | null;
   remarks?: string;
   markedBy: string; // Actor who recorded attendance
   markedAt: string; // Timestamp ISO / IST

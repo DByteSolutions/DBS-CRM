@@ -499,7 +499,7 @@ export function MainWorkspaceDashboard() {
                         y1={y}
                         x2="345"
                         y2={y}
-                        stroke="#E6E9F5"
+                        stroke="var(--crm-chart-grid)"
                         strokeDasharray="3 3"
                       />
                     );
@@ -526,7 +526,7 @@ export function MainWorkspaceDashboard() {
                           <path
                             d={lineD}
                             fill="none"
-                            stroke="#4655F5"
+                            stroke="var(--crm-primary)"
                             strokeWidth="2.5"
                             strokeLinecap="round"
                             strokeLinejoin="round"
@@ -538,8 +538,8 @@ export function MainWorkspaceDashboard() {
                               cx={pt.x}
                               cy={pt.y}
                               r="4"
-                              fill="#FFFFFF"
-                              stroke="#4655F5"
+                              fill="var(--crm-surface)"
+                              stroke="var(--crm-primary)"
                               strokeWidth="2.5"
                             />
                             <text
@@ -554,7 +554,7 @@ export function MainWorkspaceDashboard() {
                         ))}
                         {lastPt && (
                           <g transform={`translate(${Math.min(lastPt.x - 28, 286)}, ${Math.max(lastPt.y - 26, 2)})`}>
-                            <rect width="62" height="19" rx="6" fill="#4655F5" />
+                            <rect width="62" height="19" rx="6" fill="var(--crm-primary)" />
                             <text
                               x="31"
                               y="13"
@@ -590,7 +590,7 @@ export function MainWorkspaceDashboard() {
               {/* SVG Donut */}
               <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
                 <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-                  <circle cx="60" cy="60" r="44" fill="none" stroke="#F1F4FC" strokeWidth="14" />
+                  <circle cx="60" cy="60" r="44" fill="none" stroke="var(--crm-chart-track)" strokeWidth="14" />
                   {(() => {
                     const circumference = 2 * Math.PI * 44;
                     let offset = 0;
@@ -913,7 +913,7 @@ export function MainWorkspaceDashboard() {
               <div className="flex items-center gap-4">
                 <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
                   <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-                    <circle cx="60" cy="60" r="44" fill="none" stroke="#F1F4FC" strokeWidth="14" />
+                    <circle cx="60" cy="60" r="44" fill="none" stroke="var(--crm-chart-track)" strokeWidth="14" />
                     {(() => {
                       const circumference = 2 * Math.PI * 44;
                       let offset = 0;

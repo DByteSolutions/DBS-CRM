@@ -26,6 +26,11 @@ import {
 import { HolidayModel, SystemSettingsModel } from '../../models/system/index.js';
 import { logger } from '../../utils/logger.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
+import {
+  evaluateNetworkGateForWorkMode,
+  NetworkVerificationResult,
+  recordNetworkVerificationEvent,
+} from '../office-networks/officeNetwork.service.js';
 
 // ─── IST helpers ────────────────────────────────────────────────────────────
 
@@ -73,10 +78,15 @@ async function getOrgSchedule(): Promise<OrgSchedule> {
 
 type WorkMode = 'In Office' | 'Work From Home' | 'Field Work';
 
+interface ResolvedWorkMode {
+  workArrangement: WorkMode;
+  rawWorkMode: string;
+}
+
 async function resolveWorkMode(
   employeeId: Types.ObjectId,
   date: string
-): Promise<WorkMode> {
+): Promise<ResolvedWorkMode> {
   // Check for an approved work arrangement override for today
   const override = await WorkArrangementOverrideModel.findOne({
     employeeId,
@@ -91,9 +101,9 @@ async function resolveWorkMode(
   if (override) {
     // Map Hybrid to 'In Office' as the base classification for the record
     const mode = override.workMode;
-    if (mode === 'Work From Home') return 'Work From Home';
-    if (mode === 'Field Work') return 'Field Work';
-    return 'In Office';
+    if (mode === 'Work From Home') return { workArrangement: 'Work From Home', rawWorkMode: mode };
+    if (mode === 'Field Work') return { workArrangement: 'Field Work', rawWorkMode: mode };
+    return { workArrangement: 'In Office', rawWorkMode: mode };
   }
 
   // Fall back to the employee's default work arrangement
@@ -103,8 +113,8 @@ async function resolveWorkMode(
     .exec();
 
   const empMode: string = emp?.workArrangement ?? 'In Office';
-  if (empMode === 'Remote') return 'Work From Home';
-  return 'In Office';
+  if (empMode === 'Remote') return { workArrangement: 'Work From Home', rawWorkMode: empMode };
+  return { workArrangement: 'In Office', rawWorkMode: empMode };
 }
 
 // ─── Policy evaluation ──────────────────────────────────────────────────────
@@ -192,7 +202,359 @@ function evaluateFullRecord(
   };
 }
 
-// ─── Main auto check-in ─────────────────────────────────────────────────────
+// ─── Main canonical check-in ────────────────────────────────────────────────
+
+export interface CanonicalCheckInResult {
+  checkedIn: boolean;
+  alreadyCheckedIn: boolean;
+  networkVerification: NetworkVerificationResult;
+}
+
+/**
+ * Single canonical check-in gate used by BOTH:
+ * 1. Login-triggered automatic check-in (`handleSuccessfulLogin`)
+ * 2. Explicit "Verify Office Network" action (`verifyOfficeNetworkAndCheckIn`)
+ */
+async function attemptCanonicalCheckIn(params: {
+  employeeId: string;
+  userId: string;
+  checkInAt: Date;
+  source: 'CRM_AUTO_LOGIN' | 'OFFICE_NETWORK_VERIFY';
+  ctx: { requestId: string; ipAddress?: string };
+}): Promise<CanonicalCheckInResult> {
+  const { employeeId, userId, checkInAt, source, ctx } = params;
+  const empObjId = new Types.ObjectId(employeeId);
+  const userObjId = new Types.ObjectId(userId);
+  const attendanceDate = nowIstStr();
+  const checkInHHMM = toHHMM(checkInAt);
+
+  logger.info(
+    { employeeId, userId, attendanceDate, checkInHHMM, source },
+    'Canonical check-in: starting process'
+  );
+
+  const schedule = await getOrgSchedule();
+
+  const existing = await AttendanceRecordModel.findOne({
+    employeeId: empObjId,
+    attendanceDate,
+  })
+    .lean<any>()
+    .exec();
+
+  if (existing) {
+    if (existing.isFinalized && existing.correctionCount > 0) {
+      return {
+        checkedIn: false,
+        alreadyCheckedIn: true,
+        networkVerification: {
+          verified: true,
+          decision: 'ALREADY_CHECKED_IN',
+          requiresNetworkVerification: false,
+          canRetry: false,
+        },
+      };
+    }
+
+    if (['On Leave', 'Weekly Off', 'Holiday'].includes(existing.status)) {
+      return {
+        checkedIn: false,
+        alreadyCheckedIn: false,
+        networkVerification: {
+          verified: true,
+          decision: 'NOT_REQUIRED',
+          requiresNetworkVerification: false,
+          canRetry: false,
+        },
+      };
+    }
+
+    // Record already has check-in data — idempotent: preserve original check-in time & never restart timer
+    if (existing.checkInAt || existing.checkInTime) {
+      return {
+        checkedIn: false,
+        alreadyCheckedIn: true,
+        networkVerification: {
+          verified: true,
+          decision: 'ALREADY_CHECKED_IN',
+          networkId: existing.verifiedOfficeNetworkId?.toString(),
+          networkName: existing.verifiedOfficeNetworkName ?? undefined,
+          verifiedAt: existing.networkVerifiedAt ? new Date(existing.networkVerifiedAt).toISOString() : undefined,
+          requiresNetworkVerification: false,
+          canRetry: false,
+        },
+      };
+    }
+
+    // Existing record has no check-in data yet — evaluate work mode & network gate
+    const { workArrangement, rawWorkMode } = await resolveWorkMode(empObjId, attendanceDate);
+    const gate = await evaluateNetworkGateForWorkMode({
+      workArrangement,
+      rawWorkMode,
+      ipAddress: ctx.ipAddress,
+    });
+
+    if (gate.requiresNetworkVerification || source === 'OFFICE_NETWORK_VERIFY') {
+      await recordNetworkVerificationEvent({
+        employeeId,
+        userId,
+        attendanceDate,
+        effectiveWorkMode: rawWorkMode,
+        decision: gate.decision,
+        matchedNetworkId: gate.networkId,
+        matchedNetworkName: gate.networkName,
+        ipAddress: ctx.ipAddress,
+        checkInOutcome: gate.verified ? 'CHECKED_IN' : 'WITHHELD',
+        failureReason: gate.reason,
+        requestId: ctx.requestId,
+      });
+    }
+
+    if (!gate.verified) {
+      return {
+        checkedIn: false,
+        alreadyCheckedIn: false,
+        networkVerification: gate,
+      };
+    }
+
+    const policy = evaluateCheckInPolicy(checkInHHMM, schedule);
+    const verificationMethod = gate.requiresNetworkVerification ? 'OFFICE_NETWORK' : 'STANDARD_LOGIN';
+
+    await AttendanceRecordModel.findOneAndUpdate(
+      { employeeId: empObjId, attendanceDate },
+      {
+        $set: {
+          status: policy.status,
+          checkInTime: checkInHHMM,
+          checkInAt,
+          checkInSource: source,
+          checkInVerificationMethod: verificationMethod,
+          verifiedOfficeNetworkId: gate.networkId ? new Types.ObjectId(gate.networkId) : null,
+          verifiedOfficeNetworkName: gate.networkName ?? null,
+          networkVerifiedAt: gate.requiresNetworkVerification ? checkInAt : null,
+          workArrangement,
+          isLateArrival: policy.isLateArrival,
+          finalizationState: 'PROVISIONAL',
+          exceptionCodes: [],
+          markedBy: userObjId,
+          markedAt: checkInAt,
+        },
+      },
+      { returnDocument: 'after' }
+    ).exec();
+
+    await recordAuditEvent({
+      actorUserId: userId,
+      actorEmployeeId: employeeId,
+      actorName: source === 'OFFICE_NETWORK_VERIFY' ? 'System (Office Network Check-in)' : 'System (Auto Check-in)',
+      module: 'attendance',
+      action: 'AUTO_CHECKIN_UPDATE',
+      targetResource: 'attendance_records',
+      targetId: existing._id.toString(),
+      requestId: ctx.requestId,
+      primaryRole: 'EMPLOYEE',
+      roleIds: [],
+      ipAddress: ctx.ipAddress,
+      metadata: {
+        attendanceDate,
+        checkInTime: checkInHHMM,
+        checkInSource: source,
+        checkInVerificationMethod: verificationMethod,
+        verifiedOfficeNetworkName: gate.networkName ?? null,
+        workArrangement,
+        isLateArrival: policy.isLateArrival,
+      },
+    });
+
+    return {
+      checkedIn: true,
+      alreadyCheckedIn: false,
+      networkVerification: gate,
+    };
+  }
+
+  // Guard: do not create check-in on holidays or weekly offs
+  const holiday = await HolidayModel.findOne({ date: attendanceDate, isDeleted: false })
+    .lean<any>()
+    .exec();
+
+  if (holiday) {
+    await AttendanceRecordModel.findOneAndUpdate(
+      { employeeId: empObjId, attendanceDate },
+      {
+        $setOnInsert: {
+          employeeId: empObjId,
+          attendanceDate,
+          status: 'Holiday',
+          isLateArrival: false,
+          workArrangement: 'In Office',
+          markedBy: userObjId,
+          markedAt: checkInAt,
+          isFinalized: true,
+          finalizationState: 'FINALIZED',
+          correctionCount: 0,
+          scheduleVersion: 1,
+        },
+      },
+      { upsert: true }
+    ).exec();
+    return {
+      checkedIn: false,
+      alreadyCheckedIn: false,
+      networkVerification: {
+        verified: true,
+        decision: 'NOT_REQUIRED',
+        requiresNetworkVerification: false,
+        canRetry: false,
+      },
+    };
+  }
+
+  const dayOfWeek = new Date(`${attendanceDate}T00:00:00+05:30`).getDay();
+  if (schedule.weeklyOffDays.includes(dayOfWeek)) {
+    await AttendanceRecordModel.findOneAndUpdate(
+      { employeeId: empObjId, attendanceDate },
+      {
+        $setOnInsert: {
+          employeeId: empObjId,
+          attendanceDate,
+          status: 'Weekly Off',
+          isLateArrival: false,
+          workArrangement: 'In Office',
+          markedBy: userObjId,
+          markedAt: checkInAt,
+          isFinalized: true,
+          finalizationState: 'FINALIZED',
+          correctionCount: 0,
+          scheduleVersion: 1,
+        },
+      },
+      { upsert: true }
+    ).exec();
+    return {
+      checkedIn: false,
+      alreadyCheckedIn: false,
+      networkVerification: {
+        verified: true,
+        decision: 'NOT_REQUIRED',
+        requiresNetworkVerification: false,
+        canRetry: false,
+      },
+    };
+  }
+
+  // Resolve effective daily work mode and evaluate WFO network gate
+  const { workArrangement, rawWorkMode } = await resolveWorkMode(empObjId, attendanceDate);
+  const gate = await evaluateNetworkGateForWorkMode({
+    workArrangement,
+    rawWorkMode,
+    ipAddress: ctx.ipAddress,
+  });
+
+  if (gate.requiresNetworkVerification || source === 'OFFICE_NETWORK_VERIFY') {
+    await recordNetworkVerificationEvent({
+      employeeId,
+      userId,
+      attendanceDate,
+      effectiveWorkMode: rawWorkMode,
+      decision: gate.decision,
+      matchedNetworkId: gate.networkId,
+      matchedNetworkName: gate.networkName,
+      ipAddress: ctx.ipAddress,
+      checkInOutcome: gate.verified ? 'CHECKED_IN' : 'WITHHELD',
+      failureReason: gate.reason,
+      requestId: ctx.requestId,
+    });
+  }
+
+  if (!gate.verified) {
+    logger.info(
+      { employeeId, attendanceDate, decision: gate.decision, workArrangement },
+      'Canonical check-in withheld pending office network verification'
+    );
+    return {
+      checkedIn: false,
+      alreadyCheckedIn: false,
+      networkVerification: gate,
+    };
+  }
+
+  const policy = evaluateCheckInPolicy(checkInHHMM, schedule);
+  const verificationMethod = gate.requiresNetworkVerification ? 'OFFICE_NETWORK' : 'STANDARD_LOGIN';
+
+  const created = await AttendanceRecordModel.findOneAndUpdate(
+    { employeeId: empObjId, attendanceDate },
+    {
+      $setOnInsert: {
+        employeeId: empObjId,
+        attendanceDate,
+        status: policy.status,
+        checkInTime: checkInHHMM,
+        checkInAt,
+        checkInSource: source,
+        checkInVerificationMethod: verificationMethod,
+        verifiedOfficeNetworkId: gate.networkId ? new Types.ObjectId(gate.networkId) : null,
+        verifiedOfficeNetworkName: gate.networkName ?? null,
+        networkVerifiedAt: gate.requiresNetworkVerification ? checkInAt : null,
+        isLateArrival: policy.isLateArrival,
+        workArrangement,
+        markedBy: userObjId,
+        markedAt: checkInAt,
+        isFinalized: false,
+        finalizationState: policy.finalizationState,
+        exceptionCodes: policy.exceptionCodes,
+        correctionCount: 0,
+        scheduleVersion: 1,
+      },
+    },
+    { upsert: true, returnDocument: 'after' }
+  )
+    .lean<any>()
+    .exec();
+
+  if (!created) {
+    return {
+      checkedIn: false,
+      alreadyCheckedIn: true,
+      networkVerification: {
+        verified: true,
+        decision: 'ALREADY_CHECKED_IN',
+        requiresNetworkVerification: false,
+        canRetry: false,
+      },
+    };
+  }
+
+  await recordAuditEvent({
+    actorUserId: userId,
+    actorEmployeeId: employeeId,
+    actorName: source === 'OFFICE_NETWORK_VERIFY' ? 'System (Office Network Check-in)' : 'System (Auto Check-in)',
+    module: 'attendance',
+    action: 'AUTO_CHECKIN',
+    targetResource: 'attendance_records',
+    targetId: created._id.toString(),
+    requestId: ctx.requestId,
+    primaryRole: 'EMPLOYEE',
+    roleIds: [],
+    ipAddress: ctx.ipAddress,
+    metadata: {
+      attendanceDate,
+      checkInTime: checkInHHMM,
+      checkInSource: source,
+      checkInVerificationMethod: verificationMethod,
+      verifiedOfficeNetworkName: gate.networkName ?? null,
+      workArrangement,
+      isLateArrival: policy.isLateArrival,
+    },
+  });
+
+  return {
+    checkedIn: true,
+    alreadyCheckedIn: false,
+    networkVerification: gate,
+  };
+}
 
 /**
  * Called from auth.service after a fully successful login.
@@ -205,237 +567,89 @@ export async function handleSuccessfulLogin(
   ctx: { requestId: string; ipAddress?: string }
 ): Promise<void> {
   try {
-    const empObjId = new Types.ObjectId(employeeId);
-    const userObjId = new Types.ObjectId(userId);
-    const attendanceDate = nowIstStr();
-    const checkInHHMM = toHHMM(loginAt);
-
-    logger.info(
-      { employeeId, userId, attendanceDate, checkInHHMM },
-      'Auto check-in: starting process'
-    );
-
-    // Get schedule early for policy evaluation
-    const schedule = await getOrgSchedule();
-
-    // Check if a record already exists for today
-    const existing = await AttendanceRecordModel.findOne({
-      employeeId: empObjId,
-      attendanceDate,
-    })
-      .lean<any>()
-      .exec();
-
-    if (existing) {
-      logger.info(
-        { employeeId, attendanceDate, existingId: existing._id, hasCheckInAt: !!existing.checkInAt, hasCheckInTime: !!existing.checkInTime },
-        'Auto check-in: found existing record'
-      );
-      
-      // If record is HR-finalized or HR-corrected, never overwrite
-      if (existing.isFinalized && existing.correctionCount > 0) {
-        logger.info(
-          { employeeId, attendanceDate },
-          'Auto check-in: record is HR-finalized, skipping'
-        );
-        return;
-      }
-      
-      // If record exists but has no check-in data, update it with check-in info
-      if (!existing.checkInAt && !existing.checkInTime) {
-        logger.info(
-          { employeeId, attendanceDate, existingStatus: existing.status },
-          'Auto check-in: updating existing record with check-in data'
-        );
-        
-        // Don't overwrite approved leave / weekly off / holiday
-        if (['On Leave', 'Weekly Off', 'Holiday'].includes(existing.status)) {
-          logger.info(
-            { employeeId, attendanceDate, existingStatus: existing.status },
-            'Auto check-in: existing record is leave/holiday, skipping'
-          );
-          return;
-        }
-        
-        // Resolve work mode from approved overrides
-        const workArrangement = await resolveWorkMode(empObjId, attendanceDate);
-        
-        // Evaluate provisional attendance status
-        const checkInHHMMUpdate = toHHMM(loginAt);
-        const policy = evaluateCheckInPolicy(checkInHHMMUpdate, schedule);
-        
-        await AttendanceRecordModel.findOneAndUpdate(
-          { employeeId: empObjId, attendanceDate },
-          {
-            $set: {
-              status: policy.status,              // ← was missing: sets Present/Late
-              checkInTime: checkInHHMMUpdate,
-              checkInAt: loginAt,
-              checkInSource: 'CRM_AUTO_LOGIN',
-              workArrangement,
-              isLateArrival: policy.isLateArrival,
-              finalizationState: 'PROVISIONAL',
-              exceptionCodes: [],
-              markedBy: userObjId,
-              markedAt: loginAt,
-            },
-          },
-          { returnDocument: 'after' }
-        ).exec();
-        
-        await recordAuditEvent({
-          actorUserId: userId,
-          actorEmployeeId: employeeId,
-          actorName: 'System (Auto Check-in)',
-          module: 'attendance',
-          action: 'AUTO_CHECKIN_UPDATE',
-          targetResource: 'attendance_records',
-          targetId: existing._id.toString(),
-          requestId: ctx.requestId,
-          primaryRole: 'EMPLOYEE',
-          roleIds: [],
-          ipAddress: ctx.ipAddress,
-          metadata: {
-            attendanceDate,
-            checkInTime: checkInHHMMUpdate,
-            checkInSource: 'CRM_AUTO_LOGIN',
-            workArrangement,
-            isLateArrival: policy.isLateArrival,
-          },
-        });
-        
-        logger.info(
-          { employeeId, attendanceDate, recordId: existing._id },
-          'Auto check-in: successfully updated existing record'
-        );
-        return;
-      }
-      
-      // Record already exists with check-in data — check-in time is preserved; never overwrite.
-      logger.debug(
-        { employeeId, attendanceDate, existingStatus: existing.status },
-        'Auto check-in: record already exists with check-in data, skipping'
-      );
-      return;
-    }
-
-    // Guard: do not create check-in on holidays, weekly offs, or approved leave
-    const [holiday] = await Promise.all([
-      HolidayModel.findOne({ date: attendanceDate, isDeleted: false }).lean<any>().exec(),
-    ]);
-
-    if (holiday) {
-      // Create a holiday record if none exists
-      await AttendanceRecordModel.findOneAndUpdate(
-        { employeeId: empObjId, attendanceDate },
-        {
-          $setOnInsert: {
-            employeeId: empObjId,
-            attendanceDate,
-            status: 'Holiday',
-            isLateArrival: false,
-            workArrangement: 'In Office',
-            markedBy: userObjId,
-            markedAt: loginAt,
-            isFinalized: true,
-            finalizationState: 'FINALIZED',
-            correctionCount: 0,
-            scheduleVersion: 1,
-          },
-        },
-        { upsert: true }
-      ).exec();
-      return;
-    }
-
-    const dayOfWeek = new Date(`${attendanceDate}T00:00:00+05:30`).getDay();
-    if (schedule.weeklyOffDays.includes(dayOfWeek)) {
-      await AttendanceRecordModel.findOneAndUpdate(
-        { employeeId: empObjId, attendanceDate },
-        {
-          $setOnInsert: {
-            employeeId: empObjId,
-            attendanceDate,
-            status: 'Weekly Off',
-            isLateArrival: false,
-            workArrangement: 'In Office',
-            markedBy: userObjId,
-            markedAt: loginAt,
-            isFinalized: true,
-            finalizationState: 'FINALIZED',
-            correctionCount: 0,
-            scheduleVersion: 1,
-          },
-        },
-        { upsert: true }
-      ).exec();
-      return;
-    }
-
-    // Resolve work mode from approved overrides
-    const workArrangement = await resolveWorkMode(empObjId, attendanceDate);
-
-    // Evaluate provisional attendance status
-    const policy = evaluateCheckInPolicy(checkInHHMM, schedule);
-
-    // Atomic upsert with $setOnInsert — concurrent logins are safe
-    const created = await AttendanceRecordModel.findOneAndUpdate(
-      { employeeId: empObjId, attendanceDate },
-      {
-        $setOnInsert: {
-          employeeId: empObjId,
-          attendanceDate,
-          status: policy.status,
-          checkInTime: checkInHHMM,
-          checkInAt: loginAt,
-          checkInSource: 'CRM_AUTO_LOGIN',
-          isLateArrival: policy.isLateArrival,
-          workArrangement,
-          markedBy: userObjId,
-          markedAt: loginAt,
-          isFinalized: false,
-          finalizationState: policy.finalizationState,
-          exceptionCodes: policy.exceptionCodes,
-          correctionCount: 0,
-          scheduleVersion: 1,
-        },
-      },
-      { upsert: true, returnDocument: 'after' }
-    )
-      .lean<any>()
-      .exec();
-
-    if (!created) return; // upsert matched but didn't insert — record already existed
-
-    logger.info(
-      { employeeId, attendanceDate, checkInHHMM, workArrangement },
-      'Auto check-in created'
-    );
-
-    await recordAuditEvent({
-      actorUserId: userId,
-      actorEmployeeId: employeeId,
-      actorName: 'System (Auto Check-in)',
-      module: 'attendance',
-      action: 'AUTO_CHECKIN',
-      targetResource: 'attendance_records',
-      targetId: created._id.toString(),
-      requestId: ctx.requestId,
-      primaryRole: 'EMPLOYEE',
-      roleIds: [],
-      ipAddress: ctx.ipAddress,
-      metadata: {
-        attendanceDate,
-        checkInTime: checkInHHMM,
-        checkInSource: 'CRM_AUTO_LOGIN',
-        workArrangement,
-        isLateArrival: policy.isLateArrival,
-      },
+    await attemptCanonicalCheckIn({
+      employeeId,
+      userId,
+      checkInAt: loginAt,
+      source: 'CRM_AUTO_LOGIN',
+      ctx,
     });
   } catch (err) {
     // Attendance failure MUST NOT break authentication
     logger.error({ err, employeeId }, 'Auto check-in failed — login continues normally');
   }
+}
+
+/**
+ * Explicit "Verify Office Network" action for already-logged-in WFO employees.
+ * Uses the authoritative current server timestamp (never backdated).
+ */
+export async function verifyOfficeNetworkAndCheckIn(
+  actor: AuthenticatedActor,
+  ctx: { requestId: string; ipAddress?: string }
+): Promise<{
+  checkedIn: boolean;
+  alreadyCheckedIn: boolean;
+  networkVerification: NetworkVerificationResult;
+  todayAttendance: TodayAttendanceWidgetData;
+}> {
+  const now = new Date();
+  const result = await attemptCanonicalCheckIn({
+    employeeId: actor.employee.id,
+    userId: actor.user.id,
+    checkInAt: now,
+    source: 'OFFICE_NETWORK_VERIFY',
+    ctx,
+  });
+
+  const todayAttendance = await getTodayAttendance(actor, ctx);
+  return {
+    ...result,
+    todayAttendance,
+  };
+}
+
+export async function getAttendanceNetworkStatus(
+  actor: AuthenticatedActor,
+  ctx: { ipAddress?: string }
+): Promise<NetworkVerificationResult> {
+  const empObjId = new Types.ObjectId(actor.employee.id);
+  const today = nowIstStr();
+
+  const existing = await AttendanceRecordModel.findOne({
+    employeeId: empObjId,
+    attendanceDate: today,
+  })
+    .lean<any>()
+    .exec();
+
+  if (existing && (existing.checkInAt || existing.checkInTime)) {
+    return {
+      verified: true,
+      decision: 'ALREADY_CHECKED_IN',
+      networkId: existing.verifiedOfficeNetworkId?.toString(),
+      networkName: existing.verifiedOfficeNetworkName ?? undefined,
+      verifiedAt: existing.networkVerifiedAt ? new Date(existing.networkVerifiedAt).toISOString() : undefined,
+      requiresNetworkVerification: false,
+      canRetry: false,
+    };
+  }
+
+  if (existing && ['On Leave', 'Weekly Off', 'Holiday'].includes(existing.status)) {
+    return {
+      verified: true,
+      decision: 'NOT_REQUIRED',
+      requiresNetworkVerification: false,
+      canRetry: false,
+    };
+  }
+
+  const { workArrangement, rawWorkMode } = await resolveWorkMode(empObjId, today);
+  return evaluateNetworkGateForWorkMode({
+    workArrangement,
+    rawWorkMode,
+    ipAddress: ctx.ipAddress,
+  });
 }
 
 // ─── Today's widget data ─────────────────────────────────────────────────────
@@ -468,10 +682,14 @@ export interface TodayAttendanceWidgetData {
     workdayEnd: string;
     lateGraceMinutes: number;
   };
+  checkInVerificationMethod?: 'STANDARD_LOGIN' | 'OFFICE_NETWORK' | null;
+  verifiedOfficeNetworkName?: string | null;
+  networkVerification?: NetworkVerificationResult;
 }
 
 export async function getTodayAttendance(
-  actor: AuthenticatedActor
+  actor: AuthenticatedActor,
+  ctx?: { ipAddress?: string }
 ): Promise<TodayAttendanceWidgetData> {
   const empObjId = new Types.ObjectId(actor.employee.id);
   const today = nowIstStr();
@@ -532,6 +750,30 @@ export async function getTodayAttendance(
     }
   }
 
+  // Resolve network verification state when not yet checked in on a working day
+  let networkVerification: NetworkVerificationResult | undefined;
+  if (
+    widgetState === 'NOT_CHECKED_IN' &&
+    !record?.checkInTime
+  ) {
+    const resolved = await resolveWorkMode(empObjId, today);
+    networkVerification = await evaluateNetworkGateForWorkMode({
+      workArrangement: resolved.workArrangement,
+      rawWorkMode: resolved.rawWorkMode,
+      ipAddress: ctx?.ipAddress,
+    });
+  } else if (record?.checkInTime) {
+    networkVerification = {
+      verified: true,
+      decision: 'ALREADY_CHECKED_IN',
+      networkId: record.verifiedOfficeNetworkId?.toString(),
+      networkName: record.verifiedOfficeNetworkName ?? undefined,
+      verifiedAt: record.networkVerifiedAt ? new Date(record.networkVerifiedAt).toISOString() : undefined,
+      requiresNetworkVerification: record.checkInVerificationMethod === 'OFFICE_NETWORK',
+      canRetry: false,
+    };
+  }
+
   return {
     attendanceDate: today,
     checkInTime: record?.checkInTime ?? null,
@@ -573,6 +815,9 @@ export async function getTodayAttendance(
       workdayEnd: schedule.workdayEnd,
       lateGraceMinutes: schedule.lateGraceMinutes,
     },
+    checkInVerificationMethod: record?.checkInVerificationMethod ?? null,
+    verifiedOfficeNetworkName: record?.verifiedOfficeNetworkName ?? null,
+    networkVerification,
   };
 }
 
@@ -803,6 +1048,9 @@ export interface PersonalHistoryRow {
   isLateArrival: boolean;
   isFinalized: boolean;
   finalizationState: string;
+  checkInSource: string;
+  checkOutSource: string | null;
+  correctionCount: number;
   exceptionCodes: string[];
   remarks: string;
 }
@@ -943,7 +1191,7 @@ export async function getPersonalAttendanceHistory(
     }
   }
 
-  // Accumulate summary from all month records
+  // Accumulate summary from all month records + calendar weeklyOff/holidays up to today
   for (const rec of allMonthRecords) {
     const p = derivePrimary(rec);
     if (p === 'Present') summary.present++;
@@ -958,17 +1206,31 @@ export async function getPersonalAttendanceHistory(
     if (rec.finalizationState === 'PENDING_REVIEW') summary.pendingReview++;
   }
 
-  // Apply search filter on already-fetched page
+  for (const cal of calendarDays) {
+    if (cal.date > todayIST) continue;
+    if (!recMap.has(cal.date)) {
+      if (cal.status === 'Weekly Off') summary.weeklyOff++;
+      else if (cal.status === 'Holiday') summary.holiday++;
+    }
+  }
+
+  // Apply search filter (date, status, workArrangement, or remarks)
   let filtered = records;
   if (params.search?.trim()) {
     const q = params.search.trim().toLowerCase();
-    filtered = records.filter(
-      (r) =>
-        r.attendanceDate.includes(q) ||
+    filtered = records.filter((r) => {
+      const statusLabel = derivePrimary(r).toLowerCase();
+      const workMode = (r.workArrangement || '').toLowerCase();
+      return (
+        r.attendanceDate.toLowerCase().includes(q) ||
+        statusLabel.includes(q) ||
+        workMode.includes(q) ||
         (r.remarks || '').toLowerCase().includes(q)
-    );
+      );
+    });
   }
 
+  const filteredTotal = filtered.length;
   const paged = filtered.slice(skip, skip + limit);
 
   const items: PersonalHistoryRow[] = paged.map((r) => ({
@@ -982,6 +1244,9 @@ export async function getPersonalAttendanceHistory(
     isLateArrival: Boolean(r.isLateArrival),
     isFinalized: Boolean(r.isFinalized),
     finalizationState: r.finalizationState ?? 'PROVISIONAL',
+    checkInSource: r.checkInSource ?? (r.exceptionCodes?.includes('CRM_AUTO_LOGIN') ? 'CRM_AUTO_LOGIN' : 'HR_MANUAL'),
+    checkOutSource: r.checkOutSource ?? null,
+    correctionCount: r.correctionCount ?? 0,
     exceptionCodes: r.exceptionCodes ?? [],
     remarks: r.remarks ?? '',
   }));
@@ -993,8 +1258,8 @@ export async function getPersonalAttendanceHistory(
     pagination: {
       page,
       limit,
-      totalCount: totalCount,
-      totalPages: Math.ceil(totalCount / limit) || 1,
+      totalCount: filteredTotal,
+      totalPages: Math.ceil(filteredTotal / limit) || 1,
     },
   };
 }

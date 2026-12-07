@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { authenticateSession } from '../../middleware/authenticateSession.js';
 import { requireModuleAccess } from '../../middleware/authorizeModule.js';
 import { csrfGuard } from '../../middleware/csrfGuard.js';
@@ -7,6 +8,7 @@ import {
   bulkMarkAttendanceController,
   checkOutController,
   correctAttendanceController,
+  getAttendanceNetworkStatusController,
   getCorrectionsHistoryController,
   getDailyAttendanceController,
   getMonthlyRegisterController,
@@ -14,6 +16,7 @@ import {
   getPersonalHistoryController,
   getTodayAttendanceController,
   markAttendanceController,
+  verifyOfficeNetworkController,
 } from './attendance.controller.js';
 import {
   bulkMarkAttendanceBodySchema,
@@ -24,6 +27,20 @@ import {
   monthlyAttendanceQuerySchema,
 } from './attendance.validation.js';
 
+const verifyNetworkLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many network verification attempts. Please wait a moment and try again.',
+    },
+  },
+});
+
 export const attendanceRouter = Router();
 
 attendanceRouter.use(authenticateSession);
@@ -32,6 +49,15 @@ attendanceRouter.get('/me', getMyAttendanceController);
 
 // Personal today's attendance widget — no extra permission required (own data)
 attendanceRouter.get('/me/today', getTodayAttendanceController);
+
+// Office network status & explicit verification for WFO employees
+attendanceRouter.get('/network-status', getAttendanceNetworkStatusController);
+attendanceRouter.post(
+  '/verify-office-network',
+  csrfGuard,
+  verifyNetworkLimiter,
+  verifyOfficeNetworkController
+);
 
 // Employee self-service checkout — CSRF protected, no extra module permission
 attendanceRouter.post('/me/checkout', csrfGuard, checkOutController);

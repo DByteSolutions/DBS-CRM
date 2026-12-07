@@ -11,6 +11,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '@/lib/apiClient';
 
+export interface NetworkVerificationState {
+  verified: boolean;
+  decision:
+    | 'APPROVED'
+    | 'NETWORK_NOT_APPROVED'
+    | 'NETWORK_REVIEW_REQUIRED'
+    | 'NETWORK_VERIFICATION_UNAVAILABLE'
+    | 'NOT_REQUIRED'
+    | 'ALREADY_CHECKED_IN';
+  networkId?: string;
+  networkName?: string;
+  verifiedAt?: string;
+  requiresNetworkVerification: boolean;
+  canRetry: boolean;
+  reason?: string;
+}
+
 export interface LiveAttendanceData {
   attendanceDate: string;
   checkInTime: string | null;       // HH:MM  (display)
@@ -39,6 +56,9 @@ export interface LiveAttendanceData {
     workdayEnd: string;
     lateGraceMinutes: number;
   };
+  checkInVerificationMethod?: 'STANDARD_LOGIN' | 'OFFICE_NETWORK' | null;
+  verifiedOfficeNetworkName?: string | null;
+  networkVerification?: NetworkVerificationState;
 }
 
 export type AttendanceFetchState = 'idle' | 'loading' | 'ready' | 'error';
@@ -51,6 +71,10 @@ interface UseLiveAttendanceReturn {
   checkout: () => Promise<void>;
   checkoutBusy: boolean;
   checkoutError: string | null;
+  verifyOfficeNetwork: () => Promise<{ checkedIn: boolean; alreadyCheckedIn: boolean; decision: string }>;
+  verifyBusy: boolean;
+  verifyError: string | null;
+  verifySuccess: string | null;
 }
 
 function computeElapsed(checkInAt: string | null, checkOutAt: string | null): number {
@@ -66,6 +90,9 @@ export function useLiveAttendance(enabled = true): UseLiveAttendanceReturn {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [verifySuccess, setVerifySuccess] = useState<string | null>(null);
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const dataRef = useRef<LiveAttendanceData | null>(null);
@@ -147,7 +174,85 @@ export function useLiveAttendance(enabled = true): UseLiveAttendanceReturn {
     }
   }, [checkoutBusy, refresh]);
 
-  return { data, fetchState, elapsedSeconds, refresh, checkout, checkoutBusy, checkoutError };
+  // ── Verify Office Network ──────────────────────────────────────────────────
+  const verifyOfficeNetwork = useCallback(async () => {
+    if (verifyBusy) {
+      return {
+        checkedIn: false,
+        alreadyCheckedIn: false,
+        decision: dataRef.current?.networkVerification?.decision ?? 'NETWORK_NOT_APPROVED',
+      };
+    }
+    setVerifyBusy(true);
+    setVerifyError(null);
+    setVerifySuccess(null);
+    try {
+      const result = await apiRequest<{
+        checkedIn: boolean;
+        alreadyCheckedIn: boolean;
+        networkVerification: NetworkVerificationState;
+        todayAttendance: LiveAttendanceData;
+      }>('/attendance/verify-office-network', {
+        method: 'POST',
+        body: {},
+      });
+
+      if (result.todayAttendance) {
+        setData(result.todayAttendance);
+        setFetchState('ready');
+        setElapsedSeconds(
+          computeElapsed(result.todayAttendance.checkInAt, result.todayAttendance.checkOutAt)
+        );
+      } else {
+        await refresh();
+      }
+
+      if (result.checkedIn) {
+        setVerifySuccess('Office network verified. Your attendance has been checked in successfully.');
+      } else if (result.alreadyCheckedIn) {
+        setVerifySuccess('Attendance is already checked in for today.');
+      } else if (result.networkVerification.decision === 'NETWORK_VERIFICATION_UNAVAILABLE') {
+        setVerifyError('Office network verification is temporarily unavailable. Your CRM access is unaffected.');
+      } else if (result.networkVerification.decision === 'NETWORK_REVIEW_REQUIRED') {
+        setVerifyError('Your current office connection is awaiting security review.');
+      } else {
+        setVerifyError('Your current network is not registered as an authorized office connection.');
+      }
+
+      return {
+        checkedIn: result.checkedIn,
+        alreadyCheckedIn: result.alreadyCheckedIn,
+        decision: result.networkVerification.decision,
+      };
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Office network verification is temporarily unavailable. Your CRM access is unaffected.';
+      setVerifyError(msg);
+      return {
+        checkedIn: false,
+        alreadyCheckedIn: false,
+        decision: 'NETWORK_VERIFICATION_UNAVAILABLE',
+      };
+    } finally {
+      setVerifyBusy(false);
+    }
+  }, [verifyBusy, refresh]);
+
+  return {
+    data,
+    fetchState,
+    elapsedSeconds,
+    refresh,
+    checkout,
+    checkoutBusy,
+    checkoutError,
+    verifyOfficeNetwork,
+    verifyBusy,
+    verifyError,
+    verifySuccess,
+  };
 }
 
 /** Format seconds as HH:MM:SS */

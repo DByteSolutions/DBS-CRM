@@ -33,6 +33,9 @@ export const brandingSettingsSchema = z
     themeAccent: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     faviconTitle: z.string().trim().min(2).max(120).optional(),
     lightLogoMode: z.boolean().optional(),
+    portalLogoUrl: z.string().trim().max(2_000_000).nullable().optional(),
+    logoUrl: z.string().max(2_000_000).nullable().optional(),
+    logoFileName: z.string().trim().max(200).optional(),
     ...baseMetaSchema,
   })
   .strict();
@@ -55,10 +58,11 @@ export const crmDefaultsSchema = z
     prospectReviewState: z.enum(['Pending Review', 'Verified']).optional(),
     duplicateWarningEnabled: z.boolean().optional(),
     dealInitialStage: z.enum(['Qualification', 'Discovery', 'Proposal']).optional(),
+    dealFollowupGuidance: z.string().trim().max(500).optional(),
     taskPriority: z.enum(['Low', 'Medium', 'High', 'Urgent']).optional(),
     taskDueReminderDays: z.number().int().min(0).max(30).optional(),
-    projectPriority: z.enum(['Urgent', 'High', 'Medium', 'Low']).optional(),
-    projectInitialStatus: z.enum(['Planned', 'Active']).optional(),
+    projectPriority: z.enum(['Urgent', 'High', 'Medium', 'Low', 'Normal']).optional(),
+    projectInitialStatus: z.enum(['Planned', 'Planning', 'Active']).optional(),
   })
   .strict();
 
@@ -74,6 +78,11 @@ export const financeDefaultsSchema = z
     defaultIgstRate: z.number().min(0).max(40).optional(),
     invoiceFooterText: z.string().trim().max(400).optional(),
     quotationFooterText: z.string().trim().max(400).optional(),
+    demoSupplierGstin: z.string().trim().max(40).optional(),
+    demoSupplierPan: z.string().trim().max(40).optional(),
+    demoBankName: z.string().trim().max(120).optional(),
+    demoAccountNumber: z.string().trim().max(60).optional(),
+    demoIfscCode: z.string().trim().max(30).optional(),
   })
   .strict()
   .superRefine((val, ctx) => {
@@ -131,6 +140,9 @@ export const workingScheduleSchema = z
       .array(z.number().int().min(0).max(6))
       .min(1)
       .max(7)
+      .optional(),
+    weeklyOffDays: z
+      .array(z.number().int().min(0).max(6))
       .optional(),
     workdayStart: z.string().regex(timeRegex, 'Invalid HH:MM time').optional(),
     workdayEnd: z.string().regex(timeRegex, 'Invalid HH:MM time').optional(),

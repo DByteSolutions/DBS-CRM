@@ -48,7 +48,7 @@ export async function updateOrganizationSettings(
 ): Promise<{ settings: BackendSystemSettings }> {
   return apiRequest<{ settings: BackendSystemSettings }>('/settings/organization', {
     method: 'PATCH',
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 
@@ -57,7 +57,7 @@ export async function updateBrandingSettings(
 ): Promise<{ settings: BackendSystemSettings }> {
   return apiRequest<{ settings: BackendSystemSettings }>('/settings/branding', {
     method: 'PATCH',
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 
@@ -71,7 +71,7 @@ export async function updatePreferencesSettings(payload: {
 }): Promise<{ settings: BackendSystemSettings }> {
   return apiRequest<{ settings: BackendSystemSettings }>('/settings/preferences', {
     method: 'PATCH',
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 
@@ -80,7 +80,7 @@ export async function updateWorkingScheduleSettings(
 ): Promise<{ settings: BackendSystemSettings }> {
   return apiRequest<{ settings: BackendSystemSettings }>('/settings/working-schedule', {
     method: 'PATCH',
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 
@@ -93,7 +93,7 @@ export async function createBackendHoliday(payload: {
 }): Promise<{ holiday: BackendHoliday }> {
   return apiRequest<{ holiday: BackendHoliday }>('/settings/holidays', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 
@@ -109,7 +109,7 @@ export async function updateBackendHoliday(
 ): Promise<{ holiday: BackendHoliday }> {
   return apiRequest<{ holiday: BackendHoliday }>(`/settings/holidays/${id}`, {
     method: 'PATCH',
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 

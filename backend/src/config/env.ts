@@ -31,6 +31,10 @@ export const envSchema = z
       .string()
       .default('false')
       .transform((val) => val === 'true'),
+    OFFICE_NETWORK_ATTENDANCE_ENABLED: z
+      .string()
+      .default('false')
+      .transform((val) => val === 'true'),
 
     // MongoDB Configuration (Step 3.3)
     MONGODB_URI: z

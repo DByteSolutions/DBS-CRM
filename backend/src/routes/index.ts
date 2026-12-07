@@ -11,6 +11,7 @@ import {
   adminRolesRouter,
 } from '../modules/roles/roles.routes.js';
 import { settingsRouter } from '../modules/settings/settings.routes.js';
+import { officeNetworkRouter } from '../modules/office-networks/officeNetwork.routes.js';
 import { auditRouter } from '../modules/audit/audit.routes.js';
 import { eventsRouter } from '../modules/events/events.routes.js';
 import { leadsRouter } from '../modules/leads/lead.routes.js';
@@ -31,6 +32,7 @@ import { financeRouter } from '../modules/finance/finance.routes.js';
 import { employeeRequestsRouter } from '../modules/employee-requests/employeeRequests.routes.js';
 import { adminProfileRouter } from '../modules/admin-profile/adminProfile.routes.js';
 import { userPreferencesRouter } from '../modules/admin-profile/userPreferences.routes.js';
+import { inquiriesRouter } from '../modules/internal-inquiries/inquiries.routes.js';
 import {
   accessRequestsRouter,
   adminAccessRequestsRouter,
@@ -66,6 +68,7 @@ apiV1Router.use('/teams', teamsRouter);
 apiV1Router.use('/admin/accounts', adminAccountsRouter);
 apiV1Router.use('/admin/profile', adminProfileRouter);
 apiV1Router.use('/users', userPreferencesRouter);
+apiV1Router.use('/internal-inquiries', inquiriesRouter);
 apiV1Router.use('/admin/roles', adminRolesRouter);
 apiV1Router.use('/admin/permissions', adminPermissionsRouter);
 apiV1Router.use('/admin/role-assignments', adminRoleAssignmentsRouter);
@@ -75,4 +78,5 @@ apiV1Router.use('/employee-requests', employeeRequestsRouter);
 apiV1Router.use('/admin/audit', auditRouter);
 apiV1Router.use('/admin/events', eventsRouter);
 apiV1Router.use('/settings', settingsRouter);
+apiV1Router.use('/admin/office-networks', officeNetworkRouter);
 apiRouter.use('/v1', apiV1Router);

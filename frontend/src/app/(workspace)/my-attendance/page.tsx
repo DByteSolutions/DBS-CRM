@@ -318,7 +318,7 @@ function HistoryTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {items.map((row) => {
+          {items.map((row, idx) => {
             const fin = FINALIZATION_BADGE[row.finalizationState] ?? FINALIZATION_BADGE.PROVISIONAL;
             const att = ATTENDANCE_BADGE[row.status] ?? { bg: 'bg-slate-100', text: 'text-slate-600' };
             const isHighlighted = row.attendanceDate === selectedDate;
@@ -378,7 +378,12 @@ function HistoryTable({
                       <MoreVertical className="w-4 h-4" />
                     </button>
                     {openMenuId === row.id && (
-                      <div className="absolute right-0 top-8 z-20 w-52 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1">
+                      <div
+                        className={cn(
+                          'absolute right-0 z-30 w-52 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1',
+                          idx >= items.length - 2 ? 'bottom-8' : 'top-8'
+                        )}
+                      >
                         <button
                           type="button"
                           onClick={() => { onSelectRecord(row); setOpenMenuId(null); }}
@@ -430,8 +435,10 @@ function RecordDetailsModal({
     { label: 'Check-in Time', value: formatTime12(row.checkInTime) },
     { label: 'Check-out Time', value: formatTime12(row.checkOutTime) },
     { label: 'Work Mode', value: row.checkInTime ? (row.workArrangement === 'Work From Home' ? 'Work From Home' : row.workArrangement === 'Field Work' ? 'Field Work' : 'Work From Office') : '—' },
-    { label: 'Working Duration', value: formatDuration(row.workDurationMinutes) },
-    { label: 'Check-in Source', value: row.exceptionCodes?.includes('CRM_AUTO_LOGIN') ? 'Automatic (CRM Login)' : 'HR Manual' },
+    { label: 'Working Duration', value: row.checkOutTime ? formatDuration(row.workDurationMinutes) : (row.checkInTime ? 'Pending' : '—') },
+    { label: 'Check-in Source', value: row.checkInSource === 'CRM_AUTO_LOGIN' || row.exceptionCodes?.includes('CRM_AUTO_LOGIN') ? 'Automatic (CRM Login)' : (row.checkInTime ? 'HR Manual' : '—') },
+    { label: 'Checkout Source', value: row.checkOutTime ? (row.checkOutSource === 'EMPLOYEE_MANUAL' ? 'Employee Manual Checkout' : 'HR / System') : '—' },
+    { label: 'HR Correction Status', value: (row.correctionCount ?? 0) > 0 ? `Corrected (${row.correctionCount}x)` : 'No HR Corrections' },
     { label: 'Exception Codes', value: row.exceptionCodes?.length ? row.exceptionCodes.join(', ') : 'None' },
     { label: 'Remarks', value: row.remarks || '—' },
   ];
@@ -539,8 +546,28 @@ function MonthlySummaryTab({ summary }: { summary: PersonalAttendanceSummary | n
 
 // ─── Work Mode History Tab ────────────────────────────────────────────────────
 
-function WorkModeHistoryTab({ items, loading }: { items: PersonalAttendanceHistoryRow[]; loading: boolean }) {
-  const workItems = items.filter((r) => r.checkInTime);
+function WorkModeHistoryTab({ month }: { month: string }) {
+  const [workItems, setWorkItems] = useState<PersonalAttendanceHistoryRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchPersonalAttendanceHistory({ month, limit: 31, page: 1 })
+      .then((res) => {
+        if (!active) return;
+        setWorkItems((res.items ?? []).filter((r) => Boolean(r.checkInTime)));
+      })
+      .catch(() => {
+        if (active) setWorkItems([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [month]);
 
   if (loading) {
     return (
@@ -562,37 +589,52 @@ function WorkModeHistoryTab({ items, loading }: { items: PersonalAttendanceHisto
   }
 
   return (
-    <div className="space-y-2">
-      {workItems.map((row) => {
-        const workModeLabel =
-          row.workArrangement === 'Work From Home' ? 'Work From Home (WFH)'
-          : row.workArrangement === 'Field Work' ? 'Field Work'
-          : 'Work From Office (WFO)';
-        return (
-          <div
-            key={row.id}
-            className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3"
-          >
-            <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {formatDateDisplay(row.attendanceDate)}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{getDayName(row.attendanceDate)}</p>
-            </div>
-            <div className="text-right space-y-1">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/30 text-xs font-semibold text-blue-700 dark:text-blue-300">
-                <Briefcase className="w-3 h-3" />
-                {workModeLabel}
-              </span>
-              {row.checkInTime && (
-                <p className="text-xs text-slate-400">
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
+            <th className="px-4 py-3 text-left">Date</th>
+            <th className="px-4 py-3 text-left">Day</th>
+            <th className="px-4 py-3 text-left">Assigned Work Mode</th>
+            <th className="px-4 py-3 text-left">Check-in / Check-out</th>
+            <th className="px-4 py-3 text-left">Source</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          {workItems.map((row) => {
+            const workModeLabel =
+              row.workArrangement === 'Work From Home' ? 'Work From Home (WFH)'
+              : row.workArrangement === 'Field Work' ? 'Field Work'
+              : 'Work From Office (WFO)';
+            const sourceLabel =
+              row.checkInSource === 'CRM_AUTO_LOGIN' || row.exceptionCodes?.includes('CRM_AUTO_LOGIN')
+                ? 'CRM Auto Login'
+                : 'HR / Request';
+            return (
+              <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                  {formatDateDisplay(row.attendanceDate)}
+                </td>
+                <td className="px-4 py-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {getDayName(row.attendanceDate)}
+                </td>
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/30 text-xs font-semibold text-blue-700 dark:text-blue-300">
+                    <Briefcase className="w-3 h-3" />
+                    {workModeLabel}
+                  </span>
+                </td>
+                <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
                   {formatTime12(row.checkInTime)}{row.checkOutTime ? ` – ${formatTime12(row.checkOutTime)}` : ' (open)'}
-                </p>
-              )}
-            </div>
-          </div>
-        );
-      })}
+                </td>
+                <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {sourceLabel}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -668,41 +710,67 @@ function AttendanceRequestsTab() {
   }
 
   return (
-    <div className="space-y-2">
-      {requests.map((req) => (
-        <div
-          key={req.id}
-          className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3"
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+        <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+          Showing {requests.length} attendance &amp; work arrangement request(s)
+        </span>
+        <Link
+          href="/requests"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
         >
-          <div className="flex items-start gap-3">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/30 flex items-center justify-center shrink-0 mt-0.5">
-              <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {REQUEST_TYPE_LABELS[req.requestType] ?? req.requestType}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {req.requestId} · {new Date(req.submittedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
-              </p>
-              <p className="text-xs text-slate-400">
-                {req.startDate === req.endDate ? req.startDate : `${req.startDate} – ${req.endDate}`}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className={cn('px-2.5 py-0.5 rounded-full text-xs font-semibold', REQ_STATUS_CLS[req.status] ?? 'bg-slate-100 text-slate-600')}>
-              {req.status}
-            </span>
-            <Link
-              href="/requests"
-              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-            >
-              View
-            </Link>
-          </div>
-        </div>
-      ))}
+          <FileText className="w-3.5 h-3.5" /> Request Attendance Regularization
+        </Link>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[680px]">
+          <thead>
+            <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <th className="px-4 py-3 text-left">Request ID</th>
+              <th className="px-4 py-3 text-left">Request Type</th>
+              <th className="px-4 py-3 text-left">Requested Date</th>
+              <th className="px-4 py-3 text-left">Submitted On</th>
+              <th className="px-4 py-3 text-left">Status</th>
+              <th className="px-4 py-3 text-left">Approver</th>
+              <th className="px-4 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {requests.map((req) => (
+              <tr key={req.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  {req.requestId}
+                </td>
+                <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                  {REQUEST_TYPE_LABELS[req.requestType] ?? req.requestType}
+                </td>
+                <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                  {req.startDate === req.endDate ? req.startDate : `${req.startDate} – ${req.endDate}`}
+                </td>
+                <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {new Date(req.submittedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                </td>
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <span className={cn('px-2.5 py-0.5 rounded-full text-xs font-semibold', REQ_STATUS_CLS[req.status] ?? 'bg-slate-100 text-slate-600')}>
+                    {req.status}
+                  </span>
+                </td>
+                <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                  {req.assignedApproverName || 'HR / Manager'}
+                </td>
+                <td className="px-4 py-3 text-right whitespace-nowrap">
+                  <Link
+                    href="/requests"
+                    className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                  >
+                    View Request →
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -753,6 +821,17 @@ export default function MyAttendancePage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  // Sync with header checkout or window focus
+  useEffect(() => {
+    const onFocus = () => { void load(); };
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('dbs-attendance-updated', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('dbs-attendance-updated', onFocus);
+    };
+  }, [load]);
+
   // Reset page when filters change
   const changeFilter = useCallback((setter: (v: string) => void) => (v: string) => {
     setter(v);
@@ -781,18 +860,25 @@ export default function MyAttendancePage() {
   return (
     <PageContainer>
       <div className="space-y-5">
-        {/* Page heading */}
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm shadow-blue-500/25">
-            <CalendarCheck className="h-5 w-5" />
+        {/* Breadcrumb + Page heading */}
+        <div>
+          <div className="flex items-center gap-1.5 text-xs text-[#64718A] dark:text-slate-400 mb-2">
+            <Link href="/dashboard" className="hover:text-[#3546F3]">Dashboard</Link>
+            <ChevronRight className="w-3.5 h-3.5" />
+            <span className="font-semibold text-[#202844] dark:text-slate-200">My Attendance Records</span>
           </div>
-          <div>
-            <h1 className="text-[22px] font-bold text-[#202844] dark:text-slate-100 leading-tight">
-              My Attendance Records
-            </h1>
-            <p className="text-sm text-[#64718A] dark:text-slate-400 mt-0.5">
-              View your daily check-in, check-out, work mode and attendance status.
-            </p>
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm shadow-blue-500/25">
+              <CalendarCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-[22px] font-bold text-[#202844] dark:text-slate-100 leading-tight">
+                My Attendance Records
+              </h1>
+              <p className="text-sm text-[#64718A] dark:text-slate-400 mt-0.5">
+                View your daily check-in, check-out, work mode and attendance status.
+              </p>
+            </div>
           </div>
         </div>
 
@@ -826,7 +912,7 @@ export default function MyAttendancePage() {
         {/* Work Mode History tab */}
         {activeTab === 'work-mode' && (
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-            <WorkModeHistoryTab items={items} loading={loading} />
+            <WorkModeHistoryTab month={month} />
           </div>
         )}
 
@@ -866,8 +952,25 @@ export default function MyAttendancePage() {
                 month={month}
                 calendarDays={calendarDays}
                 selectedDate={selectedDate}
-                onSelectDate={setSelectedDate}
+                onSelectDate={(d) => {
+                  setSelectedDate(d);
+                  setSearch(d);
+                  setPage(1);
+                }}
               />
+              {search && /^\d{4}-\d{2}-\d{2}$/.test(search) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setSelectedDate(null);
+                    setPage(1);
+                  }}
+                  className="w-full py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-100 cursor-pointer"
+                >
+                  Showing {formatDateDisplay(search)} · Clear date filter
+                </button>
+              )}
             </div>
 
             {/* Right — filters + table */}

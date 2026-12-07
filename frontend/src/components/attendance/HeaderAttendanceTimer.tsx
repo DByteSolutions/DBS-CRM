@@ -9,15 +9,26 @@
  */
 
 import React, { useRef, useState } from 'react';
-import { CheckCircle2, Timer, Loader2, AlertCircle } from 'lucide-react';
+import { CheckCircle2, Timer, Loader2, AlertCircle, Wifi } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLiveAttendance, formatElapsed } from '@/hooks/useLiveAttendance';
 import { AttendancePopover } from './AttendancePopover';
 import { CheckOutModal } from './CheckOutModal';
 
 export function HeaderAttendanceTimer() {
-  const { data, fetchState, elapsedSeconds, refresh, checkout, checkoutBusy, checkoutError } =
-    useLiveAttendance(true);
+  const {
+    data,
+    fetchState,
+    elapsedSeconds,
+    refresh,
+    checkout,
+    checkoutBusy,
+    checkoutError,
+    verifyOfficeNetwork,
+    verifyBusy,
+    verifyError,
+    verifySuccess,
+  } = useLiveAttendance(true);
 
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -96,6 +107,39 @@ export function HeaderAttendanceTimer() {
 
   // ── Not checked in ─────────────────────────────────────────────────────────
   if (!isCheckedIn || !data?.checkInAt) {
+    if (data?.networkVerification?.requiresNetworkVerification) {
+      return (
+        <div className="relative">
+          <button
+            ref={timerBtnRef}
+            type="button"
+            onClick={handleTimerClick}
+            aria-expanded={popoverOpen}
+            aria-haspopup="dialog"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-[#F59E0B]/15 border border-amber-200 dark:border-[#F59E0B]/30 hover:bg-amber-100 dark:hover:bg-[#F59E0B]/25 transition-colors cursor-pointer"
+          >
+            <Wifi className="w-3.5 h-3.5 text-amber-600 dark:text-[#FBBF24] shrink-0" />
+            <span className="text-xs font-semibold text-amber-800 dark:text-[#FBBF24] hidden sm:block">
+              Verify Office Network
+            </span>
+          </button>
+
+          <AttendancePopover
+            isOpen={popoverOpen}
+            data={data}
+            elapsedSeconds={elapsedSeconds}
+            anchorRef={timerBtnRef}
+            onClose={() => setPopoverOpen(false)}
+            onCheckOut={handleCheckOutRequest}
+            onVerifyNetwork={verifyOfficeNetwork}
+            verifyBusy={verifyBusy}
+            verifyError={verifyError}
+            verifySuccess={verifySuccess}
+          />
+        </div>
+      );
+    }
+
     return (
       <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
         <Timer className="w-3.5 h-3.5 text-slate-400" />
@@ -150,6 +194,10 @@ export function HeaderAttendanceTimer() {
           anchorRef={timerBtnRef}
           onClose={() => setPopoverOpen(false)}
           onCheckOut={handleCheckOutRequest}
+          onVerifyNetwork={verifyOfficeNetwork}
+          verifyBusy={verifyBusy}
+          verifyError={verifyError}
+          verifySuccess={verifySuccess}
         />
       </div>
 

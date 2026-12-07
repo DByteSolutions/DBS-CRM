@@ -621,6 +621,11 @@ export function DailyAttendanceRegister({
                           <option value="Work From Home">Remote / WFH</option>
                           <option value="Client Site">Client Site</option>
                         </select>
+                        {existingRecord?.checkInVerificationMethod === 'OFFICE_NETWORK' && (
+                          <div className="mt-1 text-[10px] font-medium text-emerald-700 dark:text-[#34D399] truncate">
+                            Verified: {existingRecord.verifiedOfficeNetworkName || 'Office Network'}
+                          </div>
+                        )}
                       </td>
 
                       {/* Remarks */}

@@ -79,12 +79,39 @@ export const correctAttendanceController = asyncHandler(async (req: Request, res
   sendSuccess(req, res, result, { message: 'Attendance corrected with audit record.' });
 });
 
-import { getTodayAttendance, checkOutEmployee, getPersonalAttendanceHistory } from './autoAttendance.service.js';
+import {
+  getTodayAttendance,
+  checkOutEmployee,
+  getPersonalAttendanceHistory,
+  getAttendanceNetworkStatus,
+  verifyOfficeNetworkAndCheckIn,
+} from './autoAttendance.service.js';
 
 export const getTodayAttendanceController = asyncHandler(async (req: Request, res: Response) => {
   const actor = getTrustedActor(req);
-  const data = await getTodayAttendance(actor);
+  const data = await getTodayAttendance(actor, { ipAddress: req.ip });
   sendSuccess(req, res, data);
+});
+
+export const getAttendanceNetworkStatusController = asyncHandler(async (req: Request, res: Response) => {
+  const actor = getTrustedActor(req);
+  const data = await getAttendanceNetworkStatus(actor, { ipAddress: req.ip });
+  sendSuccess(req, res, data);
+});
+
+export const verifyOfficeNetworkController = asyncHandler(async (req: Request, res: Response) => {
+  const actor = getTrustedActor(req);
+  const result = await verifyOfficeNetworkAndCheckIn(actor, {
+    requestId: req.requestId,
+    ipAddress: req.ip,
+  });
+  sendSuccess(req, res, result, {
+    message: result.checkedIn
+      ? 'Office network verified. Your attendance has been checked in successfully.'
+      : result.alreadyCheckedIn
+      ? 'Attendance is already checked in for today.'
+      : 'Office network verification pending.',
+  });
 });
 
 export const checkOutController = asyncHandler(async (req: Request, res: Response) => {

@@ -98,8 +98,16 @@ export async function fetchRolesDirectory(): Promise<BackendRoleRecord[]> {
     if (!res.ok || !json.success) {
       throw new Error(json.message || 'Failed to load roles.');
     }
-    roles.push(...(json.data as BackendRoleRecord[]));
-    const totalPages = Number(json.meta?.pagination?.totalPages ?? page);
+    const payload = json.data;
+    const pageItems = Array.isArray(payload)
+      ? payload
+      : Array.isArray(payload?.items)
+      ? payload.items
+      : [];
+    roles.push(...(pageItems as BackendRoleRecord[]));
+    const totalPages = Number(
+      payload?.pagination?.totalPages ?? json.meta?.pagination?.totalPages ?? page
+    );
     if (page >= totalPages) break;
     page += 1;
   }
@@ -191,8 +199,16 @@ export async function fetchRoleAssignments(params?: {
     if (!res.ok || !json.success) {
       throw new Error(json.message || 'Failed to load role assignments.');
     }
-    assignments.push(...(json.data as BackendRoleAssignmentRecord[]));
-    const totalPages = Number(json.meta?.pagination?.totalPages ?? page);
+    const payload = json.data;
+    const pageItems = Array.isArray(payload)
+      ? payload
+      : Array.isArray(payload?.items)
+      ? payload.items
+      : [];
+    assignments.push(...(pageItems as BackendRoleAssignmentRecord[]));
+    const totalPages = Number(
+      payload?.pagination?.totalPages ?? json.meta?.pagination?.totalPages ?? page
+    );
     if (page >= totalPages) break;
     page += 1;
   }

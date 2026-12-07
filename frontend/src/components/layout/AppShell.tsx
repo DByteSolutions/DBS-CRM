@@ -16,7 +16,7 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <RolePreviewProvider>
-      <div className="min-h-screen flex flex-col font-sans text-[#202844] dark:text-[#F1F5F9]">
+      <div className="min-h-screen flex flex-col font-sans text-[#202844] dark:text-[#F8FAFC]">
         {/* Floating Light Sidebar (Desktop persistent + Mobile drawer) */}
         <AppSidebar
           isCollapsed={isCollapsed}
