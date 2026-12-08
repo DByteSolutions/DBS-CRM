@@ -1,0 +1,4 @@
+{"network":"/api/v1/auth/me","status":401}
+{"id":"B34","description":"Employee sees the approved request after reload","status":"PASS","evidence":{"http":200,"path":"/requests","rows":1}}
+{"network":"/api/v1/auth/me","status":401}
+{"id":"B35","description":"Sidebar Log out button revokes access","status":"PASS","evidence":"Clicked sidebar Log out and protected page redirected to login"}

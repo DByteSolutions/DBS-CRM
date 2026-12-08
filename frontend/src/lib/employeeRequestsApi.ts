@@ -1,4 +1,5 @@
-import { apiRequest } from './apiClient';
+import type { PaginationMeta } from '@dream-byte/shared';
+import { apiRequest, apiRequestPaginated } from './apiClient';
 
 export type EmployeeRequestType =
   | 'WFH'
@@ -87,7 +88,7 @@ export interface CreateRequestParams {
 
 export async function listEmployeeRequests(
   params: ListRequestsParams = {}
-): Promise<{ items: EmployeeRequest[]; pagination: { page: number; limit: number; totalCount: number; totalPages: number } }> {
+): Promise<{ items: EmployeeRequest[]; pagination: PaginationMeta }> {
   const qs = new URLSearchParams();
   if (params.page) qs.set('page', String(params.page));
   if (params.limit) qs.set('limit', String(params.limit));
@@ -99,7 +100,7 @@ export async function listEmployeeRequests(
   if (params.endDate) qs.set('endDate', params.endDate);
 
   const query = qs.toString();
-  return apiRequest<{ items: EmployeeRequest[]; pagination: { page: number; limit: number; totalCount: number; totalPages: number } }>(
+  return apiRequestPaginated<EmployeeRequest>(
     `/employee-requests${query ? `?${query}` : ''}`
   );
 }

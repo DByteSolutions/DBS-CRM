@@ -45,6 +45,10 @@ export function sanitizeCsvCell(value: unknown): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+function isMongoDuplicateKeyError(error: unknown): error is { code: number } {
+  return Boolean(error && typeof error === 'object' && 'code' in error && error.code === 11000);
+}
+
 export interface LineItemInput {
   description: string;
   hsnSacCode?: string;
@@ -864,23 +868,37 @@ export async function recordPayment(
   const paymentNumber = await nextSequenceNumber('payment', 'DBS-PAY');
   const actorEmpId = getActorEmpObjectId(actor);
 
-  const payment = await PaymentModel.create({
-    paymentNumber,
-    paymentReference: body.paymentReference?.trim() || undefined,
-    invoiceId: inv._id,
-    clientId: inv.clientId,
-    currency: 'INR',
-    amountPaise: body.amountPaise,
-    paymentMethod: body.paymentMethod,
-    paymentDate: body.paymentDate,
-    recordedByEmployeeId: actorEmpId,
-    verificationStatus: canVerify ? 'Verified' : 'Pending Verification',
-    verifiedByEmployeeId: canVerify ? actorEmpId : null,
-    verifiedAt: canVerify ? new Date() : null,
-    idempotencyKey: body.idempotencyKey || undefined,
-    isReversed: false,
-    notes: body.notes,
-  });
+  let payment;
+  try {
+    payment = await PaymentModel.create({
+      paymentNumber,
+      paymentReference: body.paymentReference?.trim() || undefined,
+      invoiceId: inv._id,
+      clientId: inv.clientId,
+      currency: 'INR',
+      amountPaise: body.amountPaise,
+      paymentMethod: body.paymentMethod,
+      paymentDate: body.paymentDate,
+      recordedByEmployeeId: actorEmpId,
+      verificationStatus: canVerify ? 'Verified' : 'Pending Verification',
+      verifiedByEmployeeId: canVerify ? actorEmpId : null,
+      verifiedAt: canVerify ? new Date() : null,
+      idempotencyKey: body.idempotencyKey || undefined,
+      isReversed: false,
+      notes: body.notes,
+    });
+  } catch (error) {
+    if (!isMongoDuplicateKeyError(error)) throw error;
+
+    // A concurrent retry with the same key may win the unique index between
+    // the replay lookup above and the insert. Return that persisted payment.
+    if (body.idempotencyKey) {
+      const existingIdem = await PaymentModel.findOne({ idempotencyKey: body.idempotencyKey }).lean();
+      if (existingIdem) return { payment: existingIdem, idempotentReplay: true };
+    }
+
+    throw new ConflictError('A payment with this reference or request key already exists.');
+  }
 
   if (canVerify) {
     const updatedInv = await InvoiceModel.findOneAndUpdate(

@@ -37,6 +37,7 @@ export const CRM_INDEX_MANIFEST: readonly IndexManifestEntry[] = [
   { collection: 'candidates', indexName: 'uniq_active_candidate_code', keys: { candidateCode: 1 }, unique: true, partialFilter: 'isDeleted: false', querySupported: 'Candidate lookup', businessRule: 'Unique active candidate code' },
   { collection: 'invoices', indexName: 'uniq_invoice_number', keys: { invoiceNumber: 1 }, unique: true, querySupported: 'Invoice lookup & audit', businessRule: 'Permanent non-reuse of issued invoice numbers' },
   { collection: 'payments', indexName: 'uniq_payment_number', keys: { paymentNumber: 1 }, unique: true, querySupported: 'Payment code lookup', businessRule: 'Every payment has a unique PAY number' },
+  { collection: 'payments', indexName: 'uniq_payment_idempotency_key', keys: { idempotencyKey: 1 }, unique: true, partialFilter: 'idempotencyKey exists string', querySupported: 'Payment request replay protection', businessRule: 'A payment idempotency key can create at most one payment' },
   { collection: 'payments', indexName: 'uniq_active_payment_reference', keys: { paymentReference: 1 }, unique: true, partialFilter: 'paymentReference exists string, isReversed: false', querySupported: 'Optional bank/UTR idempotency check', businessRule: 'Deduplicates active external payment references while allowing null/cash payments' },
   { collection: 'counters', indexName: 'uniq_counter_key', keys: { key: 1 }, unique: true, querySupported: 'Atomic sequence allocation', businessRule: 'Unique counter key per sequence' },
 ] as const;

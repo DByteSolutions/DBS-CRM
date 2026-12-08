@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -162,13 +163,6 @@ export default function AdminAccountsPage() {
     }, 350);
     return () => clearTimeout(timer);
   }, [searchInput]);
-
-  useEffect(() => {
-    if (!openMenuId) return;
-    const handleClickOutside = () => setOpenMenuId(null);
-    document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
-  }, [openMenuId]);
 
   const allVisibleSelected = accounts.length > 0 && accounts.every((a) => selectedIds.has(a.id));
 
@@ -714,13 +708,19 @@ export default function AdminAccountsPage() {
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         <div className="relative">
                           <button
+                            data-action-dropdown-trigger
+                            aria-expanded={openMenuId === account.id}
+                            aria-label="More actions"
                             onClick={() => setOpenMenuId(openMenuId === account.id ? null : account.id)}
                             className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
                           >
                             <MoreHorizontal className="h-4 w-4 text-slate-500" />
                           </button>
                           {openMenuId === account.id && (
-                            <div className="absolute right-0 top-9 z-20 w-48 rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-800">
+                            <ActionDropdownPanel
+                              onDismiss={() => setOpenMenuId(null)}
+                              className="w-48 rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-800"
+                            >
                               <button
                                 onClick={() => { void openDetail(account); setOpenMenuId(null); }}
                                 className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700"
@@ -754,7 +754,7 @@ export default function AdminAccountsPage() {
                               >
                                 {account.status === 'DEACTIVATED' ? 'Reactivate' : account.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
                               </button>
-                            </div>
+                            </ActionDropdownPanel>
                           )}
                         </div>
                       </TableCell>

@@ -27,6 +27,7 @@ import {
   Team,
 } from '@/types/team';
 import { Pagination } from '@/components/ui/Pagination';
+import { ActionDropdown } from '@/components/ui/ActionDropdown';
 
 interface EmployeeDirectoryProps {
   employees: Employee[];
@@ -312,8 +313,9 @@ export function EmployeeDirectory({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-              {paginatedEmployees.map((emp) => {
+              {paginatedEmployees.map((emp, index) => {
                 const empTeams = getTeamNames(emp.teamIds);
+                const isLastThreeRows = index >= paginatedEmployees.length - 3;
 
                 return (
                   <tr
@@ -412,23 +414,26 @@ export function EmployeeDirectory({
                     </td>
 
                     {/* Actions */}
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Link
-                          href={`/team/${emp.id}`}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                          title="View Profile"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </Link>
-                        <Link
-                          href={`/chat?recipient=${emp.id}`}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                          title="Message in Internal Chat"
-                        >
-                          <MessageSquare className="w-4 h-4" />
-                        </Link>
-                      </div>
+                    <td className="py-3.5 px-4 text-right align-top">
+                      <ActionDropdown
+                        items={[
+                          {
+                            label: 'View Profile',
+                            icon: <Eye className="w-4 h-4" />,
+                            onClick: () => {
+                              window.location.href = `/team/${emp.id}`;
+                            },
+                          },
+                          {
+                            label: 'Message',
+                            icon: <MessageSquare className="w-4 h-4" />,
+                            onClick: () => {
+                              window.location.href = `/chat?recipient=${emp.id}`;
+                            },
+                          },
+                        ]}
+                        forceUpwards={isLastThreeRows}
+                      />
                     </td>
                   </tr>
                 );

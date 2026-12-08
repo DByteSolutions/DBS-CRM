@@ -1,0 +1,2 @@
+{"id":"A09","description":"Client, won opportunity, project and quotation retain cross-module references","status":"PASS","evidence":{"client":"6b17bbec852cab47778cf164","deal":"6b17bbec852cab47778cf167","project":"6b17bbec852cab47778cf172","quotation":"6b17bbec852cab47778cf176"}}
+{"id":"A10","description":"Assign, reschedule, complete and reopen a synthetic task","status":"PASS","evidence":{"task":"6b17bbec852cab47778cf17b","finalStatus":"To Do","assignedAndRescheduled":true}}

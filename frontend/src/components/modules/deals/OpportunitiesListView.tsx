@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { ExportDropdown } from '@/components/ui/ExportDropdown';
-import { useDismissable } from '@/hooks/useDismissable';
 import { ExportFormat, exportCsvTextAsFormat } from '@/lib/exportUtils';
 import {
   TrendingUp,
@@ -266,9 +266,6 @@ export function OpportunitiesListView() {
 
   // Action Menu Popover
   const [openActionId, setOpenActionId] = useState<string | null>(null);
-  const activeActionMenuRef = useRef<HTMLDivElement>(null);
-  const closeActionMenu = useCallback(() => setOpenActionId(null), []);
-  useDismissable(Boolean(openActionId), closeActionMenu, activeActionMenuRef);
 
   // Sorting
   const [sortField, setSortField] = useState<string>('createdAt');
@@ -1136,10 +1133,12 @@ export function OpportunitiesListView() {
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div
-                            ref={openActionId === deal._id ? activeActionMenuRef : undefined}
                             className="relative inline-block"
                           >
                             <button
+                              data-action-dropdown-trigger
+                              aria-expanded={openActionId === deal._id}
+                              aria-label="More actions"
                               type="button"
                               onClick={() =>
                                 setOpenActionId(openActionId === deal._id ? null : deal._id)
@@ -1150,7 +1149,10 @@ export function OpportunitiesListView() {
                             </button>
 
                             {openActionId === deal._id && (
-                              <div className="absolute right-0 mt-1 w-36 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-30 text-left text-xs animate-in fade-in zoom-in-95 duration-150">
+                              <ActionDropdownPanel
+                                onDismiss={() => setOpenActionId(null)}
+                                className="w-36 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 text-left text-xs animate-in fade-in zoom-in-95 duration-150"
+                              >
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1205,7 +1207,7 @@ export function OpportunitiesListView() {
                                   </button>
                                 </>
                               )}
-                            </div>
+                            </ActionDropdownPanel>
                           )}
                           </div>
                         </td>

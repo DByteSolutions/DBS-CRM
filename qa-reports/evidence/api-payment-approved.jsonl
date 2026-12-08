@@ -1,0 +1,1 @@
+{"id":"A06","description":"Synthetic INR invoice issue and partial/full payments persist","status":"PASS","evidence":{"invoice":"6b17bb9f852cab47778cf15f","currency":"INR","invoiceTotalPaise":118000,"balanceAfterPartial":83000,"finalBalance":0}}

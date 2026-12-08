@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Users,
@@ -50,7 +51,6 @@ export function TeamWorkloadView({
   const [minUtilization, setMinUtilization] = useState<number>(0);
   const [overallocatedOnly, setOverallocatedOnly] = useState<boolean>(false);
 
-  const moreActionsRef = useRef<HTMLDivElement | null>(null);
   const advancedFiltersRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -66,9 +66,6 @@ export function TeamWorkloadView({
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (moreActionsRef.current && !moreActionsRef.current.contains(event.target as Node)) {
-        setIsMoreActionsOpen(false);
-      }
       if (advancedFiltersRef.current && !advancedFiltersRef.current.contains(event.target as Node)) {
         setIsAdvancedFiltersOpen(false);
       }
@@ -181,8 +178,10 @@ export function TeamWorkloadView({
 
           <ExportDropdown onExport={handleExportReport} />
 
-          <div className="relative" ref={moreActionsRef}>
+          <div className="relative">
             <button
+              data-action-dropdown-trigger
+              aria-expanded={isMoreActionsOpen}
               onClick={() => setIsMoreActionsOpen((prev) => !prev)}
               className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-sm transition-colors"
             >
@@ -190,7 +189,10 @@ export function TeamWorkloadView({
               <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
             </button>
             {isMoreActionsOpen && (
-              <div className="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-20">
+              <ActionDropdownPanel
+                onDismiss={() => setIsMoreActionsOpen(false)}
+                className="w-48 bg-white border border-slate-200 rounded-lg shadow-lg py-1"
+              >
                 <button
                   onClick={() => {
                     setReloadKey((prev) => prev + 1);
@@ -227,7 +229,7 @@ export function TeamWorkloadView({
                 >
                   View Kanban Board
                 </button>
-              </div>
+              </ActionDropdownPanel>
             )}
           </div>
         </div>
@@ -574,6 +576,8 @@ export function TeamWorkloadView({
                     {/* Actions */}
                     <td className="py-3 px-2 text-center relative">
                       <button
+                        data-action-dropdown-trigger
+                        aria-expanded={openMemberMenuId === m.id}
                         onClick={() =>
                           setOpenMemberMenuId((prev) => (prev === m.id ? null : m.id))
                         }
@@ -582,7 +586,10 @@ export function TeamWorkloadView({
                         •••
                       </button>
                       {openMemberMenuId === m.id && (
-                        <div className="absolute right-2 mt-1 w-44 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-20 text-left">
+                        <ActionDropdownPanel
+                          onDismiss={() => setOpenMemberMenuId(null)}
+                          className="w-44 bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-left"
+                        >
                           <button
                             onClick={() => {
                               onOpenAssignModal?.();
@@ -601,7 +608,7 @@ export function TeamWorkloadView({
                           >
                             View Tasks in Kanban
                           </button>
-                        </div>
+                        </ActionDropdownPanel>
                       )}
                     </td>
                   </tr>

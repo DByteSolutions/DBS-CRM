@@ -22,7 +22,7 @@ import {
   EmployeeDirectoryRecord,
   fetchEmployeeDirectory,
 } from '@/lib/accountsApi';
-import { apiRequest } from '@/lib/apiClient';
+import { fetchTeams } from '@/lib/teamsApi';
 
 const DEPARTMENTS: Array<CreateCanonicalEmployeeInput['department']> = [
   'Development',
@@ -126,14 +126,10 @@ export function CreateEmployeeModal({
     setCreatedEmployee(null);
 
     Promise.all([
-      apiRequest<{ items?: Array<{ _id: string; name: string }>; teams?: Array<{ _id: string; name: string }> }>(
-        '/teams?limit=100',
-        { method: 'GET' }
-      ).catch(() => ({ items: [], teams: [] })),
+      fetchTeams({ limit: 100 }).catch(() => ({ items: [] })),
       fetchEmployeeDirectory({ limit: 100 }).catch(() => ({ items: [] })),
     ]).then(([teamRes, empRes]) => {
-      const tList = (teamRes as any)?.items || (teamRes as any)?.teams || [];
-      setTeams(Array.isArray(tList) ? tList : []);
+      setTeams(teamRes.items);
       setManagers(empRes.items || []);
     });
   }, [open]);

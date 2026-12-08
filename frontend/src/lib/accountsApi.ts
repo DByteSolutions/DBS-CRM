@@ -1,5 +1,5 @@
 import { PaginationMeta, UserRole } from '@dream-byte/shared';
-import { apiRequest } from './apiClient';
+import { apiRequest, apiRequestPaginated } from './apiClient';
 
 export interface EmployeeDirectoryRecord {
   id: string;
@@ -119,8 +119,10 @@ export async function fetchEmployeeDirectory(params?: {
   if (params?.sortOrder) qs.set('sortOrder', params.sortOrder);
   const query = qs.toString();
 
-  const res = await fetchPaginatedEmployees(query ? `/employees?${query}` : '/employees');
-  return res;
+  return apiRequestPaginated<EmployeeDirectoryRecord>(
+    query ? `/employees?${query}` : '/employees',
+    { skipUnauthorizedHook: true }
+  );
 }
 
 export async function fetchEmployeeDirectorySummary(): Promise<EmployeeDirectorySummary> {
@@ -172,27 +174,6 @@ export async function bulkUpdateEmployeeTeam(payload: {
   );
 }
 
-async function fetchPaginatedEmployees(
-  path: string
-): Promise<{ items: EmployeeDirectoryRecord[]; pagination: PaginationMeta }> {
-  const baseUrl = (
-    process.env.NEXT_PUBLIC_API_URL?.trim() || 'http://localhost:5000/api/v1'
-  ).replace(/\/+$/, '');
-  const response = await fetch(`${baseUrl}${path}`, {
-    method: 'GET',
-    credentials: 'include',
-    headers: { Accept: 'application/json', 'X-DBS-Client': 'CRM' },
-  });
-  const json = await response.json();
-  if (!response.ok || !json.success) {
-    throw new Error(json.message || 'Failed to load employee directory.');
-  }
-  return {
-    items: json.data.items as EmployeeDirectoryRecord[],
-    pagination: json.data.pagination as PaginationMeta,
-  };
-}
-
 export interface CreateCanonicalEmployeeInput {
   fullName: string;
   workEmail: string;
@@ -239,7 +220,7 @@ export async function fetchAdminAccounts(params?: {
   const query = qs.toString();
 
   const baseUrl = (
-    process.env.NEXT_PUBLIC_API_URL?.trim() || 'http://localhost:5000/api/v1'
+    process.env.NEXT_PUBLIC_API_URL?.trim() || 'http://localhost:5001/api/v1'
   ).replace(/\/+$/, '');
   const response = await fetch(
     `${baseUrl}${query ? `/admin/accounts?${query}` : '/admin/accounts'}`,

@@ -4,6 +4,7 @@
  */
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const YEAR_MONTH_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
 const TIME_HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /**
@@ -60,9 +61,21 @@ export const POSITIVE_PAISE_VALIDATOR = {
   message: 'Monetary amount must be a positive safe integer in paise.',
 };
 
+/**
+ * Validates canonical YYYY-MM month string.
+ */
+export function isValidYearMonth(value: unknown): value is string {
+  return typeof value === 'string' && YEAR_MONTH_REGEX.test(value);
+}
+
 export const ISO_DATE_VALIDATOR = {
   validator: isValidISODate,
   message: 'Date must be a valid YYYY-MM-DD calendar date.',
+};
+
+export const YEAR_MONTH_VALIDATOR = {
+  validator: isValidYearMonth,
+  message: 'Period must be a valid YYYY-MM month.',
 };
 
 export const TIME_HHMM_VALIDATOR = {

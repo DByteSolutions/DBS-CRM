@@ -18,6 +18,7 @@ import { Project, ProjectHealth, ProjectStatus } from '@/types/projects';
 import { useProjects } from '@/context/ProjectContext';
 import { formatDisplayDate } from '@/lib/taskSelectors';
 import { formatINR } from '@/lib/currency';
+import { ActionDropdown } from '@/components/ui/ActionDropdown';
 
 interface ProjectListViewProps {
   projects: Project[];
@@ -106,9 +107,10 @@ export function ProjectListView({ projects }: ProjectListViewProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {projects.map((project) => {
+            {projects.map((project, index) => {
               const healthMeta = getHealthBadge(project.health);
               const HealthIcon = healthMeta.icon;
+              const isLastThreeRows = index >= projects.length - 3;
 
               return (
                 <tr
@@ -221,14 +223,19 @@ export function ProjectListView({ projects }: ProjectListViewProps) {
                   )}
 
                   {/* Actions */}
-                  <td className="py-3 px-3.5 whitespace-nowrap text-right">
-                    <Link
-                      href={`/projects/${project.id}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition-colors"
-                    >
-                      <span>View</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </Link>
+                  <td className="py-3 px-3.5 whitespace-nowrap text-right align-top">
+                    <ActionDropdown
+                      items={[
+                        {
+                          label: 'View Details',
+                          icon: <ArrowRight className="w-4 h-4" />,
+                          onClick: () => {
+                            window.location.href = `/projects/${project.id}`;
+                          },
+                        },
+                      ]}
+                      forceUpwards={isLastThreeRows}
+                    />
                   </td>
                 </tr>
               );

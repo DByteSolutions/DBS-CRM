@@ -21,6 +21,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Pagination } from '@/components/ui/Pagination';
+import { ActionDropdown } from '@/components/ui/ActionDropdown';
 import { formatINR } from '@/lib/currency';
 import { useRolePreview } from '@/context/RolePreviewContext';
 
@@ -175,10 +176,12 @@ export function ProspectTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {paginatedProspects.map((p) => {
+              {paginatedProspects.map((p, index) => {
                 const isConverted = p.verificationStatus === 'Converted to Lead' && p.convertedLeadId;
                 const isEligibleToConvert = p.verificationStatus === 'Verified' && !isConverted;
                 const hasDuplicates = Boolean(p.potentialDuplicates && p.potentialDuplicates.length > 0);
+                // Force upwards for last 3 rows of the current page
+                const isLastThreeRows = index >= paginatedProspects.length - 3;
 
                 return (
                   <tr key={p.id} className="hover:bg-slate-50/80 transition-colors group">
@@ -300,67 +303,55 @@ export function ProspectTable({
                     </td>
 
                     {/* Actions */}
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        {/* 1-Click Convert to Lead if verified */}
-                        {isEligibleToConvert && canConvert && (
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => onOpenConvert(p)}
-                            className="h-7 px-2 text-[11px] font-bold gap-1 shadow-xs bg-gradient-to-r from-purple-600 to-indigo-600"
-                            title="Convert into active Sales Lead"
-                          >
-                            <ArrowRightCircle className="w-3.5 h-3.5" />
-                            <span>Convert</span>
-                          </Button>
-                        )}
-
-                        {/* View Lead if already converted */}
-                        {isConverted && (
-                          <Link
-                            href={`/leads/${p.convertedLeadId}`}
-                            className="h-7 px-2 text-[11px] font-bold rounded-lg border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 inline-flex items-center gap-1 transition-colors"
-                            title="Open converted sales lead"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                            <span>Lead</span>
-                          </Link>
-                        )}
-
-                        {/* Verify Record Action */}
-                        {!isConverted && canVerify && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => onOpenVerify(p)}
-                            className="h-7 px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 gap-1"
-                            title="Review and update verification status"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Verify</span>
-                          </Button>
-                        )}
-
-                        {/* View Profile */}
-                        <Link
-                          href={`/data-collection/${p.id}`}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-navy-900 hover:bg-slate-100 transition-colors"
-                          title="View Full Profile"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </Link>
-
-                        {/* Edit Prospect */}
-                        <button
-                          type="button"
-                          onClick={() => onOpenEdit(p)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-navy-900 hover:bg-slate-100 transition-colors"
-                          title="Edit Details"
-                        >
-                          <Edit className="w-4 h-4" />
-                        </button>
-                      </div>
+                    <td className="py-3.5 px-4 text-right align-top">
+                      <ActionDropdown
+                        items={[
+                          {
+                            label: 'View Details',
+                            icon: <Eye className="w-4 h-4" />,
+                            onClick: () => {
+                              // Navigate to prospect detail page
+                              window.location.href = `/data-collection/${p.id}`;
+                            },
+                          },
+                          {
+                            label: 'Edit Prospect',
+                            icon: <Edit className="w-4 h-4" />,
+                            onClick: () => onOpenEdit(p),
+                          },
+                          ...(isEligibleToConvert && canConvert
+                            ? [
+                                {
+                                  label: 'Convert to Lead',
+                                  icon: <ArrowRightCircle className="w-4 h-4" />,
+                                  onClick: () => onOpenConvert(p),
+                                },
+                              ]
+                            : []),
+                          ...(isConverted
+                            ? [
+                                {
+                                  label: 'View Lead',
+                                  icon: <ExternalLink className="w-4 h-4" />,
+                                  onClick: () => {
+                                    // Navigate to lead detail page
+                                    window.location.href = `/leads/${p.convertedLeadId}`;
+                                  },
+                                },
+                              ]
+                            : []),
+                          ...(!isConverted && canVerify
+                            ? [
+                                {
+                                  label: 'Verify Record',
+                                  icon: <CheckCircle2 className="w-4 h-4" />,
+                                  onClick: () => onOpenVerify(p),
+                                },
+                              ]
+                            : []),
+                        ]}
+                        forceUpwards={isLastThreeRows}
+                      />
                     </td>
                   </tr>
                 );
@@ -372,9 +363,10 @@ export function ProspectTable({
 
       {/* Mobile Stacked Card View (< lg screens) */}
       <div className="lg:hidden space-y-3">
-        {paginatedProspects.map((p) => {
+        {paginatedProspects.map((p, index) => {
           const isConverted = p.verificationStatus === 'Converted to Lead' && p.convertedLeadId;
           const isEligibleToConvert = p.verificationStatus === 'Verified' && !isConverted;
+          const isLastThreeRows = index >= paginatedProspects.length - 3;
 
           return (
             <div
@@ -421,7 +413,7 @@ export function ProspectTable({
               </div>
 
               {/* Mobile Actions */}
-              <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
+              <div className="flex items-center justify-between pt-1 border-t border-slate-100">
                 {isEligibleToConvert && canConvert && (
                   <Button
                     variant="primary"
@@ -444,34 +436,52 @@ export function ProspectTable({
                   </Link>
                 )}
 
-                {!isConverted && canVerify && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onOpenVerify(p)}
-                    className="flex-1 text-xs font-semibold gap-1.5 justify-center py-2"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Verify</span>
-                  </Button>
-                )}
-
-                <Link
-                  href={`/data-collection/${p.id}`}
-                  className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 transition-colors"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>View</span>
-                </Link>
-
-                <button
-                  type="button"
-                  onClick={() => onOpenEdit(p)}
-                  className="p-2 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition-colors"
-                  title="Edit Prospect"
-                >
-                  <Edit className="w-4 h-4" />
-                </button>
+                <ActionDropdown
+                  items={[
+                    {
+                      label: 'View Details',
+                      icon: <Eye className="w-4 h-4" />,
+                      onClick: () => {
+                        window.location.href = `/data-collection/${p.id}`;
+                      },
+                    },
+                    {
+                      label: 'Edit Prospect',
+                      icon: <Edit className="w-4 h-4" />,
+                      onClick: () => onOpenEdit(p),
+                    },
+                    ...(isEligibleToConvert && canConvert
+                      ? [
+                          {
+                            label: 'Convert to Lead',
+                            icon: <ArrowRightCircle className="w-4 h-4" />,
+                            onClick: () => onOpenConvert(p),
+                          },
+                        ]
+                      : []),
+                    ...(isConverted
+                      ? [
+                          {
+                            label: 'View Lead',
+                            icon: <ExternalLink className="w-4 h-4" />,
+                            onClick: () => {
+                              window.location.href = `/leads/${p.convertedLeadId}`;
+                            },
+                          },
+                        ]
+                      : []),
+                    ...(!isConverted && canVerify
+                      ? [
+                          {
+                            label: 'Verify Record',
+                            icon: <CheckCircle2 className="w-4 h-4" />,
+                            onClick: () => onOpenVerify(p),
+                          },
+                        ]
+                      : []),
+                  ]}
+                  forceUpwards={isLastThreeRows}
+                />
               </div>
             </div>
           );

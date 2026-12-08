@@ -5,6 +5,8 @@ import { useEffect, RefObject } from 'react';
 export interface UseDismissableOptions {
   /** Optional ref to return keyboard focus to when dismissed via Escape. */
   returnFocusRef?: RefObject<HTMLElement | null>;
+  /** Handle Escape before an enclosing dialog can consume it. */
+  captureEscape?: boolean;
 }
 
 /**
@@ -21,7 +23,7 @@ export function useDismissable(
   refs: RefObject<HTMLElement | null> | Array<RefObject<HTMLElement | null>>,
   options?: UseDismissableOptions
 ): void {
-  const returnFocusRef = options?.returnFocusRef;
+  const { returnFocusRef, captureEscape = false } = options ?? {};
 
   useEffect(() => {
     if (!isOpen) return;
@@ -29,9 +31,8 @@ export function useDismissable(
     const refList = Array.isArray(refs) ? refs : [refs];
 
     const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      const isInside = refList.some((ref) => ref.current && ref.current.contains(target));
+      const path = event.composedPath();
+      const isInside = refList.some((ref) => ref.current && path.includes(ref.current));
       if (!isInside) {
         onClose();
       }
@@ -41,16 +42,16 @@ export function useDismissable(
       if (event.key === 'Escape') {
         event.stopPropagation();
         onClose();
-        returnFocusRef?.current?.focus();
+        returnFocusRef?.current?.focus({ preventScroll: true });
       }
     };
 
     document.addEventListener('pointerdown', handlePointerDown, true);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keydown', handleKeyDown, captureEscape);
 
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown, true);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown, captureEscape);
     };
-  }, [isOpen, onClose, refs, returnFocusRef]);
+  }, [isOpen, onClose, refs, returnFocusRef, captureEscape]);
 }

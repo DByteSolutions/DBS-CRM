@@ -21,6 +21,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Pagination } from '@/components/ui/Pagination';
+import { ActionDropdown } from '@/components/ui/ActionDropdown';
 import { formatINR } from '@/lib/currency';
 import { useRolePreview } from '@/context/RolePreviewContext';
 
@@ -214,7 +215,7 @@ export function LeadTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {paginatedLeads.map((lead) => (
+              {paginatedLeads.map((lead, index) => (
                 <tr
                   key={lead.id}
                   className="hover:bg-slate-50/80 transition-colors group"
@@ -342,51 +343,39 @@ export function LeadTable({
                   </td>
 
                   {/* Actions */}
-                  <td className="py-3.5 px-4 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      {/* Add Daily Update (Primary Action) */}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onOpenDailyUpdate(lead)}
-                        className="h-7 px-2 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300 gap-1"
-                        title="Log call or update on this lead"
-                      >
-                        <MessageSquarePlus className="w-3.5 h-3.5 text-indigo-600" />
-                        <span>Update</span>
-                      </Button>
-
-                      {/* View Detail Link */}
-                      <Link
-                        href={`/leads/${lead.id}`}
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-navy-900 hover:bg-slate-100 transition-colors"
-                        title="View Full Profile"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </Link>
-
-                      {/* Edit Lead */}
-                      <button
-                        type="button"
-                        onClick={() => onOpenEdit(lead)}
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-navy-900 hover:bg-slate-100 transition-colors"
-                        title="Edit Lead Details"
-                      >
-                        <Edit className="w-4 h-4" />
-                      </button>
-
-                      {/* Reassign Lead (Authorized roles only) */}
-                      {canReassign && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenReassign(lead)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                          title="Reassign Representative"
-                        >
-                          <UserCheck className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
+                  <td className="py-3.5 px-4 text-right align-top">
+                    <ActionDropdown
+                      items={[
+                        {
+                          label: 'View Details',
+                          icon: <Eye className="w-4 h-4" />,
+                          onClick: () => {
+                            // Navigate to lead detail page
+                            window.location.href = `/leads/${lead.id}`;
+                          },
+                        },
+                        {
+                          label: 'Edit Lead',
+                          icon: <Edit className="w-4 h-4" />,
+                          onClick: () => onOpenEdit(lead),
+                        },
+                        {
+                          label: 'Add Daily Update',
+                          icon: <MessageSquarePlus className="w-4 h-4" />,
+                          onClick: () => onOpenDailyUpdate(lead),
+                        },
+                        ...(canReassign
+                          ? [
+                              {
+                                label: 'Reassign',
+                                icon: <UserCheck className="w-4 h-4" />,
+                                onClick: () => onOpenReassign(lead),
+                              },
+                            ]
+                          : []),
+                      ]}
+                      forceUpwards={index >= paginatedLeads.length - 3}
+                    />
                   </td>
                 </tr>
               ))}
@@ -397,7 +386,7 @@ export function LeadTable({
 
       {/* Mobile Stacked Card View (< lg screens) */}
       <div className="lg:hidden space-y-3">
-        {paginatedLeads.map((lead) => (
+        {paginatedLeads.map((lead, index) => (
           <div
             key={lead.id}
             className="bg-white p-4 rounded-xl border border-surface-border shadow-xs space-y-3"
@@ -466,7 +455,7 @@ export function LeadTable({
             </div>
 
             {/* Mobile Action Buttons */}
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex items-center justify-between pt-1">
               <Button
                 variant="primary"
                 size="sm"
@@ -477,22 +466,38 @@ export function LeadTable({
                 <span>+ Daily Update</span>
               </Button>
 
-              <Link
-                href={`/leads/${lead.id}`}
-                className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 transition-colors"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>View</span>
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => onOpenEdit(lead)}
-                className="p-2 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition-colors"
-                title="Edit Lead"
-              >
-                <Edit className="w-4 h-4" />
-              </button>
+              <ActionDropdown
+                items={[
+                  {
+                    label: 'View Details',
+                    icon: <Eye className="w-4 h-4" />,
+                    onClick: () => {
+                      // Navigate to lead detail page
+                      window.location.href = `/leads/${lead.id}`;
+                    },
+                  },
+                  {
+                    label: 'Edit Lead',
+                    icon: <Edit className="w-4 h-4" />,
+                    onClick: () => onOpenEdit(lead),
+                  },
+                  {
+                    label: 'Add Daily Update',
+                    icon: <MessageSquarePlus className="w-4 h-4" />,
+                    onClick: () => onOpenDailyUpdate(lead),
+                  },
+                  ...(canReassign
+                    ? [
+                        {
+                          label: 'Reassign',
+                          icon: <UserCheck className="w-4 h-4" />,
+                          onClick: () => onOpenReassign(lead),
+                        },
+                      ]
+                    : []),
+                ]}
+                forceUpwards={index >= paginatedLeads.length - 3}
+              />
             </div>
           </div>
         ))}

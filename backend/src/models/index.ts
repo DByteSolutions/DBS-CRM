@@ -9,6 +9,7 @@ export * from './recruitment/index.js';
 export * from './finance/index.js';
 export * from './analytics/index.js';
 export * from './events/outbox.model.js';
+export * from './payroll/index.js';
 
 import { UserModel, EmployeeModel, TeamModel, TeamMembershipModel } from './identity/index.js';
 import {
@@ -26,6 +27,13 @@ import {
   AttendanceRecordModel,
   AttendanceCorrectionModel,
 } from './hr/index.js';
+import {
+  SalaryStructureModel,
+  PayrollPolicyModel,
+  PayrollRunModel,
+  EmployeePayrollEntryModel,
+  PayrollAuditLogModel,
+} from './payroll/index.js';
 import {
   ProspectModel,
   CollectionFormModel,
@@ -111,4 +119,9 @@ export const ALL_CRM_MODELS = [
   InvoiceModel,
   PaymentModel,
   ReportingSnapshotModel,
+  SalaryStructureModel,
+  PayrollPolicyModel,
+  PayrollRunModel,
+  EmployeePayrollEntryModel,
+  PayrollAuditLogModel,
 ] as const;

@@ -1,0 +1,44 @@
+{"network":"/api/v1/auth/me","status":401}
+{"id":"B01","description":"Anonymous protected route redirects to login","status":"PASS","evidence":"Redirected from /projects"}
+{"network":"/api/v1/auth/login","status":401}
+{"id":"B02","description":"Incorrect password is rejected in the browser","status":"PASS","evidence":"HTTP 401 and stayed on sign-in"}
+{"network":"/api/v1/auth/me","status":401}
+{"id":"B03","description":"Employee login succeeds and session persists across refresh","status":"PASS","evidence":{"landing":"/dashboard","sessionAfterRefresh":200}}
+{"id":"B04","description":"Employee cannot open Admin Roles directly","status":"PASS","evidence":"/dashboard"}
+{"network":"/api/v1/auth/me","status":401}
+{"id":"B05","description":"Employee logout invalidates browser access","status":"PASS","evidence":"Logout REST request succeeded and protected page redirected"}
+{"network":"/api/v1/auth/me","status":401}
+{"network":"/api/v1/auth/login","status":403}
+{"id":"B06","description":"Super Admin signs in through the browser MFA challenge","status":"PASS","evidence":{"status":200,"role":"SUPER_ADMIN"}}
+{"id":"B07","description":"Team rows load and search changes the rendered result","status":"PASS","evidence":"Populated rows changed to a filtered empty state"}
+{"id":"B08","description":"Employee directory renders after refresh","status":"PASS","evidence":{"http":200,"path":"/admin/employees","rows":10}}
+{"id":"B09","description":"Admin Employee Requests renders the named fixture","status":"PASS","evidence":{"http":200,"path":"/admin/requests","rows":1}}
+{"id":"B10","description":"Prospect dropdown opens first, middle and last with no table geometry change","status":"PASS","evidence":["down","down","up"]}
+{"id":"B11","description":"Live prospect Verify action persists and disappears after reload","status":"FAIL","error":"Timed out waiting for verification HTTP 200","at":"/data-collection"}
+{"id":"B12","description":"/dashboard route and expected API smoke","status":"PASS","evidence":{"http":200,"path":"/dashboard","rows":0}}
+{"id":"B13","description":"/leads route and expected API smoke","status":"FAIL","error":"Timed out waiting for /api/v1/leads HTTP 200","at":"/leads"}
+{"id":"B14","description":"/clients route and expected API smoke","status":"PASS","evidence":{"http":200,"path":"/clients","rows":10}}
+{"id":"B15","description":"/deals route and expected API smoke","status":"FAIL","error":"Timed out waiting for /api/v1/deals HTTP 200","at":"/deals"}
+{"id":"B16","description":"/projects route and expected API smoke","status":"FAIL","error":"Timed out waiting for /api/v1/projects HTTP 200","at":"/projects"}
+{"id":"B17","description":"/tasks route and expected API smoke","status":"PASS","evidence":{"http":200,"path":"/tasks","rows":1}}
+{"id":"B18","description":"/inquiries route and expected API smoke","status":"FAIL","error":"Timed out waiting for /api/v1/internal-inquiries HTTP 200","at":"/inquiries"}
+{"id":"B19","description":"/admin/attendance route and expected API smoke","status":"PASS","evidence":{"http":200,"path":"/admin/attendance","rows":10}}
+{"id":"B20","description":"/admin/resumes route and expected API smoke","status":"FAIL","error":"Timed out waiting for /api/v1/candidates HTTP 200","at":"/admin/resumes"}
+{"id":"B21","description":"/admin/documents route and expected API smoke","status":"PASS","evidence":{"http":200,"path":"/admin/documents","rows":0}}
+{"id":"B22","description":"/calendar route and expected API smoke","status":"PASS","evidence":{"http":200,"path":"/calendar","rows":1}}
+{"id":"B23","description":"/chat route and expected API smoke","status":"PASS","evidence":{"http":200,"path":"/chat","rows":0}}
+{"id":"B24","description":"/admin/quotations route and expected API smoke","status":"PASS","evidence":{"http":200,"path":"/admin/quotations","rows":0}}
+{"id":"B25","description":"/admin/invoices route and expected API smoke","status":"PASS","evidence":{"http":200,"path":"/admin/invoices","rows":3}}
+{"id":"B26","description":"/team/hierarchy browser route smoke","status":"PASS","evidence":{"http":200,"path":"/team/hierarchy","rows":0}}
+{"id":"B27","description":"/team/configuration browser route smoke","status":"FAIL","error":"Timed out waiting for /api/v1/teams HTTP 200","at":"/team/configuration"}
+{"id":"B28","description":"/team/work-schedules browser route smoke","status":"PASS","evidence":{"http":200,"path":"/team/work-schedules","rows":1}}
+{"id":"B29","description":"/reports browser route smoke","status":"PASS","evidence":{"http":200,"path":"/reports","rows":0}}
+{"id":"B30","description":"/admin/accounts browser route smoke","status":"PASS","evidence":{"http":200,"path":"/admin/accounts","rows":7}}
+{"id":"B31","description":"/admin/settings browser route smoke","status":"PASS","evidence":{"http":200,"path":"/admin/settings","rows":0}}
+{"id":"B32","description":"Finance overview displays the invoices returned by its API","status":"FAIL","error":"Timed out waiting for resolved invoices tab","at":"/admin/finance"}
+{"id":"B33-evidence","http":200,"records":0,"empty":true}
+{"id":"B33","description":"Finance overview displays the quotations returned by its API","status":"FAIL","error":"Quotations fixture missing","at":"/admin/finance"}
+{"network":"/api/v1/auth/me","status":401}
+{"id":"B34","description":"Employee sees the approved request after reload","status":"PASS","evidence":{"http":200,"path":"/requests","rows":1}}
+{"network":"/api/v1/auth/me","status":401}
+{"id":"B35","description":"Sidebar Log out button revokes access","status":"PASS","evidence":"Clicked sidebar Log out and protected page redirected to login"}

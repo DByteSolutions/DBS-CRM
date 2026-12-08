@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ExportDropdown } from '@/components/ui/ExportDropdown';
 import { Pagination } from '@/components/ui/Pagination';
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import { ExportFormat, exportCsvTextAsFormat, exportTabularData } from '@/lib/exportUtils';
 import {
   Search,
@@ -96,14 +97,13 @@ export function CollectedDataView({ onNavigateTab }: CollectedDataViewProps) {
 
   useEffect(() => {
     const handleGlobalClick = () => {
-      setActionMenuOpenId(null);
       setIsSortDropdownOpen(false);
     };
-    if (actionMenuOpenId || isSortDropdownOpen) {
+    if (isSortDropdownOpen) {
       document.addEventListener('click', handleGlobalClick);
       return () => document.removeEventListener('click', handleGlobalClick);
     }
-  }, [actionMenuOpenId, isSortDropdownOpen]);
+  }, [isSortDropdownOpen]);
 
   const sortOptions: Array<{ field: string; order: 'asc' | 'desc'; label: string }> = [
     { field: 'createdAt', order: 'desc', label: 'Recently Collected' },
@@ -488,7 +488,8 @@ export function CollectedDataView({ onNavigateTab }: CollectedDataViewProps) {
               <ExportDropdown
                 onExport={async (format: ExportFormat) => {
                   try {
-                    const res = await fetch('/api/v1/data-collection/prospects/export', {
+                    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api/v1';
+                    const res = await fetch(`${apiBase}/data-collection/prospects/export`, {
                       credentials: 'include',
                     });
                     if (res.ok) {
@@ -684,7 +685,10 @@ export function CollectedDataView({ onNavigateTab }: CollectedDataViewProps) {
                             >
                               <Edit className="w-3.5 h-3.5" />
                             </button>
+
                             <button
+                              data-action-dropdown-trigger
+                              aria-expanded={actionMenuOpenId === p._id}
                               type="button"
                               onClick={() =>
                                 setActionMenuOpenId((prev) => (prev === p._id ? null : p._id))
@@ -697,9 +701,9 @@ export function CollectedDataView({ onNavigateTab }: CollectedDataViewProps) {
 
                             {/* Dropdown Menu for 3 dots */}
                             {actionMenuOpenId === p._id && (
-                              <div
-                                onClick={(e) => e.stopPropagation()}
-                                className="absolute right-0 top-8 z-30 w-44 bg-white rounded-xl shadow-lg border border-slate-200 py-1 text-left text-xs animate-in fade-in-50 zoom-in-95 duration-100"
+                              <ActionDropdownPanel
+                                onDismiss={() => setActionMenuOpenId(null)}
+                                className="w-44 bg-white rounded-xl shadow-lg border border-slate-200 py-1 text-left text-xs animate-in fade-in-50 zoom-in-95 duration-100"
                               >
                                 <button
                                   type="button"
@@ -766,7 +770,7 @@ export function CollectedDataView({ onNavigateTab }: CollectedDataViewProps) {
                                     <span>Mark Unique</span>
                                   </button>
                                 )}
-                              </div>
+                              </ActionDropdownPanel>
                             )}
                           </div>
                         </td>

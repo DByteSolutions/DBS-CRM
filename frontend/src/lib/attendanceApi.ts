@@ -250,7 +250,7 @@ export async function fetchAttendanceCorrections(params?: {
   const query = qs.toString();
 
   const baseUrl = (
-    process.env.NEXT_PUBLIC_API_URL?.trim() || 'http://localhost:5000/api/v1'
+    process.env.NEXT_PUBLIC_API_URL?.trim() || 'http://localhost:5001/api/v1'
   ).replace(/\/+$/, '');
   const res = await fetch(`${baseUrl}${query ? `/attendance/corrections?${query}` : '/attendance/corrections'}`, {
     method: 'GET',

@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -128,13 +129,10 @@ export default function AdminQuotationsPage() {
 
   const advRef = useRef<HTMLDivElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
-  const rowMenuRef = useRef<HTMLDivElement>(null);
   const closeAdv = useCallback(() => setShowAdvFilters(false), []);
   const closeExport = useCallback(() => setShowExportMenu(false), []);
-  const closeRowMenu = useCallback(() => setOpenRowMenuId(null), []);
   useDismissable(showAdvFilters, closeAdv, advRef);
   useDismissable(showExportMenu, closeExport, exportRef);
-  useDismissable(Boolean(openRowMenuId), closeRowMenu, rowMenuRef);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -731,10 +729,12 @@ export default function AdminQuotationsPage() {
                       </td>
                       <td className="py-3 pr-4 pl-2 text-right relative">
                         <div
-                          ref={openRowMenuId === q.id ? rowMenuRef : undefined}
                           className="relative inline-block"
                         >
                           <button
+                            data-action-dropdown-trigger
+                            aria-expanded={openRowMenuId === q.id}
+                            aria-label="More actions"
                             type="button"
                             onClick={() => setOpenRowMenuId((p) => (p === q.id ? null : q.id))}
                             className="p-1.5 rounded-lg text-[#64718A] hover:bg-[#EAF0FF] cursor-pointer"
@@ -743,7 +743,10 @@ export default function AdminQuotationsPage() {
                           </button>
 
                           {openRowMenuId === q.id && (
-                            <div className="absolute right-0 mt-1 w-48 bg-white rounded-xl shadow-xl border border-[#E6E9F5] py-1.5 z-40 text-left text-xs">
+                            <ActionDropdownPanel
+                              onDismiss={() => setOpenRowMenuId(null)}
+                              className="w-48 bg-white rounded-xl shadow-xl border border-[#E6E9F5] py-1.5 text-left text-xs"
+                            >
                               <Link
                                 href={`/admin/quotations/${q.id}`}
                                 onClick={() => setOpenRowMenuId(null)}
@@ -854,7 +857,7 @@ export default function AdminQuotationsPage() {
                                     Convert to Invoice
                                   </button>
                                 )}
-                            </div>
+                            </ActionDropdownPanel>
                           )}
                         </div>
                       </td>

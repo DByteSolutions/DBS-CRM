@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useDismissable } from '@/hooks/useDismissable';
 import {
   Layers,
   ArrowLeft,
@@ -78,12 +78,6 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
   const [isLinkClientModalOpen, setIsLinkClientModalOpen] = useState(false);
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const [showActionsDropdown, setShowActionsDropdown] = useState(false);
-  const actionsDropdownRef = useRef<HTMLDivElement>(null);
-  const actionsTriggerRef = useRef<HTMLButtonElement>(null);
-  const closeActionsDropdown = useCallback(() => setShowActionsDropdown(false), []);
-  useDismissable(showActionsDropdown, closeActionsDropdown, actionsDropdownRef, {
-    returnFocusRef: actionsTriggerRef,
-  });
 
   // New Note state
   const [noteText, setNoteText] = useState('');
@@ -245,9 +239,11 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
 
-            <div ref={actionsDropdownRef} className="relative">
+            <div className="relative">
               <button
-                ref={actionsTriggerRef}
+                data-action-dropdown-trigger
+                aria-expanded={showActionsDropdown}
+                aria-label="More actions"
                 type="button"
                 onClick={() => setShowActionsDropdown(!showActionsDropdown)}
                 className="flex items-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition"
@@ -257,7 +253,10 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
               </button>
 
               {showActionsDropdown && (
-                <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-20 animate-in fade-in zoom-in-95 duration-150">
+                <ActionDropdownPanel
+                  onDismiss={() => setShowActionsDropdown(false)}
+                  className="w-56 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 animate-in fade-in zoom-in-95 duration-150"
+                >
                   {deal.status === 'Won' && !deal.clientId && (
                     <button
                       onClick={() => {
@@ -316,7 +315,7 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
                       <span>Mark as Lost</span>
                     </button>
                   )}
-                </div>
+                </ActionDropdownPanel>
               )}
             </div>
           </div>

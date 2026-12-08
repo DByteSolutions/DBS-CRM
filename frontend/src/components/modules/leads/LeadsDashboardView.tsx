@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -97,14 +98,11 @@ export function LeadsDashboardView() {
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [isAdvancedFilterOpen, setIsAdvancedFilterOpen] = useState(false);
 
-  const moreActionsRef = useRef<HTMLDivElement>(null);
-  const moreActionsBtnRef = useRef<HTMLButtonElement>(null);
   const myFiltersRef = useRef<HTMLDivElement>(null);
   const myFiltersBtnRef = useRef<HTMLButtonElement>(null);
   const sortMenuRef = useRef<HTMLDivElement>(null);
   const sortMenuBtnRef = useRef<HTMLButtonElement>(null);
 
-  const closeMoreActions = useCallback(() => setIsMoreActionsOpen(false), []);
   const closeMyFilters = useCallback(() => setIsMyFiltersOpen(false), []);
   const closeSortMenu = useCallback(() => setIsSortMenuOpen(false), []);
 
@@ -126,7 +124,6 @@ export function LeadsDashboardView() {
   const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
   const [isAddNoteOpen, setIsAddNoteOpen] = useState(false);
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
-  useDismissable(isMoreActionsOpen, closeMoreActions, moreActionsRef, { returnFocusRef: moreActionsBtnRef });
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isBulkStageOpen, setIsBulkStageOpen] = useState(false);
   const [isBulkAssignOpen, setIsBulkAssignOpen] = useState(false);
@@ -424,9 +421,10 @@ export function LeadsDashboardView() {
                 <span>Import</span>
               </button>
 
-              <div ref={moreActionsRef} className="relative">
+              <div className="relative">
                 <button
-                  ref={moreActionsBtnRef}
+                  data-action-dropdown-trigger
+                  aria-expanded={isMoreActionsOpen}
                   type="button"
                   onClick={() => setIsMoreActionsOpen((prev) => !prev)}
                   className={`px-3 py-2 text-xs font-semibold border rounded-xl shadow-2xs transition-colors flex items-center gap-1.5 focus:outline-none ${
@@ -441,7 +439,10 @@ export function LeadsDashboardView() {
                 </button>
 
                 {isMoreActionsOpen && (
-                    <div className="absolute right-0 top-full mt-2 w-60 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-2 z-40 divide-y divide-slate-100 text-xs animate-in fade-in zoom-in-95 duration-100">
+                    <ActionDropdownPanel
+                      onDismiss={() => setIsMoreActionsOpen(false)}
+                      className="w-60 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-2 divide-y divide-slate-100 text-xs animate-in fade-in zoom-in-95 duration-100"
+                    >
                       <div className="px-3.5 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                         Bulk Operations ({selectedRowIds.size} selected)
                       </div>
@@ -533,7 +534,7 @@ export function LeadsDashboardView() {
                           <span>Recalculate All Scores</span>
                         </button>
                       </div>
-                    </div>
+                    </ActionDropdownPanel>
                 )}
               </div>
             </div>

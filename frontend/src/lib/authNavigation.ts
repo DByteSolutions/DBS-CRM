@@ -92,12 +92,14 @@ export function canAccessRoute(
   primaryRole?: UserRole
 ): boolean {
   const requiredModule = getRequiredModuleForRoute(pathname);
-  // Allow access to self-service routes (/requests, /my-attendance, /inquiries) for all authenticated users
+  // Allow access to self-service routes (/requests, /my-attendance, /my-salary, /inquiries) for all authenticated users
   if (
     pathname === '/requests' ||
     pathname.startsWith('/requests/') ||
     pathname === '/my-attendance' ||
     pathname.startsWith('/my-attendance/') ||
+    pathname === '/my-salary' ||
+    pathname.startsWith('/my-salary/') ||
     pathname === '/inquiries' ||
     pathname.startsWith('/inquiries/')
   ) {

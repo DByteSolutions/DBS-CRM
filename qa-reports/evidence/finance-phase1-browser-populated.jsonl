@@ -1,0 +1,4 @@
+{"id":"B32-evidence","http":200,"records":5,"empty":false}
+{"id":"B32","description":"Finance overview displays the invoices returned by its API","status":"PASS","evidence":{"http":200,"records":5,"empty":false}}
+{"id":"B33-evidence","http":200,"records":1,"empty":false}
+{"id":"B33","description":"Finance overview displays the quotations returned by its API","status":"PASS","evidence":{"http":200,"records":1,"empty":false}}

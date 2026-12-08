@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   CalendarCheck,
@@ -269,18 +270,6 @@ function HistoryTable({
   onSelectRecord: (row: PersonalAttendanceHistoryRow) => void;
 }) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!openMenuId) return;
-    const h = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpenMenuId(null);
-      }
-    };
-    document.addEventListener('mousedown', h);
-    return () => document.removeEventListener('mousedown', h);
-  }, [openMenuId]);
 
   if (loading) {
     return (
@@ -318,7 +307,7 @@ function HistoryTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {items.map((row, idx) => {
+          {items.map((row) => {
             const fin = FINALIZATION_BADGE[row.finalizationState] ?? FINALIZATION_BADGE.PROVISIONAL;
             const att = ATTENDANCE_BADGE[row.status] ?? { bg: 'bg-slate-100', text: 'text-slate-600' };
             const isHighlighted = row.attendanceDate === selectedDate;
@@ -368,8 +357,10 @@ function HistoryTable({
                   </span>
                 </td>
                 <td className="px-3 py-3 pr-5">
-                  <div className="relative" ref={openMenuId === row.id ? menuRef : undefined}>
+                  <div className="relative">
                     <button
+                      data-action-dropdown-trigger
+                      aria-expanded={openMenuId === row.id}
                       type="button"
                       onClick={() => setOpenMenuId(openMenuId === row.id ? null : row.id)}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
@@ -378,11 +369,9 @@ function HistoryTable({
                       <MoreVertical className="w-4 h-4" />
                     </button>
                     {openMenuId === row.id && (
-                      <div
-                        className={cn(
-                          'absolute right-0 z-30 w-52 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1',
-                          idx >= items.length - 2 ? 'bottom-8' : 'top-8'
-                        )}
+                      <ActionDropdownPanel
+                        onDismiss={() => setOpenMenuId(null)}
+                        className="w-52 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1"
                       >
                         <button
                           type="button"
@@ -398,7 +387,7 @@ function HistoryTable({
                         >
                           <FileText className="w-3.5 h-3.5" /> Request Regularization
                         </Link>
-                      </div>
+                      </ActionDropdownPanel>
                     )}
                   </div>
                 </td>

@@ -1,4 +1,4 @@
-import { apiRequest, getApiBaseUrl } from './apiClient';
+import { apiRequest, apiRequestPaginated } from './apiClient';
 
 export interface TeamSummary {
   totalTeams: number;
@@ -154,26 +154,7 @@ export async function fetchTeams(params: QueryTeamsParams = {}): Promise<ListTea
   });
   const qs = query.toString();
 
-  // The list endpoint returns a paginated envelope with items and pagination in data
-  const baseUrl = getApiBaseUrl().replace(/\/+$/, '');
-  const response = await fetch(`${baseUrl}/teams${qs ? `?${qs}` : ''}`, {
-    method: 'GET',
-    credentials: 'include',
-    headers: { Accept: 'application/json', 'X-DBS-Client': 'CRM' },
-  });
-  const json = await response.json();
-  if (!response.ok || !json.success) {
-    throw new Error(json.message || 'Failed to load teams.');
-  }
-  return {
-    items: (json.data?.items ?? []) as TeamRecord[],
-    pagination: json.data?.pagination ?? {
-      page: params.page ?? 1,
-      limit: params.limit ?? 10,
-      totalCount: (json.data?.items ?? []).length,
-      totalPages: 1,
-    },
-  };
+  return apiRequestPaginated<TeamRecord>(`/teams${qs ? `?${qs}` : ''}`, { skipUnauthorizedHook: true });
 }
 
 export async function fetchTeamById(id: string): Promise<TeamRecord> {

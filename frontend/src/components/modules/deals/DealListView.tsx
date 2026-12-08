@@ -18,6 +18,7 @@ import { Deal, DealStage, DEAL_STAGES } from '@/types/deals';
 import { formatINR } from '@/lib/currency';
 import { Badge } from '@/components/ui/Badge';
 import { Pagination } from '@/components/ui/Pagination';
+import { ActionDropdown } from '@/components/ui/ActionDropdown';
 
 interface DealListViewProps {
   deals: Deal[];
@@ -197,7 +198,9 @@ export function DealListView({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-              {paginatedDeals.map((deal) => (
+              {paginatedDeals.map((deal, index) => {
+                const isLastThreeRows = index >= paginatedDeals.length - 3;
+                return (
                 <tr
                   key={deal.id}
                   className="hover:bg-indigo-50/30 transition-colors group"
@@ -289,35 +292,47 @@ export function DealListView({
                   </td>
 
                   {/* Actions */}
-                  <td className="py-3.5 px-4 text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onOpenUpdateModal(deal)}
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                        title="Add Deal Activity Update"
-                      >
-                        <FileText className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenStageModal(deal)}
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                        title="Change Stage"
-                      >
-                        <RotateCcw className="w-4 h-4" />
-                      </button>
-                      <Link
-                        href={`/deals/${deal.id}`}
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                        title="View Deal Profile & Timeline"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </Link>
-                    </div>
+                  <td className="py-3.5 px-4 text-right align-top">
+                    <ActionDropdown
+                      items={[
+                        {
+                          label: 'View Details',
+                          icon: <Eye className="w-4 h-4" />,
+                          onClick: () => {
+                            window.location.href = `/deals/${deal.id}`;
+                          },
+                        },
+                        {
+                          label: 'Add Activity Update',
+                          icon: <FileText className="w-4 h-4" />,
+                          onClick: () => onOpenUpdateModal(deal),
+                        },
+                        {
+                          label: 'Change Stage',
+                          icon: <RotateCcw className="w-4 h-4" />,
+                          onClick: () => onOpenStageModal(deal),
+                        },
+                        ...(deal.stage !== 'Won' && deal.stage !== 'Lost'
+                          ? [
+                              {
+                                label: 'Mark Won',
+                                icon: <ExternalLink className="w-4 h-4" />,
+                                onClick: () => onOpenWonModal(deal),
+                              },
+                              {
+                                label: 'Mark Lost',
+                                icon: <AlertTriangle className="w-4 h-4" />,
+                                onClick: () => onOpenLostModal(deal),
+                              },
+                            ]
+                          : []),
+                      ]}
+                      forceUpwards={isLastThreeRows}
+                    />
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -325,7 +340,9 @@ export function DealListView({
 
       {/* Mobile Stacked Cards */}
       <div className="md:hidden space-y-3">
-        {paginatedDeals.map((deal) => (
+        {paginatedDeals.map((deal, index) => {
+          const isLastThreeRows = index >= paginatedDeals.length - 3;
+          return (
           <div
             key={deal.id}
             className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3"
@@ -368,33 +385,47 @@ export function DealListView({
               <span>Win Prob: {deal.probabilityPercent}%</span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
-              <Link
-                href={`/deals/${deal.id}`}
-                className="py-1.5 px-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold text-center transition-colors flex items-center justify-center gap-1"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>View</span>
-              </Link>
-              <button
-                type="button"
-                onClick={() => onOpenUpdateModal(deal)}
-                className="py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium text-center transition-colors flex items-center justify-center gap-1"
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span>Update</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenStageModal(deal)}
-                className="py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium text-center transition-colors flex items-center justify-center gap-1"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Stage</span>
-              </button>
+            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+              <ActionDropdown
+                items={[
+                  {
+                    label: 'View Details',
+                    icon: <Eye className="w-4 h-4" />,
+                    onClick: () => {
+                      window.location.href = `/deals/${deal.id}`;
+                    },
+                  },
+                  {
+                    label: 'Add Activity Update',
+                    icon: <FileText className="w-4 h-4" />,
+                    onClick: () => onOpenUpdateModal(deal),
+                  },
+                  {
+                    label: 'Change Stage',
+                    icon: <RotateCcw className="w-4 h-4" />,
+                    onClick: () => onOpenStageModal(deal),
+                  },
+                  ...(deal.stage !== 'Won' && deal.stage !== 'Lost'
+                    ? [
+                        {
+                          label: 'Mark Won',
+                          icon: <ExternalLink className="w-4 h-4" />,
+                          onClick: () => onOpenWonModal(deal),
+                        },
+                        {
+                          label: 'Mark Lost',
+                          icon: <AlertTriangle className="w-4 h-4" />,
+                          onClick: () => onOpenLostModal(deal),
+                        },
+                      ]
+                    : []),
+                ]}
+                forceUpwards={isLastThreeRows}
+              />
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Pagination */}

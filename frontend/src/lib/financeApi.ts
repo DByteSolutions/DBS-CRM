@@ -1,5 +1,5 @@
 import { PaginationMeta } from '@dream-byte/shared';
-import { apiRequest, getApiBaseUrl } from './apiClient';
+import { apiRequest, apiRequestPaginated, getApiBaseUrl } from './apiClient';
 
 export type FinanceRangeOption = '30d' | '3m' | '6m' | '12m' | 'custom';
 
@@ -181,12 +181,19 @@ export function getReceivablesExportUrl(): string {
   return `${getApiBaseUrl()}/finance/receivables/export`;
 }
 
-export async function fetchFinanceQuotations(params?: { search?: string; status?: string }) {
+export async function fetchFinanceQuotations(params?: {
+  search?: string;
+  status?: string;
+  page?: number;
+  limit?: number;
+}) {
   const qs = new URLSearchParams();
   if (params?.search) qs.set('search', params.search);
   if (params?.status) qs.set('status', params.status);
+  if (params?.page) qs.set('page', String(params.page));
+  if (params?.limit) qs.set('limit', String(params.limit));
   const q = qs.toString();
-  return apiRequest<{ items: FinanceQuotationItem[] }>(`/finance/quotations${q ? `?${q}` : ''}`, {
+  return apiRequestPaginated<FinanceQuotationItem>(`/finance/quotations${q ? `?${q}` : ''}`, {
     method: 'GET',
   });
 }
@@ -212,12 +219,19 @@ export async function convertQuotationToInvoiceApi(id: string) {
   });
 }
 
-export async function fetchFinanceInvoices(params?: { search?: string; status?: string }) {
+export async function fetchFinanceInvoices(params?: {
+  search?: string;
+  status?: string;
+  page?: number;
+  limit?: number;
+}) {
   const qs = new URLSearchParams();
   if (params?.search) qs.set('search', params.search);
   if (params?.status) qs.set('status', params.status);
+  if (params?.page) qs.set('page', String(params.page));
+  if (params?.limit) qs.set('limit', String(params.limit));
   const q = qs.toString();
-  return apiRequest<{ items: FinanceInvoiceItem[] }>(`/finance/invoices${q ? `?${q}` : ''}`, {
+  return apiRequestPaginated<FinanceInvoiceItem>(`/finance/invoices${q ? `?${q}` : ''}`, {
     method: 'GET',
   });
 }

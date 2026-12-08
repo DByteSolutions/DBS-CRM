@@ -1,4 +1,4 @@
-import { ApiErrorCode, ApiResponse } from '@dream-byte/shared';
+import { ApiErrorCode, ApiResponse, PaginationMeta } from '@dream-byte/shared';
 
 export class ApiClientError extends Error {
   public readonly status: number;
@@ -127,10 +127,35 @@ export async function apiRequest<T>(
   return apiRequestInternal<T>(path, options);
 }
 
-async function apiRequestInternal<T>(
+export async function apiRequestPaginated<T>(
   path: string,
   options: ApiRequestOptions = {}
-): Promise<T> {
+): Promise<{ items: T[]; pagination: PaginationMeta }> {
+  const response = await requestEnvelope<T[] | { items: T[]; pagination: PaginationMeta }>(path, options);
+  const data = response.data;
+  const items = Array.isArray(data) ? data : data?.items;
+  const pagination = Array.isArray(data) ? response.meta?.pagination : data?.pagination;
+
+  if (!Array.isArray(items) || !pagination) {
+    throw new ApiClientError({
+      message: 'The server returned an invalid paginated response.',
+      status: 200,
+      code: 'INTERNAL_SERVER_ERROR',
+      requestId: response.meta?.requestId,
+    });
+  }
+
+  return { items, pagination };
+}
+
+async function apiRequestInternal<T>(path: string, options: ApiRequestOptions): Promise<T> {
+  return (await requestEnvelope<T>(path, options)).data as T;
+}
+
+async function requestEnvelope<T>(
+  path: string,
+  options: ApiRequestOptions
+): Promise<ApiResponse<T>> {
   const method = options.method ?? 'GET';
   const baseUrl = getApiBaseUrl().replace(/\/+$/, '');
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
@@ -200,7 +225,7 @@ async function apiRequestInternal<T>(
       });
     }
 
-    return payload.data as T;
+    return payload;
   } catch (err) {
     if (err instanceof ApiClientError) {
       throw err;

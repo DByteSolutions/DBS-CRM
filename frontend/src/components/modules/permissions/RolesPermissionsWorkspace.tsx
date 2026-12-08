@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -1185,13 +1186,16 @@ export function RolesPermissionsWorkspace() {
                             <Pencil className="h-3.5 w-3.5" />{editing ? 'Cancel Edit' : 'Edit Role'}
                           </Button>
                           <div className="relative">
-                            <button type="button" aria-label="More role actions" onClick={() => setMenuOpen((open) => !open)} className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"><MoreVertical className="h-4 w-4" /></button>
+                            <button data-action-dropdown-trigger aria-expanded={menuOpen} type="button" aria-label="More role actions" onClick={() => setMenuOpen((open) => !open)} className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"><MoreVertical className="h-4 w-4" /></button>
                             {menuOpen && (
-                              <div className="absolute right-0 z-10 mt-1 w-48 rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-800">
+                              <ActionDropdownPanel
+                                onDismiss={() => setMenuOpen(false)}
+                                className="w-48 rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-800"
+                              >
                                 <button type="button" disabled={selectedRole.isSystem || selectedRole.isProtected} onClick={handleRoleStatus} className="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-700">{selectedRole.status === 'Active' ? 'Deactivate role' : 'Activate role'}</button>
                                 <button type="button" onClick={() => { beginCreate(selectedRole); setMenuOpen(false); }} className="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700">Duplicate as custom role</button>
                                 <button type="button" disabled={selectedRole.isSystem || selectedRole.isProtected} onClick={() => void handleRetireSelectedRole()} className="w-full rounded-lg px-3 py-2 text-left text-sm text-rose-700 hover:bg-rose-50 disabled:opacity-40 dark:text-rose-300 dark:hover:bg-rose-950/30">Retire custom role</button>
-                              </div>
+                              </ActionDropdownPanel>
                             )}
                           </div>
                         </div>

@@ -16,6 +16,7 @@ import {
   Building2,
   ShieldCheck,
   KeyRound,
+  DollarSign,
   Pencil,
   Power,
   ChevronRight,
@@ -212,6 +213,12 @@ export default function ViewEmployeeProfilePage() {
               </div>
 
               <div className="flex flex-wrap gap-2">
+                <Link
+                  href={`/admin/payroll/salary-setup/${employee.id}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#DCE3FA] text-xs font-semibold text-[#202844] hover:bg-[#F7F8FF]"
+                >
+                  <DollarSign className="w-3.5 h-3.5 text-[#3546F3]" /> Salary & Payroll
+                </Link>
                 <Link
                   href={`/admin/employees/${employee.id}/permissions`}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#DCE3FA] text-xs font-semibold text-[#202844] hover:bg-[#F7F8FF]"

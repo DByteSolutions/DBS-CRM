@@ -120,6 +120,15 @@ export const MAIN_NAV_ITEMS: readonly NavItem[] = [
     section: 'main',
     allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER', 'FINANCE', 'PROJECT_MANAGER', 'HR'],
   },
+  {
+    id: 'my-salary',
+    label: 'My Salary',
+    href: '/my-salary',
+    iconName: 'DollarSign',
+    description: 'View your monthly salary, earnings, deductions and payslips',
+    section: 'main',
+    allowedRoles: ['SUPER_ADMIN', 'SALES_MANAGER', 'PROJECT_MANAGER', 'EMPLOYEE', 'HR', 'FINANCE'],
+  },
 ] as const;
 
 export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
@@ -173,7 +182,7 @@ export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
     id: 'admin-attendance',
     label: 'Employee Attendance',
     href: '/admin/attendance',
-    iconName: 'CalendarCheck',
+    iconName: 'Calendar',
     description: 'Daily attendance marking, monthly registers, and attendance reports',
     section: 'admin',
     badge: 'HR Center',
@@ -251,6 +260,15 @@ export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
     description: 'Centralized security audit trail, system event logs, and reliable outbox queue processing',
     section: 'admin',
     allowedRoles: ['SUPER_ADMIN'],
+  },
+  {
+    id: 'admin-payroll',
+    label: 'Payroll Management',
+    href: '/admin/payroll',
+    iconName: 'DollarSign',
+    description: 'Monthly payroll processing, salary structures, and payslip generation',
+    section: 'admin',
+    allowedRoles: ['SUPER_ADMIN', 'HR'],
   },
 ] as const;
 
@@ -361,6 +379,18 @@ export function getPageMetadata(pathname: string): { title: string; description:
     return {
       title: 'Candidate Resume Profile',
       description: 'Talent applicant record, evaluation scorecards, and CV document',
+    };
+  }
+  if (pathname.startsWith('/admin/payroll')) {
+    return {
+      title: 'Payroll Management',
+      description: 'Monthly payroll processing, salary structures, and payslip generation',
+    };
+  }
+  if (pathname.startsWith('/my-salary')) {
+    return {
+      title: 'My Salary',
+      description: 'View your monthly salary, earnings, deductions and payslips',
     };
   }
 

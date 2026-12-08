@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -164,19 +165,16 @@ export default function AdminAttendancePage() {
 
   const moreFiltersRef = useRef<HTMLDivElement>(null);
   const moreFiltersBtnRef = useRef<HTMLButtonElement>(null);
-  const activeRowMenuRef = useRef<HTMLDivElement>(null);
   const bulkMenuRef = useRef<HTMLDivElement>(null);
   const quickEmpRef = useRef<HTMLDivElement>(null);
 
   const closeMoreFilters = useCallback(() => setShowMoreFilters(false), []);
-  const closeRowMenu = useCallback(() => setOpenRowMenuId(null), []);
   const closeBulkMenu = useCallback(() => setShowBulkMenu(false), []);
   const closeQuickEmp = useCallback(() => setQuickEmpOpen(false), []);
 
   useDismissable(showMoreFilters, closeMoreFilters, moreFiltersRef, {
     returnFocusRef: moreFiltersBtnRef,
   });
-  useDismissable(Boolean(openRowMenuId), closeRowMenu, activeRowMenuRef);
   useDismissable(showBulkMenu, closeBulkMenu, bulkMenuRef);
   useDismissable(quickEmpOpen, closeQuickEmp, quickEmpRef);
 
@@ -940,10 +938,12 @@ export default function AdminAttendancePage() {
                               </td>
                               <td className="py-3 pr-4 pl-2 text-right relative">
                                 <div
-                                  ref={openRowMenuId === row.employeeId ? activeRowMenuRef : undefined}
                                   className="relative inline-block"
                                 >
                                   <button
+                                    data-action-dropdown-trigger
+                                    aria-expanded={openRowMenuId === row.employeeId}
+                                    aria-label="More actions"
                                     type="button"
                                     onClick={() =>
                                       setOpenRowMenuId((p) =>
@@ -956,7 +956,10 @@ export default function AdminAttendancePage() {
                                   </button>
 
                                   {openRowMenuId === row.employeeId && (
-                                    <div className="absolute right-0 mt-1 w-44 bg-white rounded-xl shadow-xl border border-[#E6E9F5] py-1.5 z-40 text-left text-xs">
+                                    <ActionDropdownPanel
+                                      onDismiss={() => setOpenRowMenuId(null)}
+                                      className="w-44 bg-white rounded-xl shadow-xl border border-[#E6E9F5] py-1.5 text-left text-xs"
+                                    >
                                       {(canMarkAttendance || canCorrectAttendance) && (
                                         <button
                                           type="button"
@@ -989,7 +992,7 @@ export default function AdminAttendancePage() {
                                       >
                                         View Corrections
                                       </button>
-                                    </div>
+                                    </ActionDropdownPanel>
                                   )}
                                 </div>
                               </td>

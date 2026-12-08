@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -172,19 +173,16 @@ export default function AdminResumesPage() {
   const skillsRef = useRef<HTMLDivElement>(null);
   const advFiltersRef = useRef<HTMLDivElement>(null);
   const savedViewsRef = useRef<HTMLDivElement>(null);
-  const activeRowMenuRef = useRef<HTMLDivElement>(null);
   const bulkMenuRef = useRef<HTMLDivElement>(null);
 
   const closeSkills = useCallback(() => setShowSkillsMenu(false), []);
   const closeAdv = useCallback(() => setShowAdvFilters(false), []);
   const closeViews = useCallback(() => setShowSavedViews(false), []);
-  const closeRowMenu = useCallback(() => setOpenRowMenuId(null), []);
   const closeBulk = useCallback(() => setShowBulkMenu(false), []);
 
   useDismissable(showSkillsMenu, closeSkills, skillsRef);
   useDismissable(showAdvFilters, closeAdv, advFiltersRef);
   useDismissable(showSavedViews, closeViews, savedViewsRef);
-  useDismissable(Boolean(openRowMenuId), closeRowMenu, activeRowMenuRef);
   useDismissable(showBulkMenu, closeBulk, bulkMenuRef);
 
   useEffect(() => {
@@ -1065,10 +1063,12 @@ export default function AdminResumesPage() {
                               </td>
                               <td className="py-3 pr-4 pl-2 text-right relative">
                                 <div
-                                  ref={openRowMenuId === cand.id ? activeRowMenuRef : undefined}
                                   className="relative inline-block"
                                 >
                                   <button
+                                    data-action-dropdown-trigger
+                                    aria-expanded={openRowMenuId === cand.id}
+                                    aria-label="More actions"
                                     type="button"
                                     onClick={() =>
                                       setOpenRowMenuId((p) => (p === cand.id ? null : cand.id))
@@ -1079,7 +1079,10 @@ export default function AdminResumesPage() {
                                   </button>
 
                                   {openRowMenuId === cand.id && (
-                                    <div className="absolute right-0 mt-1 w-48 bg-white rounded-xl shadow-xl border border-[#E6E9F5] py-1.5 z-40 text-left text-xs">
+                                    <ActionDropdownPanel
+                                      onDismiss={() => setOpenRowMenuId(null)}
+                                      className="w-48 bg-white rounded-xl shadow-xl border border-[#E6E9F5] py-1.5 text-left text-xs"
+                                    >
                                       <Link
                                         href={`/admin/resumes/${cand.id}`}
                                         onClick={() => setOpenRowMenuId(null)}
@@ -1135,7 +1138,7 @@ export default function AdminResumesPage() {
                                           Add to {pools[0].name}
                                         </button>
                                       )}
-                                    </div>
+                                    </ActionDropdownPanel>
                                   )}
                                 </div>
                               </td>

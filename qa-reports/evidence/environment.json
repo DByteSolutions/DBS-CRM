@@ -1,0 +1,20 @@
+{
+  "regularFrontendHttp": 200,
+  "regularFrontendConfiguredApi": "http://localhost:5001/api/v1",
+  "regularBackend": {
+    "status": 200,
+    "body": {
+      "status": "healthy",
+      "environment": "development",
+      "version": "1.0.0"
+    }
+  },
+  "regularDatabaseProtocol": "mongodb+srv:",
+  "regularDatabaseName": "dream_byte_crm_dev",
+  "audit": {
+    "frontend": "localhost:30430",
+    "api": "localhost:20438",
+    "mongo": "127.0.0.1:20437",
+    "externalWrites": false
+  }
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ExportDropdown } from '@/components/ui/ExportDropdown';
@@ -236,15 +237,15 @@ export default function ReportingHierarchyPage() {
             </Button>
             <ExportDropdown onExport={exportHierarchy} />
             <div className="relative">
-              <Button variant="outline" onClick={() => setMoreOpen((s) => !s)}><MoreHorizontal className="w-4 h-4" /></Button>
+              <Button data-action-dropdown-trigger aria-expanded={moreOpen} aria-label="More actions" variant="outline" onClick={() => setMoreOpen((s) => !s)}><MoreHorizontal className="w-4 h-4" /></Button>
               {moreOpen && (
-                <>
-                  <div className="fixed inset-0 z-10" onClick={() => setMoreOpen(false)} />
-                  <div className="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-lg z-20 py-1">
-                    <button onClick={() => { exportHierarchy('csv'); setMoreOpen(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Download className="w-4 h-4 text-slate-400" /> Export CSV</button>
-                    <button onClick={() => { load(); setMoreOpen(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><RotateCcw className="w-4 h-4 text-slate-400" /> Refresh</button>
-                  </div>
-                </>
+                <ActionDropdownPanel
+                  onDismiss={() => setMoreOpen(false)}
+                  className="w-48 bg-white border border-slate-200 rounded-lg shadow-lg py-1"
+                >
+                  <button onClick={() => { exportHierarchy('csv'); setMoreOpen(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Download className="w-4 h-4 text-slate-400" /> Export CSV</button>
+                  <button onClick={() => { load(); setMoreOpen(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><RotateCcw className="w-4 h-4 text-slate-400" /> Refresh</button>
+                </ActionDropdownPanel>
               )}
             </div>
           </div>

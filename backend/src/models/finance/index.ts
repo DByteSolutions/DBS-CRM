@@ -241,6 +241,16 @@ const PaymentSchema = new Schema<IPayment>(
 
 PaymentSchema.index({ paymentNumber: 1 }, { name: 'uniq_payment_number', unique: true });
 PaymentSchema.index(
+  { idempotencyKey: 1 },
+  {
+    name: 'uniq_payment_idempotency_key',
+    unique: true,
+    partialFilterExpression: {
+      idempotencyKey: { $exists: true, $type: 'string' },
+    },
+  }
+);
+PaymentSchema.index(
   { paymentReference: 1 },
   {
     name: 'uniq_active_payment_reference',

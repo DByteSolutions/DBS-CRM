@@ -1,0 +1,2 @@
+{"id":"A06","description":"Synthetic INR invoice issue and partial/full payments persist","status":"PASS","evidence":{"invoice":"6b17fd3ca15c41ced7b29339","currency":"INR","invoiceTotalPaise":118000,"balanceAfterPartial":83000,"finalBalance":0}}
+{"id":"A09","description":"Client, won opportunity, project and quotation retain cross-module references","status":"PASS","evidence":{"client":"6b17fd3ca15c41ced7b2933e","deal":"6b17fd3ca15c41ced7b29341","project":"6b17fd3ca15c41ced7b2934c","quotation":"6b17fd3ca15c41ced7b29350"}}

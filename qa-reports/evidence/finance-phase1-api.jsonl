@@ -1,0 +1,3 @@
+{"id":"A07-evidence","http":409,"code":"CONFLICT","persistedPayments":1,"persistedPaymentId":"6b17fbaba15c41ced7b292fe","persistedPaymentNumber":"DBS-PAY-2026-005","internalDatabaseDetailsExposed":false}
+{"id":"A07","description":"Duplicate payment reference returns a stable business error without leaking database internals","status":"PASS","evidence":{"http":409,"count":1,"persistedPaymentId":"6b17fbaba15c41ced7b292fe","persistedPaymentNumber":"DBS-PAY-2026-005"}}
+{"id":"A11","description":"Concurrent retries preserve idempotency and reject reference races","status":"FAIL","error":"Expected values to be strictly equal:\n\n0 !== 1000\n"}

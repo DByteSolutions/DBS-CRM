@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -571,17 +572,17 @@ export default function TeamManagementPage() {
             </Link>
             <ExportDropdown onExport={exportTeams} />
             <div className="relative">
-              <Button variant="outline" onClick={() => setMoreActions((s) => !s)}>
+              <Button data-action-dropdown-trigger aria-expanded={moreActions} variant="outline" onClick={() => setMoreActions((s) => !s)}>
                 <MoreHorizontal className="w-4 h-4 mr-1" /> More Actions
               </Button>
               {moreActions && (
-                <>
-                  <div className="fixed inset-0 z-10" onClick={() => setMoreActions(false)} />
-                  <div className="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-lg z-20 py-1">
-                    <button onClick={() => { exportTeams('csv'); setMoreActions(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Download className="w-4 h-4 text-slate-400" /> Export as CSV</button>
-                    <button onClick={() => { loadData(); setMoreActions(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><RefreshCw className="w-4 h-4 text-slate-400" /> Refresh</button>
-                  </div>
-                </>
+                <ActionDropdownPanel
+                  onDismiss={() => setMoreActions(false)}
+                  className="w-48 bg-white border border-slate-200 rounded-lg shadow-lg py-1"
+                >
+                  <button onClick={() => { exportTeams('csv'); setMoreActions(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Download className="w-4 h-4 text-slate-400" /> Export as CSV</button>
+                  <button onClick={() => { loadData(); setMoreActions(false); }} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><RefreshCw className="w-4 h-4 text-slate-400" /> Refresh</button>
+                </ActionDropdownPanel>
               )}
             </div>
           </div>
@@ -865,6 +866,9 @@ export default function TeamManagementPage() {
                         <td className="px-4 py-3">
                           <div className="relative">
                             <button
+                              data-action-dropdown-trigger
+                              aria-expanded={rowActionFor === t.id}
+                              aria-label="More actions"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setRowActionFor(rowActionFor === t.id ? null : t.id);
@@ -874,14 +878,14 @@ export default function TeamManagementPage() {
                               <MoreHorizontal className="w-4 h-4" />
                             </button>
                             {rowActionFor === t.id && (
-                              <>
-                                <div className="fixed inset-0 z-10" onClick={() => setRowActionFor(null)} />
-                                <div className="absolute right-0 mt-1 w-40 bg-white border border-slate-200 rounded-lg shadow-lg z-20 py-1">
-                                  <Link href={`/team/${t.id}`} onClick={() => setRowActionFor(null)} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Eye className="w-4 h-4 text-slate-400" /> View</Link>
-                                  <Link href={`/team/configuration?teamId=${t.id}`} onClick={() => setRowActionFor(null)} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Pencil className="w-4 h-4 text-slate-400" /> Edit</Link>
-                                  <button onClick={() => handleArchive(t.id)} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2 text-slate-600"><Archive className="w-4 h-4 text-slate-400" /> Archive</button>
-                                </div>
-                              </>
+                              <ActionDropdownPanel
+                                onDismiss={() => setRowActionFor(null)}
+                                className="w-40 bg-white border border-slate-200 rounded-lg shadow-lg py-1"
+                              >
+                                <Link href={`/team/${t.id}`} onClick={() => setRowActionFor(null)} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Eye className="w-4 h-4 text-slate-400" /> View</Link>
+                                <Link href={`/team/configuration?teamId=${t.id}`} onClick={() => setRowActionFor(null)} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Pencil className="w-4 h-4 text-slate-400" /> Edit</Link>
+                                <button onClick={() => handleArchive(t.id)} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2 text-slate-600"><Archive className="w-4 h-4 text-slate-400" /> Archive</button>
+                              </ActionDropdownPanel>
                             )}
                           </div>
                         </td>

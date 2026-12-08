@@ -1,0 +1,4 @@
+{"id":"A06","description":"Synthetic INR invoice issue and partial/full payments persist","status":"FAIL","error":"Expected values to be strictly equal:\n\n0 !== 35000\n"}
+{"id":"A07-evidence","http":500,"code":"INTERNAL_SERVER_ERROR","persistedPayments":1,"internalDatabaseDetailsExposed":true}
+{"id":"A07","description":"Duplicate payment reference returns a stable business error without leaking database internals","status":"FAIL","error":"Duplicate reference returned HTTP 500"}
+{"id":"A08","description":"Browser verification is present in MongoDB","status":"PASS","evidence":{"prospect":"6b17babd852cab47778cf105","verificationStatus":"Verified"}}

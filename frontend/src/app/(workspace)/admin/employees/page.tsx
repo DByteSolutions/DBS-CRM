@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -29,6 +30,7 @@ import {
   Shield,
   KeyRound,
   Power,
+  DollarSign,
 } from 'lucide-react';
 import { useRolePreview } from '@/context/RolePreviewContext';
 import { useHR } from '@/context/HRContext';
@@ -142,13 +144,11 @@ export default function AdminEmployeesPage() {
 
   const moreFiltersRef = useRef<HTMLDivElement>(null);
   const moreFiltersBtnRef = useRef<HTMLButtonElement>(null);
-  const activeRowMenuRef = useRef<HTMLDivElement>(null);
   const bulkTeamRef = useRef<HTMLDivElement>(null);
   const bulkStatusRef = useRef<HTMLDivElement>(null);
   const bulkMoreRef = useRef<HTMLDivElement>(null);
 
   const closeMoreFilters = useCallback(() => setShowMoreFilters(false), []);
-  const closeRowMenu = useCallback(() => setOpenRowActionId(null), []);
   const closeBulkTeam = useCallback(() => setShowBulkTeamMenu(false), []);
   const closeBulkStatus = useCallback(() => setShowBulkStatusMenu(false), []);
   const closeBulkMore = useCallback(() => setShowBulkMoreMenu(false), []);
@@ -156,7 +156,6 @@ export default function AdminEmployeesPage() {
   useDismissable(showMoreFilters, closeMoreFilters, moreFiltersRef, {
     returnFocusRef: moreFiltersBtnRef,
   });
-  useDismissable(Boolean(openRowActionId), closeRowMenu, activeRowMenuRef);
   useDismissable(showBulkTeamMenu, closeBulkTeam, bulkTeamRef);
   useDismissable(showBulkStatusMenu, closeBulkStatus, bulkStatusRef);
   useDismissable(showBulkMoreMenu, closeBulkMore, bulkMoreRef);
@@ -934,10 +933,11 @@ export default function AdminEmployeesPage() {
                                   <Power className="w-3.5 h-3.5" />
                                 </Link>
                                 <div
-                                  ref={openRowActionId === emp.id ? activeRowMenuRef : undefined}
                                   className="relative inline-block"
                                 >
                                   <button
+                                    data-action-dropdown-trigger
+                                    aria-expanded={openRowActionId === emp.id}
                                     type="button"
                                     onClick={() =>
                                       setOpenRowActionId((prev) =>
@@ -951,12 +951,9 @@ export default function AdminEmployeesPage() {
                                   </button>
 
                                   {openRowActionId === emp.id && (
-                                    <div
-                                      className={`absolute right-0 w-52 bg-white rounded-xl shadow-2xl border border-[#DCE3FA] py-1.5 z-50 text-left text-xs ${
-                                        idx >= directoryItems.length - 3
-                                          ? 'bottom-full mb-1.5'
-                                          : 'top-full mt-1.5'
-                                      }`}
+                                    <ActionDropdownPanel
+                                      onDismiss={() => setOpenRowActionId(null)}
+                                      className="w-52 bg-white rounded-xl shadow-2xl border border-[#DCE3FA] py-1.5 text-left text-xs"
                                     >
                                       <Link
                                         href={`/admin/employees/${emp.id}`}
@@ -981,6 +978,14 @@ export default function AdminEmployeesPage() {
                                       >
                                         <Shield className="w-3.5 h-3.5 text-[#0CA58A]" />
                                         Manage Permissions
+                                      </Link>
+                                      <Link
+                                        href={`/admin/payroll/salary-setup/${emp.id}`}
+                                        onClick={() => setOpenRowActionId(null)}
+                                        className="flex items-center gap-2 px-3.5 py-2 hover:bg-[#F7F8FF] text-[#202844] font-medium"
+                                      >
+                                        <DollarSign className="w-3.5 h-3.5 text-[#3546F3]" />
+                                        Salary & Payroll
                                       </Link>
                                       <Link
                                         href={`/admin/employees/${emp.id}/reset-password`}
@@ -1033,7 +1038,7 @@ export default function AdminEmployeesPage() {
                                       >
                                         View Reporting Hierarchy
                                       </Link>
-                                    </div>
+                                    </ActionDropdownPanel>
                                   )}
                                 </div>
                               </div>

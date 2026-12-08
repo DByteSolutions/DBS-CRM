@@ -37,7 +37,12 @@ const SIDEBAR_GROUPS: NavGroupDef[] = [
   {
     key: 'people',
     title: 'TEAM & PEOPLE',
-    ids: ['team', 'requests', 'inquiries', 'admin-employees', 'admin-attendance', 'admin-requests', 'admin-resumes', 'admin-documents'],
+    ids: ['team', 'requests', 'inquiries', 'admin-employees', 'admin-attendance', 'admin-requests', 'admin-resumes', 'admin-documents', 'admin-payroll'],
+  },
+  {
+    key: 'personal',
+    title: 'PERSONAL',
+    ids: ['my-salary'],
   },
   {
     key: 'finance',

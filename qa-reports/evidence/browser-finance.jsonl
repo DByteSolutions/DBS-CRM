@@ -1,0 +1,4 @@
+{"id":"B32-evidence","http":200,"records":5,"empty":true}
+{"id":"B32","description":"Finance overview displays the invoices returned by its API","status":"FAIL","error":"Invoice UI reports no rows although its HTTP 200 returned 5 records\n\ntrue !== false\n","at":"/admin/finance"}
+{"id":"B33-evidence","http":200,"records":1,"empty":true}
+{"id":"B33","description":"Finance overview displays the quotations returned by its API","status":"FAIL","error":"Quotation UI reports no rows although its HTTP 200 returned 1 records\n\ntrue !== false\n","at":"/admin/finance"}

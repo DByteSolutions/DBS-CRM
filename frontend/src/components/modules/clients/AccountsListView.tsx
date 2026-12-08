@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ExportDropdown } from '@/components/ui/ExportDropdown';
-import { useDismissable } from '@/hooks/useDismissable';
 import { ExportFormat, exportTabularData } from '@/lib/exportUtils';
 import {
   Building2,
@@ -142,9 +142,6 @@ export function AccountsListView() {
   const [isAddNoteModalOpen, setIsAddNoteModalOpen] = useState(false);
   const [isActionDropdownOpen, setIsActionDropdownOpen] = useState(false);
   const [openRowActionId, setOpenRowActionId] = useState<string | null>(null);
-  const activeRowMenuRef = useRef<HTMLDivElement>(null);
-  const closeRowMenu = useCallback(() => setOpenRowActionId(null), []);
-  useDismissable(Boolean(openRowActionId), closeRowMenu, activeRowMenuRef);
 
   // Custom Account Types & Saved Views added via (+) icon modal
   const [isAddAccountTypeOpen, setIsAddAccountTypeOpen] = useState(false);
@@ -598,6 +595,9 @@ export function AccountsListView() {
 
           <div className="relative">
             <Button
+              data-action-dropdown-trigger
+              aria-expanded={isActionDropdownOpen}
+              aria-label="More actions"
               variant="outline"
               size="sm"
               onClick={() => setIsActionDropdownOpen(!isActionDropdownOpen)}
@@ -608,7 +608,11 @@ export function AccountsListView() {
             </Button>
 
             {isActionDropdownOpen && (
-              <div className="absolute left-0 mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-lg z-20 py-1 text-xs">
+              <ActionDropdownPanel
+                onDismiss={() => setIsActionDropdownOpen(false)}
+                align="start"
+                className="w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1 text-xs"
+              >
                 <button
                   onClick={() => {
                     setIsActionDropdownOpen(false);
@@ -637,7 +641,7 @@ export function AccountsListView() {
                   <Download className="w-3.5 h-3.5 text-slate-400" />
                   <span>Export Selected Records</span>
                 </button>
-              </div>
+              </ActionDropdownPanel>
             )}
           </div>
         </div>
@@ -1065,10 +1069,12 @@ export function AccountsListView() {
                             onClick={(e) => e.stopPropagation()}
                           >
                             <div
-                              ref={openRowActionId === client._id ? activeRowMenuRef : undefined}
                               className="relative inline-block"
                             >
                               <button
+                                data-action-dropdown-trigger
+                                aria-expanded={openRowActionId === client._id}
+                                aria-label="More actions"
                                 type="button"
                                 onClick={() =>
                                   setOpenRowActionId(
@@ -1081,7 +1087,10 @@ export function AccountsListView() {
                               </button>
 
                               {openRowActionId === client._id && (
-                                <div className="absolute right-0 top-7 w-44 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1 text-xs text-left">
+                                <ActionDropdownPanel
+                                  onDismiss={() => setOpenRowActionId(null)}
+                                  className="w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 text-xs text-left"
+                                >
                                 <Link
                                   href={`/clients/${client._id}`}
                                   className="w-full px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium"
@@ -1144,7 +1153,7 @@ export function AccountsListView() {
                                   <FileText className="w-3.5 h-3.5 text-slate-400" />
                                   <span>Add Note</span>
                                 </button>
-                              </div>
+                              </ActionDropdownPanel>
                               )}
                             </div>
                           </td>

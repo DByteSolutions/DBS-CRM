@@ -1,0 +1,2 @@
+{"id":"B18","description":"/inquiries route and expected API smoke","status":"PASS","evidence":{"http":200,"path":"/inquiries","rows":0}}
+{"id":"B20","description":"/admin/resumes route and expected API smoke","status":"PASS","evidence":{"http":200,"path":"/admin/resumes","rows":0}}

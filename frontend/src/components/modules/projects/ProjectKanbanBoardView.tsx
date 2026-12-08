@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import {
@@ -183,6 +184,8 @@ export function ProjectKanbanBoardView({
 
           <div className="relative">
             <button
+              data-action-dropdown-trigger
+              aria-expanded={isMoreActionsOpen}
               onClick={() => setIsMoreActionsOpen((prev) => !prev)}
               className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-sm transition-colors"
             >
@@ -191,7 +194,10 @@ export function ProjectKanbanBoardView({
             </button>
 
             {isMoreActionsOpen && (
-              <div className="absolute right-0 mt-1 w-52 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-30 text-xs animate-in fade-in zoom-in-95 duration-100">
+              <ActionDropdownPanel
+                onDismiss={() => setIsMoreActionsOpen(false)}
+                className="w-52 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 text-xs animate-in fade-in zoom-in-95 duration-100"
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -225,7 +231,7 @@ export function ProjectKanbanBoardView({
                   <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                   <span>Open Project Details</span>
                 </Link>
-              </div>
+              </ActionDropdownPanel>
             )}
           </div>
         </div>
@@ -477,6 +483,9 @@ export function ProjectKanbanBoardView({
                       </h4>
                       <div className="relative">
                         <button
+                          data-action-dropdown-trigger
+                          aria-expanded={openTaskMenuId === task.taskId}
+                          aria-label="More actions"
                           onClick={() =>
                             setOpenTaskMenuId((prev) => (prev === task.taskId ? null : task.taskId))
                           }
@@ -485,7 +494,10 @@ export function ProjectKanbanBoardView({
                           <span className="text-xs">•••</span>
                         </button>
                         {openTaskMenuId === task.taskId && (
-                          <div className="absolute right-0 mt-1 w-40 bg-white rounded-lg shadow-xl border border-slate-100 py-1 z-30 text-left text-[11px] animate-in fade-in zoom-in-95 duration-100">
+                          <ActionDropdownPanel
+                            onDismiss={() => setOpenTaskMenuId(null)}
+                            className="w-40 bg-white rounded-lg shadow-xl border border-slate-100 py-1 text-left text-[11px] animate-in fade-in zoom-in-95 duration-100"
+                          >
                             <button
                               type="button"
                               onClick={() => {
@@ -503,7 +515,7 @@ export function ProjectKanbanBoardView({
                             >
                               Open in Project
                             </Link>
-                          </div>
+                          </ActionDropdownPanel>
                         )}
                       </div>
                     </div>

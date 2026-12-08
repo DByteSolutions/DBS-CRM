@@ -1,5 +1,5 @@
 import { PaginationMeta } from '@dream-byte/shared';
-import { apiRequest, getApiBaseUrl } from './apiClient';
+import { apiRequest, apiRequestPaginated, getApiBaseUrl } from './apiClient';
 
 export type DocumentVerificationStatus =
   | 'Not Provided'
@@ -376,11 +376,10 @@ export function getDocumentExportCsvUrl(): string {
 }
 
 export async function fetchCanonicalEmployeeOptions(): Promise<CanonicalEmployeeOption[]> {
-  const res = await apiRequest<{ employees?: any[]; items?: any[] }>('/employees?limit=100', {
-    method: 'GET',
-  });
-  const raw = res.employees || res.items || [];
-  return raw.map((e: any) => ({
+  const { items } = await apiRequestPaginated<CanonicalEmployeeOption & { _id?: string }>(
+    '/employees?limit=100'
+  );
+  return items.map((e) => ({
     id: String(e.id || e._id),
     employeeCode: e.employeeCode || '',
     fullName: e.fullName || '',

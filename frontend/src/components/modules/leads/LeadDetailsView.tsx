@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -374,6 +375,8 @@ export function LeadDetailsView({
             {/* More Actions Dropdown */}
             <div className="relative">
               <button
+                data-action-dropdown-trigger
+                aria-expanded={isHeroMenuOpen}
                 type="button"
                 onClick={() => setIsHeroMenuOpen(!isHeroMenuOpen)}
                 className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 transition-colors cursor-pointer"
@@ -383,7 +386,10 @@ export function LeadDetailsView({
               </button>
 
               {isHeroMenuOpen && (
-                <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-30 text-xs font-medium text-slate-700 animate-in fade-in zoom-in-95">
+                <ActionDropdownPanel
+                  onDismiss={() => setIsHeroMenuOpen(false)}
+                  className="w-48 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 text-xs font-medium text-slate-700 animate-in fade-in zoom-in-95"
+                >
                   <button
                     onClick={() => {
                       setIsHeroMenuOpen(false);
@@ -437,7 +443,7 @@ export function LeadDetailsView({
                     <Copy className="w-3.5 h-3.5 text-blue-500" />
                     <span>{copiedLink ? 'Copied to Clipboard!' : 'Copy Lead Link'}</span>
                   </button>
-                </div>
+                </ActionDropdownPanel>
               )}
             </div>
           </div>

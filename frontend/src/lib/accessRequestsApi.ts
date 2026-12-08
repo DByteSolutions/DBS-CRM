@@ -49,7 +49,7 @@ export async function fetchAccessRequests(
 
   const query = qs.toString();
   const baseUrl = (
-    process.env.NEXT_PUBLIC_API_URL?.trim() || 'http://localhost:5000/api/v1'
+    process.env.NEXT_PUBLIC_API_URL?.trim() || 'http://localhost:5001/api/v1'
   ).replace(/\/+$/, '');
   const response = await fetch(
     `${baseUrl}/admin/access-requests${query ? `?${query}` : ''}`,

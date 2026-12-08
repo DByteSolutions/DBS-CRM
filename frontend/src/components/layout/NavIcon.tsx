@@ -8,6 +8,7 @@ import {
   UserCheck,
   CheckSquare,
   Calendar,
+  CalendarCheck,
   FolderKanban,
   MessageSquare,
   BarChart3,
@@ -23,6 +24,8 @@ import {
   Activity,
   History,
   HelpCircle,
+  DollarSign,
+  Mail,
   LucideProps,
 } from 'lucide-react';
 
@@ -76,6 +79,12 @@ export function NavIcon({ name, ...props }: NavIconProps) {
       return <Activity {...props} />;
     case 'History':
       return <History {...props} />;
+    case 'DollarSign':
+      return <DollarSign {...props} />;
+    case 'CalendarCheck':
+      return <CalendarCheck {...props} />;
+    case 'Mail':
+      return <Mail {...props} />;
     default:
       return <HelpCircle {...props} />;
   }

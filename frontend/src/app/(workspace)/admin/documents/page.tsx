@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -186,19 +187,16 @@ export default function AdminDocumentsPage() {
   const moreFiltersRef = useRef<HTMLDivElement>(null);
   const bulkRef = useRef<HTMLDivElement>(null);
   const bulkCatRef = useRef<HTMLDivElement>(null);
-  const rowMenuRef = useRef<HTMLDivElement>(null);
 
   const closeExport = useCallback(() => setShowExportMenu(false), []);
   const closeMore = useCallback(() => setShowMoreFilters(false), []);
   const closeBulk = useCallback(() => setShowBulkMenu(false), []);
   const closeBulkCat = useCallback(() => setShowBulkCatMenu(false), []);
-  const closeRowMenu = useCallback(() => setOpenRowMenuId(null), []);
 
   useDismissable(showExportMenu, closeExport, exportRef);
   useDismissable(showMoreFilters, closeMore, moreFiltersRef);
   useDismissable(showBulkMenu, closeBulk, bulkRef);
   useDismissable(showBulkCatMenu, closeBulkCat, bulkCatRef);
-  useDismissable(Boolean(openRowMenuId), closeRowMenu, rowMenuRef);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -927,10 +925,12 @@ export default function AdminDocumentsPage() {
                               </td>
                               <td className="py-3 pr-4 pl-2 text-right relative">
                                 <div
-                                  ref={openRowMenuId === doc.id ? rowMenuRef : undefined}
                                   className="relative inline-block"
                                 >
                                   <button
+                                    data-action-dropdown-trigger
+                                    aria-expanded={openRowMenuId === doc.id}
+                                    aria-label="More actions"
                                     type="button"
                                     onClick={() =>
                                       setOpenRowMenuId((p) => (p === doc.id ? null : doc.id))
@@ -941,7 +941,10 @@ export default function AdminDocumentsPage() {
                                   </button>
 
                                   {openRowMenuId === doc.id && (
-                                    <div className="absolute right-0 mt-1 w-48 bg-white rounded-xl shadow-xl border border-[#E6E9F5] py-1.5 z-40 text-left text-xs">
+                                    <ActionDropdownPanel
+                                      onDismiss={() => setOpenRowMenuId(null)}
+                                      className="w-48 bg-white rounded-xl shadow-xl border border-[#E6E9F5] py-1.5 text-left text-xs"
+                                    >
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -997,7 +1000,7 @@ export default function AdminDocumentsPage() {
                                           Archive Document
                                         </button>
                                       )}
-                                    </div>
+                                    </ActionDropdownPanel>
                                   )}
                                 </div>
                               </td>

@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useDismissable } from '@/hooks/useDismissable';
 import {
   BarChart3,
   Plus,
@@ -130,9 +130,6 @@ export function ReportsWorkspace() {
   const [isScheduleOpen, setIsScheduleOpen] = useState(false);
   const [scheduleDefaultReportId, setScheduleDefaultReportId] = useState<string | undefined>(undefined);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const activeReportMenuRef = useRef<HTMLDivElement>(null);
-  const closeReportMenu = useCallback(() => setOpenMenuId(null), []);
-  useDismissable(Boolean(openMenuId), closeReportMenu, activeReportMenuRef);
   const libraryRef = React.useRef<HTMLElement>(null);
 
   const loadOverview = useCallback(async (filters: ReportsFilterState) => {
@@ -961,10 +958,11 @@ export function ReportsWorkspace() {
                           <Download className="w-3.5 h-3.5" />
                         </button>
                         <div
-                          ref={openMenuId === r._id ? activeReportMenuRef : undefined}
                           className="relative inline-block"
                         >
                           <button
+                            data-action-dropdown-trigger
+                            aria-expanded={openMenuId === r._id}
                             type="button"
                             onClick={() =>
                               setOpenMenuId(openMenuId === r._id ? null : r._id)
@@ -976,7 +974,10 @@ export function ReportsWorkspace() {
                           </button>
 
                           {openMenuId === r._id && (
-                            <div className="absolute right-0 top-8 w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-30 text-left">
+                            <ActionDropdownPanel
+                              onDismiss={() => setOpenMenuId(null)}
+                              className="w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 text-left"
+                            >
                             <Link
                               href={`/reports/${r._id}`}
                               onClick={() => setOpenMenuId(null)}
@@ -1004,7 +1005,7 @@ export function ReportsWorkspace() {
                                 Delete Report
                               </button>
                             )}
-                            </div>
+                            </ActionDropdownPanel>
                         )}
                         </div>
                       </div>

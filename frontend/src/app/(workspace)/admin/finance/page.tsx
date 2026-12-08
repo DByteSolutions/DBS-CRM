@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -149,13 +150,10 @@ export default function AdminFinancePage() {
   const [showRangeMenu, setShowRangeMenu] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
 
-  const rowMenuRef = useRef<HTMLDivElement>(null);
   const rangeMenuRef = useRef<HTMLDivElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
-  const closeRowMenu = useCallback(() => setOpenRowMenuId(null), []);
   const closeRangeMenu = useCallback(() => setShowRangeMenu(false), []);
   const closeExportMenu = useCallback(() => setShowExportMenu(false), []);
-  useDismissable(Boolean(openRowMenuId), closeRowMenu, rowMenuRef);
   useDismissable(showRangeMenu, closeRangeMenu, rangeMenuRef);
   useDismissable(showExportMenu, closeExportMenu, exportMenuRef);
 
@@ -195,8 +193,8 @@ export default function AdminFinancePage() {
           page,
           limit: 8,
         }),
-        fetchFinanceInvoices({ search: debouncedSearch || undefined }).catch(() => ({ items: [] })),
-        fetchFinanceQuotations({ search: debouncedSearch || undefined }).catch(() => ({ items: [] })),
+        fetchFinanceInvoices({ search: debouncedSearch || undefined }),
+        fetchFinanceQuotations({ search: debouncedSearch || undefined }),
         fetchFinancePayments({ search: debouncedSearch || undefined }).catch(() => ({ items: [] })),
         fetchFinanceReports({
           range,
@@ -848,10 +846,12 @@ export default function AdminFinancePage() {
                             </td>
                             <td className="py-3 px-4 text-right relative">
                               <div
-                                ref={openRowMenuId === r.id ? rowMenuRef : undefined}
                                 className="relative inline-block"
                               >
                                 <button
+                                  data-action-dropdown-trigger
+                                  aria-expanded={openRowMenuId === r.id}
+                                  aria-label="More actions"
                                   type="button"
                                   onClick={() =>
                                     setOpenRowMenuId((p) => (p === r.id ? null : r.id))
@@ -861,7 +861,10 @@ export default function AdminFinancePage() {
                                   <MoreHorizontal className="w-4 h-4" />
                                 </button>
                                 {openRowMenuId === r.id && (
-                                  <div className="absolute right-0 mt-1 w-44 bg-white rounded-xl shadow-xl border border-[#E6E9F5] py-1 z-40 text-left text-xs">
+                                  <ActionDropdownPanel
+                                    onDismiss={() => setOpenRowMenuId(null)}
+                                    className="w-44 bg-white rounded-xl shadow-xl border border-[#E6E9F5] py-1 text-left text-xs"
+                                  >
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -885,7 +888,7 @@ export default function AdminFinancePage() {
                                         Record Payment
                                       </button>
                                     )}
-                                  </div>
+                                  </ActionDropdownPanel>
                                 )}
                               </div>
                             </td>
@@ -1001,7 +1004,11 @@ export default function AdminFinancePage() {
               </div>
             </div>
 
-            {quotations.length === 0 ? (
+            {loading ? (
+              <div className="p-8 text-center text-xs text-[#64718A]">Loading quotations…</div>
+            ) : error ? (
+              <div className="p-8 text-center text-xs text-[#DC526A]">Unable to load quotations.</div>
+            ) : quotations.length === 0 ? (
               <div className="p-8 text-center text-xs text-[#64718A]">No quotations found.</div>
             ) : (
               <div className="overflow-x-auto">
@@ -1109,7 +1116,11 @@ export default function AdminFinancePage() {
               </div>
             </div>
 
-            {invoices.length === 0 ? (
+            {loading ? (
+              <div className="p-8 text-center text-xs text-[#64718A]">Loading invoices…</div>
+            ) : error ? (
+              <div className="p-8 text-center text-xs text-[#DC526A]">Unable to load invoices.</div>
+            ) : invoices.length === 0 ? (
               <div className="p-8 text-center text-xs text-[#64718A]">No invoices found.</div>
             ) : (
               <div className="overflow-x-auto">

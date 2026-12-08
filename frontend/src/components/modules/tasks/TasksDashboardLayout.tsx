@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   LayoutDashboard,
@@ -64,14 +65,10 @@ export function TasksDashboardLayout({
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const exportBtnRef = useRef<HTMLButtonElement>(null);
-  const moreMenuRef = useRef<HTMLDivElement>(null);
-  const moreBtnRef = useRef<HTMLButtonElement>(null);
 
   const closeExportMenu = useCallback(() => setShowExportMenu(false), []);
-  const closeMoreMenu = useCallback(() => setShowMoreMenu(false), []);
 
   useDismissable(showExportMenu, closeExportMenu, exportMenuRef, { returnFocusRef: exportBtnRef });
-  useDismissable(showMoreMenu, closeMoreMenu, moreMenuRef, { returnFocusRef: moreBtnRef });
 
   const byType = kpis.byTaskType || {};
   const taskTypes = [
@@ -187,16 +184,21 @@ export function TasksDashboardLayout({
               </div>
             )}
           </div>
-          <div ref={moreMenuRef} className="relative">
+          <div className="relative">
             <button
-              ref={moreBtnRef}
+              data-action-dropdown-trigger
+              aria-expanded={showMoreMenu}
+              aria-label="More actions"
               onClick={handleMoreActions}
               className="p-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50"
             >
               <MoreHorizontal className="w-4 h-4" />
             </button>
             {showMoreMenu && (
-              <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-50">
+              <ActionDropdownPanel
+                onDismiss={() => setShowMoreMenu(false)}
+                className="w-48 bg-white rounded-lg shadow-lg border border-slate-200 py-1"
+              >
                 <button
                   onClick={() => handleMoreOption('refresh')}
                   className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 text-left flex items-center gap-2"
@@ -222,7 +224,7 @@ export function TasksDashboardLayout({
                 >
                   Task Analytics Report
                 </button>
-              </div>
+              </ActionDropdownPanel>
             )}
           </div>
         </div>

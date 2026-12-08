@@ -24,6 +24,7 @@ import {
 import { Client, ClientStatus } from '@/types/clients';
 import { Badge } from '@/components/ui/Badge';
 import { Pagination } from '@/components/ui/Pagination';
+import { ActionDropdown } from '@/components/ui/ActionDropdown';
 
 interface ClientTableProps {
   clients: Client[];
@@ -223,10 +224,11 @@ export function ClientTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-              {paginatedClients.map((client) => {
+              {paginatedClients.map((client, index) => {
                 const activeProjectsCount = client.projects.filter(
                   (p) => p.status === 'In Progress' || p.status === 'In Planning'
                 ).length;
+                const isLastThreeRows = index >= paginatedClients.length - 3;
 
                 return (
                   <tr
@@ -358,37 +360,34 @@ export function ClientTable({
                     </td>
 
                     {/* Actions */}
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        {/* Quick View Profile */}
-                        <Link
-                          href={`/clients/${client.id}`}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                          title="View complete client profile"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </Link>
-
-                        {/* Add Note */}
-                        <button
-                          type="button"
-                          onClick={() => onAddNote(client)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                          title="Record note / communication"
-                        >
-                          <FileText className="w-4 h-4" />
-                        </button>
-
-                        {/* Edit Details */}
-                        <button
-                          type="button"
-                          onClick={() => onEditClient(client)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                          title="Edit client details"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                      </div>
+                    <td className="py-3.5 px-4 text-right align-top">
+                      <ActionDropdown
+                        items={[
+                          {
+                            label: 'View Details',
+                            icon: <Eye className="w-4 h-4" />,
+                            onClick: () => {
+                              window.location.href = `/clients/${client.id}`;
+                            },
+                          },
+                          {
+                            label: 'Edit Client',
+                            icon: <Edit3 className="w-4 h-4" />,
+                            onClick: () => onEditClient(client),
+                          },
+                          {
+                            label: 'Add Note',
+                            icon: <FileText className="w-4 h-4" />,
+                            onClick: () => onAddNote(client),
+                          },
+                          {
+                            label: 'Change Status',
+                            icon: <AlertTriangle className="w-4 h-4" />,
+                            onClick: () => onChangeStatus(client),
+                          },
+                        ]}
+                        forceUpwards={isLastThreeRows}
+                      />
                     </td>
                   </tr>
                 );

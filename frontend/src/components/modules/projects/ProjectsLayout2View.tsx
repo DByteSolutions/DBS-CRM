@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { useDismissable } from '@/hooks/useDismissable';
 import {
   FolderKanban,
   Plus,
@@ -108,9 +108,6 @@ export function ProjectsLayout2View({
   const [isMyFiltersOpen, setIsMyFiltersOpen] = useState<boolean>(false);
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState<boolean>(false);
   const [openRowActionId, setOpenRowActionId] = useState<string | null>(null);
-  const activeRowMenuRef = useRef<HTMLDivElement>(null);
-  const closeRowMenu = useCallback(() => setOpenRowActionId(null), []);
-  useDismissable(Boolean(openRowActionId), closeRowMenu, activeRowMenuRef);
 
   // Dynamic Project Types & Saved Views added via (+) icon modal
   const [customProjectTypes, setCustomProjectTypes] = useState<string[]>([]);
@@ -435,6 +432,8 @@ export function ProjectsLayout2View({
 
           <div className="relative">
             <button
+              data-action-dropdown-trigger
+              aria-expanded={isMoreActionsOpen}
               type="button"
               onClick={() => setIsMoreActionsOpen((prev) => !prev)}
               className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-sm transition-colors cursor-pointer"
@@ -444,7 +443,10 @@ export function ProjectsLayout2View({
             </button>
 
             {isMoreActionsOpen && (
-              <div className="absolute right-0 mt-1 w-48 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100 text-xs">
+              <ActionDropdownPanel
+                onDismiss={() => setIsMoreActionsOpen(false)}
+                className="w-48 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 animate-in fade-in zoom-in-95 duration-100 text-xs"
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -508,7 +510,7 @@ export function ProjectsLayout2View({
                   <X className="w-3.5 h-3.5 text-rose-500" />
                   <span>{isBulkUpdating ? 'Archiving...' : 'Archive Selected'}</span>
                 </button>
-              </div>
+              </ActionDropdownPanel>
             )}
           </div>
         </div>
@@ -1193,10 +1195,11 @@ export function ProjectsLayout2View({
                                   <Eye className="w-3.5 h-3.5" />
                                 </button>
                                 <div
-                                  ref={openRowActionId === proj._id ? activeRowMenuRef : undefined}
                                   className="relative"
                                 >
                                   <button
+                                    data-action-dropdown-trigger
+                                    aria-expanded={openRowActionId === proj._id}
                                     type="button"
                                     onClick={() => setOpenRowActionId((prev) => (prev === proj._id ? null : proj._id))}
                                     className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
@@ -1206,7 +1209,10 @@ export function ProjectsLayout2View({
                                   </button>
 
                                   {openRowActionId === proj._id && (
-                                    <div className="absolute right-0 mt-1 w-36 bg-white rounded-xl shadow-xl border border-slate-100 py-1 z-30 text-left text-xs animate-in fade-in zoom-in-95 duration-100">
+                                    <ActionDropdownPanel
+                                      onDismiss={() => setOpenRowActionId(null)}
+                                      className="w-36 bg-white rounded-xl shadow-xl border border-slate-100 py-1 text-left text-xs animate-in fade-in zoom-in-95 duration-100"
+                                    >
                                       <Link
                                         href={`/projects/${proj._id}`}
                                         className="block px-3 py-1.5 hover:bg-slate-50 text-slate-700"
@@ -1234,7 +1240,7 @@ export function ProjectsLayout2View({
                                       >
                                         Copy Code
                                       </button>
-                                    </div>
+                                    </ActionDropdownPanel>
                                   )}
                                 </div>
                               </div>

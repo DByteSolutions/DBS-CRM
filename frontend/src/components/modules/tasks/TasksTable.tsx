@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useCallback, useRef, useState } from 'react';
-import { useDismissable } from '@/hooks/useDismissable';
+import React, { useState } from 'react';
 import {
   CheckSquare,
   Phone,
@@ -22,6 +21,7 @@ import {
   RotateCw,
 } from 'lucide-react';
 import { Task } from '@/lib/tasksApi';
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 
 interface TasksTableProps {
   tasks: Task[];
@@ -88,9 +88,6 @@ export function TasksTable({
 }: TasksTableProps) {
   const [selectedTasks, setSelectedTasks] = useState<Set<string>>(new Set());
   const [rowActionFor, setRowActionFor] = useState<string | null>(null);
-  const activeRowMenuRef = useRef<HTMLDivElement>(null);
-  const closeRowMenu = useCallback(() => setRowActionFor(null), []);
-  useDismissable(Boolean(rowActionFor), closeRowMenu, activeRowMenuRef);
 
   const toggleSelectTask = (taskId: string) => {
     const newSelected = new Set(selectedTasks);
@@ -415,11 +412,11 @@ export function TasksTable({
                   )}
                 </td>
                 <td className="px-4 py-3">
-                  <div
-                    ref={rowActionFor === task._id ? activeRowMenuRef : undefined}
-                    className="relative"
-                  >
+                  <div className="relative">
                     <button
+                      data-action-dropdown-trigger
+                      aria-expanded={rowActionFor === task._id}
+                      aria-label="More actions"
                       onClick={(e) => {
                         e.stopPropagation();
                         setRowActionFor(rowActionFor === task._id ? null : task._id);
@@ -429,7 +426,10 @@ export function TasksTable({
                       <MoreHorizontal className="w-4 h-4 text-slate-400" />
                     </button>
                     {rowActionFor === task._id && (
-                      <div className="absolute right-0 mt-1 w-48 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-20">
+                      <ActionDropdownPanel
+                        onDismiss={() => setRowActionFor(null)}
+                        className="w-48 bg-white rounded-lg shadow-lg border border-slate-200 py-1"
+                      >
                           <button
                             onClick={() => {
                               onTaskClick(task);
@@ -494,7 +494,7 @@ export function TasksTable({
                             <Trash2 className="w-3.5 h-3.5" />
                             Delete
                           </button>
-                      </div>
+                      </ActionDropdownPanel>
                     )}
                   </div>
                 </td>

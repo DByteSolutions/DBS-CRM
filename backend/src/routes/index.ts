@@ -37,6 +37,7 @@ import {
   accessRequestsRouter,
   adminAccessRequestsRouter,
 } from '../modules/access-requests/accessRequests.routes.js';
+import payrollRouter from '../modules/payroll/payroll.routes.js';
 
 export const apiRouter = Router();
 export const apiV1Router = Router();
@@ -79,4 +80,5 @@ apiV1Router.use('/admin/audit', auditRouter);
 apiV1Router.use('/admin/events', eventsRouter);
 apiV1Router.use('/settings', settingsRouter);
 apiV1Router.use('/admin/office-networks', officeNetworkRouter);
+apiV1Router.use('/payroll', payrollRouter);
 apiRouter.use('/v1', apiV1Router);

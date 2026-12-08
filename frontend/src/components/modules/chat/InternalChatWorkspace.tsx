@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -153,8 +154,6 @@ export function InternalChatWorkspace() {
   const [isShareTaskOpen, setIsShareTaskOpen] = useState(false);
   const [showAttachmentMenu, setShowAttachmentMenu] = useState(false);
 
-  const moreMenuRef = useRef<HTMLDivElement>(null);
-  const moreBtnRef = useRef<HTMLButtonElement>(null);
   const emojiPopoverRef = useRef<HTMLDivElement>(null);
   const emojiBtnRef = useRef<HTMLButtonElement>(null);
   const mentionPopoverRef = useRef<HTMLDivElement>(null);
@@ -167,12 +166,10 @@ export function InternalChatWorkspace() {
   const mentionRefs = useMemo(() => [mentionPopoverRef, mentionBtnRef], []);
   const attachRefs = useMemo(() => [attachPopoverRef, attachLeftBtnRef, attachRightBtnRef], []);
 
-  const closeMoreMenu = useCallback(() => setMoreMenuOpen(false), []);
   const closeEmojiPicker = useCallback(() => setShowEmojiPicker(false), []);
   const closeMentionPicker = useCallback(() => setShowMentionPicker(false), []);
   const closeAttachmentMenu = useCallback(() => setShowAttachmentMenu(false), []);
 
-  useDismissable(moreMenuOpen, closeMoreMenu, moreMenuRef, { returnFocusRef: moreBtnRef });
   useDismissable(showEmojiPicker, closeEmojiPicker, emojiRefs, { returnFocusRef: emojiBtnRef });
   useDismissable(showMentionPicker, closeMentionPicker, mentionRefs, { returnFocusRef: mentionBtnRef });
   useDismissable(showAttachmentMenu, closeAttachmentMenu, attachRefs, { returnFocusRef: attachLeftBtnRef });
@@ -916,9 +913,11 @@ export function InternalChatWorkspace() {
                     <Info className="w-4 h-4" />
                   </button>
 
-                  <div ref={moreMenuRef} className="relative">
+                  <div className="relative">
                     <button
-                      ref={moreBtnRef}
+                      data-action-dropdown-trigger
+                      aria-expanded={moreMenuOpen}
+                      aria-label="More actions"
                       type="button"
                       onClick={() => setMoreMenuOpen((p) => !p)}
                       className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
@@ -926,7 +925,10 @@ export function InternalChatWorkspace() {
                       <MoreVertical className="w-4 h-4" />
                     </button>
                     {moreMenuOpen && (
-                      <div className="absolute right-0 mt-1 w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-1 z-30 text-xs">
+                      <ActionDropdownPanel
+                        onDismiss={() => setMoreMenuOpen(false)}
+                        className="w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-1 text-xs"
+                      >
                           <button
                             type="button"
                             onClick={async () => {
@@ -959,7 +961,7 @@ export function InternalChatWorkspace() {
                           >
                             Share Existing Task
                           </button>
-                        </div>
+                        </ActionDropdownPanel>
                     )}
                   </div>
                 </div>

@@ -1,0 +1,6 @@
+{"id":"B26","description":"/team/hierarchy browser route smoke","status":"PASS","evidence":{"http":200,"path":"/team/hierarchy","rows":0}}
+{"id":"B27","description":"/team/configuration browser route smoke","status":"PASS","evidence":{"http":200,"path":"/team/configuration","rows":0}}
+{"id":"B28","description":"/team/work-schedules browser route smoke","status":"PASS","evidence":{"http":200,"path":"/team/work-schedules","rows":1}}
+{"id":"B29","description":"/reports browser route smoke","status":"PASS","evidence":{"http":200,"path":"/reports","rows":8}}
+{"id":"B30","description":"/admin/accounts browser route smoke","status":"PASS","evidence":{"http":200,"path":"/admin/accounts","rows":7}}
+{"id":"B31","description":"/admin/settings browser route smoke","status":"PASS","evidence":{"http":200,"path":"/admin/settings","rows":0}}
