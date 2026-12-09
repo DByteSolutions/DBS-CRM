@@ -11,6 +11,7 @@ import {
   getAttendanceNetworkStatusController,
   getCorrectionsHistoryController,
   getDailyAttendanceController,
+  getEmployeeAttendanceHistoryController,
   getMonthlyRegisterController,
   getMyAttendanceController,
   getPersonalHistoryController,
@@ -23,6 +24,7 @@ import {
   correctAttendanceBodySchema,
   correctionsQuerySchema,
   dailyAttendanceQuerySchema,
+  employeeHistoryQuerySchema,
   markAttendanceBodySchema,
   monthlyAttendanceQuerySchema,
 } from './attendance.validation.js';
@@ -77,6 +79,13 @@ attendanceRouter.get(
   requireModuleAccess('attendance', 'view'),
   validateRequest({ query: monthlyAttendanceQuerySchema }),
   getMonthlyRegisterController
+);
+
+attendanceRouter.get(
+  '/employee-history',
+  requireModuleAccess('attendance', 'view'),
+  validateRequest({ query: employeeHistoryQuerySchema }),
+  getEmployeeAttendanceHistoryController
 );
 
 attendanceRouter.get(

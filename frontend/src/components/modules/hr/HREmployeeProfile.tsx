@@ -35,7 +35,7 @@ import { HRCompensationModal } from './HRCompensationModal';
 import { HRRecordFormModal } from './HRRecordFormModal';
 import { HRDocumentReviewModal } from './HRDocumentReviewModal';
 import { HRDocumentUploadModal } from './HRDocumentUploadModal';
-import { EmployeeAttendanceHistoryView } from '@/components/modules/attendance/EmployeeAttendanceHistoryView';
+import { HRProfileAttendanceTab } from '@/components/modules/attendance/HRProfileAttendanceTab';
 
 interface HREmployeeProfileProps {
   record: EmployeeHRRecord;
@@ -700,10 +700,7 @@ export const HREmployeeProfile: React.FC<HREmployeeProfileProps> = ({ record }) 
 
       {/* Tab 3.5: Employee Attendance History */}
       {activeTab === 'attendance' && (
-        <EmployeeAttendanceHistoryView
-          initialEmployeeId={record.employeeId}
-          hideEmployeeSelector={true}
-        />
+        <HRProfileAttendanceTab employeeId={record.employeeId} />
       )}
 
       {/* Tab 4: Confidential HR Notes */}

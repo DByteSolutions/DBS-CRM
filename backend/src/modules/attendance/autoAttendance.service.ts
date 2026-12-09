@@ -27,6 +27,11 @@ import { HolidayModel, SystemSettingsModel } from '../../models/system/index.js'
 import { logger } from '../../utils/logger.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 import {
+  derivePrimaryClassification,
+  computeWorkDurationMinutes,
+  computeDurationBreakdown,
+} from './attendance.service.js';
+import {
   evaluateNetworkGateForWorkMode,
   NetworkVerificationResult,
   recordNetworkVerificationEvent,
@@ -124,20 +129,14 @@ function parseHHMM(hhmm: string): number {
   return h * 60 + m;
 }
 
+// Single authoritative duration calculation — delegates to the shared
+// attendance.service implementation (elapsed − applicable unpaid break).
 function computeWorkMinutes(
   checkIn: string,
   checkOut: string,
   breakMinutes: number
 ): number {
-  let start = parseHHMM(checkIn);
-  let end = parseHHMM(checkOut);
-  if (end < start) end += 1440; // overnight
-  const gross = end - start;
-  if (gross <= 0) return 0;
-  if (breakMinutes > 0 && gross > breakMinutes + 120) {
-    return Math.max(0, gross - breakMinutes);
-  }
-  return gross;
+  return computeWorkDurationMinutes(checkIn, checkOut, breakMinutes) ?? 0;
 }
 
 interface PolicyResult {
@@ -701,15 +700,9 @@ export async function getTodayAttendance(
     getOrgSchedule(),
   ]);
 
-  // Derive display status
-  let attendanceStatus = 'Not Marked';
-  if (record) {
-    if (record.status === 'Present' && record.isLateArrival) {
-      attendanceStatus = 'Late';
-    } else {
-      attendanceStatus = record.status;
-    }
-  }
+  // Derive display status — an authorized HR statusOverride takes precedence
+  // over the system-calculated status/isLateArrival evidence.
+  const attendanceStatus = record ? derivePrimaryClassification(record) : 'Not Marked';
 
   // Derive work mode label
   let workModeLabel = 'Work From Office';
@@ -840,12 +833,51 @@ export async function checkOutEmployee(
 ): Promise<CheckOutResult> {
   const empObjId = new Types.ObjectId(actor.employee.id);
   const today = nowIstStr();
+  const yesterday = new Date(Date.now() + IST_OFFSET_MS - 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
   const checkOutAt = new Date(); // server-generated, never client
 
-  const record = await AttendanceRecordModel.findOne({
+  // Resolve the attendance session this checkout belongs to. Normally it is
+  // today's record; for overnight shifts the open session may belong to
+  // yesterday while the checkout happens after midnight IST.
+  const todayRecord = await AttendanceRecordModel.findOne({
     employeeId: empObjId,
     attendanceDate: today,
   }).exec();
+
+  let record = todayRecord;
+  const hasOpenCheckout = (r: any) =>
+    Boolean(r?.checkInTime) &&
+    (!r.checkOutTime || r.checkOutTime === null || r.checkOutTime === '');
+
+  if (todayRecord && todayRecord.checkOutTime) {
+    // Idempotent — return existing checkout data
+    return {
+      attendanceDate: today,
+      checkInTime: todayRecord.checkInTime ?? '',
+      checkOutTime: todayRecord.checkOutTime,
+      checkOutAt: todayRecord.checkOutAt?.toISOString() ?? checkOutAt.toISOString(),
+      workDurationMinutes: todayRecord.workDurationMinutes ?? 0,
+      attendanceStatus: derivePrimaryClassification(todayRecord),
+      finalizationState: todayRecord.finalizationState ?? 'PROVISIONAL',
+      exceptionCodes: todayRecord.exceptionCodes ?? [],
+    };
+  }
+
+  if (!hasOpenCheckout(todayRecord)) {
+    // No open session today — check whether yesterday's session is still open
+    // (overnight checkout after midnight).
+    const yesterdayRecord = await AttendanceRecordModel.findOne({
+      employeeId: empObjId,
+      attendanceDate: yesterday,
+      checkInTime: { $exists: true, $ne: null },
+      $or: [{ checkOutTime: { $exists: false } }, { checkOutTime: null }],
+    }).exec();
+    if (hasOpenCheckout(yesterdayRecord)) {
+      record = yesterdayRecord;
+    }
+  }
 
   if (!record) {
     throw new Error('No attendance record found for today. Please contact HR.');
@@ -853,37 +885,28 @@ export async function checkOutEmployee(
   if (!record.checkInTime) {
     throw new Error('Check-in has not been recorded yet for today.');
   }
-  if (record.checkOutTime) {
-    // Idempotent — return existing checkout data
-    return {
-      attendanceDate: today,
-      checkInTime: record.checkInTime,
-      checkOutTime: record.checkOutTime,
-      checkOutAt: record.checkOutAt?.toISOString() ?? checkOutAt.toISOString(),
-      workDurationMinutes: record.workDurationMinutes ?? 0,
-      attendanceStatus: record.status,
-      finalizationState: record.finalizationState ?? 'PROVISIONAL',
-      exceptionCodes: record.exceptionCodes ?? [],
-    };
-  }
 
   if (record.isFinalized && record.correctionCount > 0) {
     throw new Error('This attendance record has been finalized by HR and cannot be modified.');
   }
 
+  const attendanceDate = record.attendanceDate;
+
   // Server-side check-out time
   const checkOutHHMM = toHHMM(checkOutAt);
   const schedule = await getOrgSchedule();
 
-  // Evaluate full record
+  // Evaluate full record — system-calculated evidence only. Any authorized
+  // HR statusOverride on the record is left untouched and remains effective.
   const policy = evaluateFullRecord(record.checkInTime, checkOutHHMM, schedule);
 
   const updated = await AttendanceRecordModel.findOneAndUpdate(
     {
       _id: record._id,
       employeeId: empObjId,
-      attendanceDate: today,
-      checkOutTime: { $exists: false }, // prevent double checkout in race condition
+      attendanceDate,
+      // prevent double checkout in race condition — matches missing OR null
+      $or: [{ checkOutTime: { $exists: false } }, { checkOutTime: null }],
     },
     {
       $set: {
@@ -920,7 +943,7 @@ export async function checkOutEmployee(
     roleIds: actor.roleAssignments.map((r) => r.roleId),
     ipAddress: ctx.ipAddress,
     metadata: {
-      attendanceDate: today,
+      attendanceDate,
       checkInTime: record.checkInTime,
       checkOutTime: checkOutHHMM,
       workDurationMinutes: policy.workDurationMinutes,
@@ -930,12 +953,12 @@ export async function checkOutEmployee(
   });
 
   return {
-    attendanceDate: today,
+    attendanceDate,
     checkInTime: record.checkInTime,
     checkOutTime: checkOutHHMM,
     checkOutAt: checkOutAt.toISOString(),
     workDurationMinutes: policy.workDurationMinutes ?? 0,
-    attendanceStatus: policy.status,
+    attendanceStatus: derivePrimaryClassification(updated),
     finalizationState: policy.finalizationState,
     exceptionCodes: policy.exceptionCodes,
   };
@@ -1053,6 +1076,9 @@ export interface PersonalHistoryRow {
   correctionCount: number;
   exceptionCodes: string[];
   remarks: string;
+  elapsedMinutes: number | null;
+  unpaidBreakMinutes: number | null;
+  netWorkMinutes: number | null;
 }
 
 export interface PersonalHistorySummary {
@@ -1143,11 +1169,7 @@ export async function getPersonalAttendanceHistory(
   const workingDays: number[] = orgSettings?.workingSchedule?.workingDays ?? [1, 2, 3, 4, 5, 6];
 
   // Build derivePrimary inline
-  const derivePrimary = (rec: any) => {
-    if (!rec) return 'Not Marked';
-    if (rec.status === 'Present' && rec.isLateArrival) return 'Late';
-    return rec.status;
-  };
+  const derivePrimary = derivePrimaryClassification;
 
   // Summary accumulator
   const summary: PersonalHistorySummary = {
@@ -1249,6 +1271,11 @@ export async function getPersonalAttendanceHistory(
     correctionCount: r.correctionCount ?? 0,
     exceptionCodes: r.exceptionCodes ?? [],
     remarks: r.remarks ?? '',
+    ...computeDurationBreakdown(
+      r.checkInTime,
+      r.checkOutTime,
+      orgSettings?.workingSchedule?.breakDurationMinutes ?? 60
+    ),
   }));
 
   return {

@@ -1,0 +1,17 @@
+{
+  "database": "dreambyte_enterprise_browser_qa (disposable QA only)",
+  "invoiceId": "6b17bb70852cab47778cf159",
+  "invoiceNumber": "DBS-INV-2026-004",
+  "activePaymentCount": 1,
+  "storedPayments": [
+    {
+      "id": "6b17bb70852cab47778cf15a",
+      "paymentNumber": "DBS-PAY-2026-004",
+      "paymentReference": "ENTERPRISE DUPLICATE 1796717424593",
+      "amountPaise": 1000,
+      "idempotencyKey": "Enterprise duplicate 1796717424593-first",
+      "verificationStatus": "Pending Verification"
+    }
+  ],
+  "invoicePaidAmountPaise": 0
+}

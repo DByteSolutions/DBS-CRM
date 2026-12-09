@@ -21,6 +21,11 @@ import {
 } from '../../models/access/index.js';
 import { provisionAccountForEmployee } from '../auth/auth.service.js';
 import {
+  enqueueAccountInvitationEmail,
+  enqueueSetupLinkEmail,
+} from '../email/email.events.js';
+import { isEmailEnabled } from '../email/email.config.js';
+import {
   generateOpaqueToken,
   hashOpaqueToken,
 } from '../auth/session.service.js';
@@ -259,7 +264,7 @@ export async function provisionAdminAccount(
 ): Promise<{
   account: AdminAccountDto;
   invitationDelivery: {
-    status: 'NOT_CONFIGURED';
+    status: 'QUEUED' | 'NOT_CONFIGURED';
     message: string;
     setupToken?: string;
     expiresAt?: string;
@@ -306,9 +311,10 @@ export async function provisionAdminAccount(
   return {
     account,
     invitationDelivery: {
-      status: 'NOT_CONFIGURED',
-      message:
-        'Account created in INVITED status. Outbound invitation email delivery is not configured in this environment.',
+      status: provisioned.emailDelivered ? 'QUEUED' : 'NOT_CONFIGURED',
+      message: provisioned.emailDelivered
+        ? 'Account created in INVITED status. Invitation email queued for delivery to the employee work email.'
+        : 'Account created in INVITED status. Outbound invitation email delivery is not configured in this environment.',
       setupToken: provisioned.rawSetupToken,
       expiresAt: provisioned.expiresAt.toISOString(),
     },
@@ -406,10 +412,36 @@ export async function resendAdminAccountInvite(
     { requestId: ctx.requestId }
   );
 
+  // Deliver the invitation email after the transaction commits. The raw setup
+  // token is only available here; failures must not fail the resend operation.
+  try {
+    let employeeName = user.email;
+    let employeeId = '';
+    if (user.employeeId && Types.ObjectId.isValid(String(user.employeeId))) {
+      employeeId = String(user.employeeId);
+      const employee = await EmployeeModel.findById(employeeId)
+        .select('fullName')
+        .lean()
+        .exec();
+      if (employee?.fullName) employeeName = employee.fullName;
+    }
+    await enqueueAccountInvitationEmail({
+      employeeId: employeeId || user._id.toHexString(),
+      employeeEmail: user.email,
+      employeeName,
+      role: user.primaryRole,
+      setupToken: rawSetupToken,
+      expiresAt,
+      invitedByName: actor.employee?.fullName,
+    });
+  } catch (err) {
+    console.error('[Email] Failed to enqueue resent invitation email:', err);
+  }
+
   return {
     userId: user._id.toHexString(),
     expiresAt: expiresAt.toISOString(),
-    deliveryConfigured: false,
+    deliveryConfigured: isEmailEnabled(),
   };
 }
 
@@ -763,11 +795,35 @@ export async function resetAdminAccountPassword(
     { requestId: ctx.requestId }
   );
 
+  // Send the single-use setup/reset link email after the transaction commits.
+  // Failures must not roll back the password reset.
+  let recipientName: string | undefined;
+  if (user.employeeId && Types.ObjectId.isValid(String(user.employeeId))) {
+    const employee = await EmployeeModel.findById(String(user.employeeId))
+      .select('fullName')
+      .lean()
+      .exec();
+    recipientName = employee?.fullName;
+  }
+  try {
+    await enqueueSetupLinkEmail({
+      templateId: 'password_reset',
+      recipient: user.email,
+      recipientName,
+      setupToken: rawSetupToken,
+      expiresAt,
+      relatedRecordId: user._id.toHexString(),
+      extraParams: { adminName: actor.employee?.fullName },
+    });
+  } catch (err) {
+    console.error('[Email] Failed to enqueue password reset email:', err);
+  }
+
   return {
     accountId: user._id.toHexString(),
     setupToken: rawSetupToken,
     expiresAt: expiresAt.toISOString(),
-    deliveryConfigured: false,
+    deliveryConfigured: isEmailEnabled(),
   };
 }
 

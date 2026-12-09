@@ -191,6 +191,7 @@ export interface CreateCanonicalEmployeeInput {
   location: string;
   employmentStatus?: 'Active' | 'Probation' | 'Notice Period' | 'Inactive' | 'Exited';
   joinDate?: string;
+  createAccount?: boolean;
 }
 
 export async function createCanonicalEmployee(

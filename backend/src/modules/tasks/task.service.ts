@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { TaskModel, ITask, TaskCommentModel } from '../../models/projects/index.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 import { NotFoundError, ValidationError } from '../../errors/AppError.js';
+import { createOutboxEvent } from '../events/outbox.service.js';
 
 // Timezone: Asia/Kolkata
 const TIMEZONE = 'Asia/Kolkata';
@@ -365,6 +366,32 @@ export async function createTask(input: CreateTaskInput, actor: { employeeId?: T
   });
 
   await task.save();
+
+  // Create outbox event for task assignment email
+  if (input.assignedTo) {
+    try {
+      await createOutboxEvent({
+        eventType: 'task.assigned',
+        aggregateType: 'Task',
+        aggregateId: task._id.toString(),
+        actorId: actor.employeeId?.toString(),
+        actorType: 'employee',
+        payload: {
+          taskId: task._id.toString(),
+          taskCode,
+          title: input.title,
+          assignedTo: input.assignedTo.toString(),
+          assignedToName: input.assignedToName,
+          createdByEmployeeName: input.createdByEmployeeName,
+          dueDate: input.dueDate,
+          dueTime: input.dueTime,
+          priority: input.priority,
+        },
+      });
+    } catch (err) {
+      console.error('[tasks] task.assigned outbox failed:', err);
+    }
+  }
 
   // Record audit event
   await recordAuditEvent({

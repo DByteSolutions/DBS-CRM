@@ -1,0 +1,1 @@
+{"id":"A12","description":"Invoice and quotation filters and pagination return the requested records","status":"PASS","evidence":{"invoicePageIds":["6b17fd85a15c41ced7b2935a","6b17fd85a15c41ced7b29357"],"invoicePagination":{"page":1,"limit":1,"totalCount":7,"totalPages":7},"invoiceSearch":"DBS-INV-2026-007","quotationSearch":"DBS-QUO-2026-001"}}

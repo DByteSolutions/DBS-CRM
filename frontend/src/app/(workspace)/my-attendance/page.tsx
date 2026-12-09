@@ -343,7 +343,14 @@ function HistoryTable({
                 <td className="px-3 py-3 text-slate-600 dark:text-slate-400 whitespace-nowrap text-xs">
                   {row.checkInTime ? workModeLabel : '—'}
                 </td>
-                <td className="px-3 py-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                <td
+                  className="px-3 py-3 text-slate-700 dark:text-slate-300 whitespace-nowrap"
+                  title={
+                    row.elapsedMinutes != null
+                      ? `Elapsed ${formatDuration(row.elapsedMinutes)}`
+                      : undefined
+                  }
+                >
                   {row.checkOutTime ? formatDuration(row.workDurationMinutes) : (row.checkInTime ? 'Pending' : '—')}
                 </td>
                 <td className="px-3 py-3 whitespace-nowrap">

@@ -146,6 +146,10 @@ export default function AdminAttendancePage() {
   const [selectedEmpIds, setSelectedEmpIds] = useState<Set<string>>(new Set());
   const [isMarkModalOpen, setIsMarkModalOpen] = useState(false);
   const [modalPreselectedIds, setModalPreselectedIds] = useState<string[]>([]);
+  const [correctionsFilter, setCorrectionsFilter] = useState<{
+    employeeId: string;
+    employeeName: string;
+  } | null>(null);
 
   // Quick Mark Panel state
   const [quickEmpOpen, setQuickEmpOpen] = useState(false);
@@ -909,7 +913,14 @@ export default function AdminAttendancePage() {
                               <td className="py-3 px-3 whitespace-nowrap font-medium text-[#202844]">
                                 {formatTime12(row.checkOutTime)}
                               </td>
-                              <td className="py-3 px-3 whitespace-nowrap font-semibold text-[#202844]">
+                              <td
+                                className="py-3 px-3 whitespace-nowrap font-semibold text-[#202844]"
+                                title={
+                                  row.elapsedMinutes != null
+                                    ? `Elapsed ${formatDuration(row.elapsedMinutes)}`
+                                    : undefined
+                                }
+                              >
                                 {formatDuration(row.workDurationMinutes)}
                               </td>
                               <td className="py-3 px-3 whitespace-nowrap">
@@ -920,6 +931,14 @@ export default function AdminAttendancePage() {
                                     <span className="w-1.5 h-1.5 rounded-full bg-current" />
                                     {row.primaryStatus}
                                   </span>
+                                  {row.statusOverride && (
+                                    <span
+                                      className="px-1.5 py-0.5 rounded bg-[#EAF0FF] text-[#4655F5] text-[9px] font-bold uppercase tracking-wide"
+                                      title="Status set by authorized HR/Admin correction"
+                                    >
+                                      HR
+                                    </span>
+                                  )}
                                   {(canMarkAttendance || canCorrectAttendance) &&
                                     (row.primaryStatus === 'Not Marked' ||
                                       row.primaryStatus === 'Absent') && (
@@ -970,9 +989,7 @@ export default function AdminAttendancePage() {
                                           }}
                                           className="w-full text-left px-3.5 py-1.5 hover:bg-[#F7F8FF] text-[#4655F5] font-semibold cursor-pointer"
                                         >
-                                          {row.isFinalized || selectedDate < todayStr
-                                            ? 'Correct Record'
-                                            : 'Mark / Edit Attendance'}
+                                          {row.recordId ? 'Edit Attendance' : 'Mark Attendance'}
                                         </button>
                                       )}
                                       <Link
@@ -986,11 +1003,15 @@ export default function AdminAttendancePage() {
                                         type="button"
                                         onClick={() => {
                                           setOpenRowMenuId(null);
+                                          setCorrectionsFilter({
+                                            employeeId: row.employeeId,
+                                            employeeName: row.fullName,
+                                          });
                                           switchTab('corrections');
                                         }}
                                         className="w-full text-left px-3.5 py-1.5 hover:bg-[#F7F8FF] text-[#202844] cursor-pointer"
                                       >
-                                        View Corrections
+                                        View Correction History
                                       </button>
                                     </ActionDropdownPanel>
                                   )}
@@ -1399,7 +1420,13 @@ export default function AdminAttendancePage() {
         {activeTab === 'me' && <MyAttendanceTab />}
 
         {/* TAB 4: CORRECTIONS & HISTORY */}
-        {activeTab === 'corrections' && canViewAttendance && <CorrectionsHistoryTab />}
+        {activeTab === 'corrections' && canViewAttendance && (
+          <CorrectionsHistoryTab
+            employeeId={correctionsFilter?.employeeId}
+            employeeName={correctionsFilter?.employeeName}
+            onClearEmployeeFilter={() => setCorrectionsFilter(null)}
+          />
+        )}
       </div>
 
       {/* Mark / Correct Attendance Modal */}

@@ -256,6 +256,27 @@ try {
     return {sameKeyHttp:replayResponses.map(response=>response.http),sameKeyPaymentId:replayIds[0],sameKeyCount:1,
       referenceRaceHttp:raceResponses.map(response=>response.http),referenceRaceCount:1,invoicePaidPaise:1000};
   });
+  await step('A12','Invoice and quotation filters and pagination return the requested records',async()=>{
+    const {jar}=await login('FINANCE');
+    const pageOneResponse=await request(jar,'GET','/finance/invoices?page=1&limit=1');
+    const pageTwoResponse=await request(jar,'GET','/finance/invoices?page=2&limit=1');
+    const first=expect(pageOneResponse,200,'Invoice page one');
+    const second=expect(pageTwoResponse,200,'Invoice page two');
+    assert.equal(pageOneResponse.body.meta.pagination.page,1);
+    assert.equal(pageTwoResponse.body.meta.pagination.page,2);
+    assert.notEqual(first[0].id,second[0].id,'Invoice pagination repeated the same record');
+    const invoiceSearch=expect(await request(jar,'GET','/finance/invoices?search='+encodeURIComponent(first[0].invoiceNumber)),200,'Search invoice by number');
+    assert.equal(invoiceSearch.length,1);
+    assert.equal(invoiceSearch[0].id,first[0].id);
+
+    const quotationList=expect(await request(jar,'GET','/finance/quotations?page=1&limit=1'),200,'Quotation page one');
+    assert.equal(quotationList.length,1);
+    const quotationSearch=expect(await request(jar,'GET','/finance/quotations?search='+encodeURIComponent(quotationList[0].quoteNumber)),200,'Search quotation by number');
+    assert.equal(quotationSearch.length,1);
+    assert.equal(quotationSearch[0].id,quotationList[0].id);
+    return {invoicePageIds:[first[0].id,second[0].id],invoicePagination:pageOneResponse.body.meta.pagination,
+      invoiceSearch:invoiceSearch[0].invoiceNumber,quotationSearch:quotationSearch[0].quoteNumber};
+  });
   await step('A08','Browser verification is present in MongoDB',async()=>{
     const lines=fs.readFileSync('qa-reports/evidence/browser-live-rerun.jsonl','utf8').split('\n').filter(line=>line.startsWith('{'));
     const result=lines.map(JSON.parse).find(line=>line.id==='B11'&&line.status==='PASS');

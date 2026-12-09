@@ -24,6 +24,7 @@ import {
 import { UpsertHrRecordBody } from './employees.validation.js';
 import { withDatabaseTransaction } from '../../database/transaction.js';
 import { recordSecurityAuditEvent } from '../auth/auth.audit.js';
+import { provisionAccountForEmployee } from '../auth/auth.service.js';
 import {
   EmployeeDirectoryDto,
   toEmployeeDirectoryDto,
@@ -322,9 +323,33 @@ export async function createCanonicalEmployee(
     { requestId }
   );
 
+  // Provision account and send activation email if requested
+  let account: any = null;
+  if (body.createAccount !== false) {
+    try {
+      const provisionResult = await provisionAccountForEmployee({
+        employeeId: created._id.toHexString(),
+        primaryRole: 'EMPLOYEE',
+        operatorActor: actor,
+        requestId,
+      });
+      // Fetch the created user to get full account details
+      const user = await UserModel.findById(provisionResult.userId)
+        .select('email status primaryRole lastLoginAt')
+        .lean()
+        .exec();
+      if (user) {
+        account = user;
+      }
+    } catch (err) {
+      // Employee is created; account provisioning failed. Log but don't fail the employee creation.
+      console.error('[AccountProvisioning] Failed to provision account:', err);
+    }
+  }
+
   return toEmployeeDirectoryDto({
     employee: created.toObject() as EmployeeLean,
-    account: null,
+    account,
     roleCodes: [],
   });
 }

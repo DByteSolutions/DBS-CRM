@@ -36,16 +36,21 @@ export interface DailyAttendanceRow {
     start: string;
     end: string;
     graceMinutes: number;
+    breakMinutes?: number;
   };
   isNonWorkingDay: boolean;
   attendanceDate: string;
   recordId: string | null;
   primaryStatus: DailyAttendanceStatus;
   rawStatus: string | null;
+  statusOverride?: string | null;
   isLateArrival: boolean;
   checkInTime: string | null;
   checkOutTime: string | null;
   workDurationMinutes: number | null;
+  elapsedMinutes?: number | null;
+  unpaidBreakMinutes?: number | null;
+  netWorkMinutes?: number | null;
   workArrangement: 'In Office' | 'Work From Home' | 'Field Work';
   checkInVerificationMethod?: 'STANDARD_LOGIN' | 'OFFICE_NETWORK' | null;
   verifiedOfficeNetworkName?: string | null;
@@ -107,6 +112,9 @@ export interface MyAttendanceResponse {
     checkOutTime: string | null;
     workDurationMinutes: number | null;
     workArrangement: string;
+    elapsedMinutes?: number | null;
+    unpaidBreakMinutes?: number | null;
+    netWorkMinutes?: number | null;
   } | null;
   summary: {
     present: number;
@@ -124,6 +132,9 @@ export interface MyAttendanceResponse {
     workDurationMinutes: number | null;
     workArrangement: string;
     remarks: string;
+    elapsedMinutes?: number | null;
+    unpaidBreakMinutes?: number | null;
+    netWorkMinutes?: number | null;
   }>;
   corrections: Array<{
     id: string;
@@ -148,6 +159,8 @@ export interface AttendanceCorrectionItem {
   newCheckIn: string | null;
   previousCheckOut: string | null;
   newCheckOut: string | null;
+  previousWorkArrangement?: string | null;
+  newWorkArrangement?: string | null;
   correctionReason: string;
   correctedByName: string;
   createdAt: string;
@@ -370,6 +383,9 @@ export interface PersonalAttendanceHistoryRow {
   correctionCount?: number;
   exceptionCodes: string[];
   remarks: string;
+  elapsedMinutes?: number | null;
+  unpaidBreakMinutes?: number | null;
+  netWorkMinutes?: number | null;
 }
 
 export interface PersonalAttendanceSummary {
@@ -412,5 +428,90 @@ export async function fetchPersonalAttendanceHistory(params?: {
   const query = qs.toString();
   return apiRequest<PersonalAttendanceHistoryResponse>(
     `/attendance/me/history${query ? `?${query}` : ''}`
+  );
+}
+
+// ─── HR view of a single employee's attendance (authorized scope only) ────────
+
+export interface EmployeeAttendanceHistoryResponse {
+  employee: {
+    id: string;
+    employeeCode: string;
+    fullName: string;
+    workEmail: string;
+    department: string;
+    designation: string;
+    initials: string;
+    employmentStatus: string;
+  };
+  month: string;
+  schedule: {
+    shiftName: string;
+    workdayStart: string;
+    workdayEnd: string;
+    lateGraceMinutes: number;
+    breakDurationMinutes: number;
+    weeklyOffDays: number[];
+  };
+  todayRecord: {
+    status: string;
+    checkInTime: string | null;
+    checkOutTime: string | null;
+    workDurationMinutes: number | null;
+    workArrangement: string;
+    elapsedMinutes?: number | null;
+    unpaidBreakMinutes?: number | null;
+    netWorkMinutes?: number | null;
+  } | null;
+  summary: {
+    present: number;
+    absent: number;
+    late: number;
+    onLeave: number;
+    totalMinutes: number;
+  };
+  history: Array<{
+    id: string;
+    attendanceDate: string;
+    status: string;
+    rawStatus?: string;
+    statusOverride?: string | null;
+    checkInTime: string | null;
+    checkOutTime: string | null;
+    workDurationMinutes: number | null;
+    workArrangement: string;
+    remarks: string;
+    isFinalized: boolean;
+    correctionCount: number;
+    elapsedMinutes?: number | null;
+    unpaidBreakMinutes?: number | null;
+    netWorkMinutes?: number | null;
+  }>;
+  corrections: Array<{
+    id: string;
+    attendanceDate: string;
+    previousStatus: string;
+    newStatus: string;
+    previousCheckIn: string | null;
+    newCheckIn: string | null;
+    previousCheckOut: string | null;
+    newCheckOut: string | null;
+    previousWorkArrangement?: string | null;
+    newWorkArrangement?: string | null;
+    correctionReason: string;
+    correctedByName: string;
+    createdAt: string;
+  }>;
+}
+
+export async function fetchEmployeeAttendanceHistory(params: {
+  employeeId: string;
+  month?: string;
+}): Promise<EmployeeAttendanceHistoryResponse> {
+  const qs = new URLSearchParams({ employeeId: params.employeeId });
+  if (params.month) qs.set('month', params.month);
+  return apiRequest<EmployeeAttendanceHistoryResponse>(
+    `/attendance/employee-history?${qs.toString()}`,
+    { method: 'GET' }
   );
 }

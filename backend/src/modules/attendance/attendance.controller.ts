@@ -7,6 +7,7 @@ import {
   correctAttendanceRecord,
   getCorrectionsHistory,
   getDailyAttendance,
+  getEmployeeAttendanceHistory,
   getMonthlyRegister,
   getMyAttendance,
   markSingleAttendance,
@@ -16,6 +17,7 @@ import {
   CorrectionsQuery,
   CorrectAttendanceBody,
   DailyAttendanceQuery,
+  EmployeeHistoryQuery,
   MarkAttendanceBody,
   MonthlyAttendanceQuery,
 } from './attendance.validation.js';
@@ -40,6 +42,15 @@ export const getMyAttendanceController = asyncHandler(async (req: Request, res: 
   const data = await getMyAttendance(month, actor);
   sendSuccess(req, res, data);
 });
+
+export const getEmployeeAttendanceHistoryController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const actor = getTrustedActor(req);
+    const query = req.query as unknown as EmployeeHistoryQuery;
+    const data = await getEmployeeAttendanceHistory(query, actor);
+    sendSuccess(req, res, data);
+  }
+);
 
 export const getCorrectionsHistoryController = asyncHandler(
   async (req: Request, res: Response) => {

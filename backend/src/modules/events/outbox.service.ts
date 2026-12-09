@@ -15,6 +15,8 @@ export interface CreateOutboxEventInput {
   aggregateId: string;
   payload: Record<string, unknown>;
   maxRetries?: number;
+  actorId?: string;
+  actorType?: string;
 }
 
 export const DEFAULT_LOCK_TTL_MS = 60_000; // 60s lock TTL for crash recovery
@@ -37,6 +39,8 @@ export async function createOutboxEvent(
     eventType: input.eventType,
     aggregateType: input.aggregateType,
     aggregateId: input.aggregateId,
+    actorId: input.actorId,
+    actorType: input.actorType,
     payload: sanitizedPayload,
     status: 'PENDING' as OutboxEventStatus,
     retryCount: 0,

@@ -48,6 +48,7 @@ import { ExportDropdown } from '@/components/ui/ExportDropdown';
 import { Pagination } from '@/components/ui/Pagination';
 import { ExportFormat, exportTabularData } from '@/lib/exportUtils';
 import { useDismissable } from '@/hooks/useDismissable';
+import { apiRequest } from '@/lib/apiClient';
 import {
   EmployeeDirectoryRecord,
   EmployeeDirectorySummary,
@@ -995,6 +996,26 @@ export default function AdminEmployeesPage() {
                                         <KeyRound className="w-3.5 h-3.5 text-[#D97706]" />
                                         Reset Password
                                       </Link>
+                                      {emp.hasAccount && emp.account?.status === 'INVITED' && (
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            setOpenRowActionId(null);
+                                            try {
+                                              await apiRequest(`/employees/${emp.id}/resend-activation`, {
+                                                method: 'POST',
+                                              });
+                                              setActionBanner('Activation email resent successfully.');
+                                            } catch (err) {
+                                              setActionBanner('Failed to resend activation email.');
+                                            }
+                                          }}
+                                          className="flex items-center gap-2 px-3.5 py-2 hover:bg-[#F7F8FF] text-[#202844] font-medium w-full text-left"
+                                        >
+                                          <Mail className="w-3.5 h-3.5 text-[#4655F5]" />
+                                          Resend Activation Email
+                                        </button>
+                                      )}
                                       <Link
                                         href={`/admin/employees/${emp.id}/deactivate`}
                                         onClick={() => setOpenRowActionId(null)}

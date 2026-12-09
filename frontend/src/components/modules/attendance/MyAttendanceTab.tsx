@@ -139,7 +139,14 @@ export function MyAttendanceTab() {
                     </td>
                     <td className="py-2.5 px-4">{row.checkInTime || '—'}</td>
                     <td className="py-2.5 px-4">{row.checkOutTime || '—'}</td>
-                    <td className="py-2.5 px-4">
+                    <td
+                      className="py-2.5 px-4"
+                      title={
+                        row.elapsedMinutes != null
+                          ? `Elapsed ${Math.floor(row.elapsedMinutes / 60)}h ${row.elapsedMinutes % 60}m`
+                          : undefined
+                      }
+                    >
                       {row.workDurationMinutes !== null
                         ? `${Math.floor(row.workDurationMinutes / 60)}h ${row.workDurationMinutes % 60}m`
                         : '—'}

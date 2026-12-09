@@ -7,6 +7,7 @@ import { AuthActorContext } from '../leads/lead.service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../errors/AppError.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 import { logger } from '../../utils/logger.js';
+import { createOutboxEvent } from '../events/outbox.service.js';
 
 export interface QueryProjectsParams {
   page?: number;
@@ -415,6 +416,31 @@ export async function createProject(payload: any, actor: AuthActorContext) {
       title: { next: project.title },
     },
   });
+
+  // Create outbox event for project assignment email
+  if (project.projectManagerId) {
+    try {
+      await createOutboxEvent({
+        eventType: 'project.assigned',
+        aggregateType: 'Project',
+        aggregateId: project._id.toString(),
+        actorId: actor.employeeId?.toString(),
+        actorType: 'employee',
+        payload: {
+          projectId: project._id.toString(),
+          projectCode,
+          title: project.title,
+          projectManagerId: project.projectManagerId.toString(),
+          projectManagerName: project.projectManagerName,
+          createdByName: actor.fullName,
+          deadline: project.deadline,
+          priority: project.priority,
+        },
+      });
+    } catch (err) {
+      logger.error({ err, projectId: project._id }, 'Failed to create project assignment outbox event');
+    }
+  }
 
   logger.info({ projectId: project._id, projectCode }, 'Project created successfully');
 

@@ -18,6 +18,8 @@ import {
   InvalidStateTransitionError,
 } from '../../errors/AppError.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
+import { logger } from '../../utils/logger.js';
+import { createOutboxEvent } from '../events/outbox.service.js';
 import { withDatabaseTransaction } from '../../database/transaction.js';
 import { AuthActorContext } from '../leads/lead.service.js';
 
@@ -392,6 +394,30 @@ export async function createDeal(
     action: 'Opportunity Created',
     notes: `Initial stage set to ${stage} with expected value ₹${valRupees.toLocaleString('en-IN')}`,
   });
+
+  // Create outbox event for deal assignment email
+  try {
+    await createOutboxEvent({
+      eventType: 'deal.assigned',
+      aggregateType: 'Deal',
+      aggregateId: deal._id.toString(),
+      actorId: actor.employeeId?.toString(),
+      actorType: 'employee',
+      payload: {
+        dealId: deal._id.toString(),
+        dealCode,
+        title: deal.title,
+        ownerId: resolvedOwnerId.toString(),
+        ownerName: resolvedOwnerName,
+        createdByName: actor.fullName,
+        dealValueRupees: valRupees,
+        stage,
+        expectedCloseDate: input.expectedCloseDate,
+      },
+    });
+  } catch (err) {
+    logger.error({ err, dealId: deal._id }, 'Failed to create deal assignment outbox event');
+  }
 
   // Audit event
   await recordAuditEvent({

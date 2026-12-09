@@ -41,6 +41,7 @@ import {
   getEmployeePermissionsConfig,
   reactivateEmployeeAdmin,
   resetEmployeePassword,
+  resendActivationEmail,
   updateEmployeeAdminProfile,
   updateEmployeePermissions,
   uploadEmployeeAvatar,
@@ -238,5 +239,16 @@ export const reactivateEmployeeController = asyncHandler(
       ipAddress: req.ip,
     });
     sendSuccess(req, res, result, { message: 'Employee reactivated successfully.' });
+  }
+);
+
+export const resendActivationEmailController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const actor = getTrustedActor(req);
+    const result = await resendActivationEmail(req.params.id, actor, {
+      requestId: req.requestId,
+      ipAddress: req.ip,
+    });
+    sendSuccess(req, res, result, { message: 'Activation email resent successfully.' });
   }
 );

@@ -93,6 +93,15 @@ export const correctAttendanceBodySchema = z
   })
   .strict();
 
+export const employeeHistoryQuerySchema = z.object({
+  employeeId: objectIdSchema,
+  month: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}$/, 'Month must be in YYYY-MM format')
+    .optional(),
+});
+
 export const correctionsQuerySchema = z.object({
   startDate: isoDateSchema.optional(),
   endDate: isoDateSchema.optional(),
@@ -109,3 +118,4 @@ export type MarkAttendanceBody = z.infer<typeof markAttendanceBodySchema>;
 export type BulkMarkAttendanceBody = z.infer<typeof bulkMarkAttendanceBodySchema>;
 export type CorrectAttendanceBody = z.infer<typeof correctAttendanceBodySchema>;
 export type CorrectionsQuery = z.infer<typeof correctionsQuerySchema>;
+export type EmployeeHistoryQuery = z.infer<typeof employeeHistoryQuerySchema>;

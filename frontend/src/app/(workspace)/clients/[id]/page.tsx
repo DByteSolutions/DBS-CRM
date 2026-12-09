@@ -45,6 +45,7 @@ import {
   AddNoteModal,
 } from '@/components/modules/clients/ClientModals';
 import { CreateProjectModal } from '@/components/modules/projects/ProjectModals';
+import { SendEmailDialog } from '@/components/modules/email/SendEmailDialog';
 
 interface ClientDetailPageProps {
   params: { id: string };
@@ -71,6 +72,7 @@ export default function ClientDetailPage({ params }: ClientDetailPageProps) {
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
+  const [isSendEmailOpen, setIsSendEmailOpen] = useState(false);
 
   const loadClient = async () => {
     if (!clientId) return;
@@ -281,6 +283,16 @@ export default function ClientDetailPage({ params }: ClientDetailPageProps) {
               <FolderGit2 className="w-3.5 h-3.5 text-indigo-600" />
               <span>+ Project</span>
             </button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsSendEmailOpen(true)}
+              className="text-xs font-semibold text-slate-700 bg-white"
+            >
+              <Mail className="w-3.5 h-3.5 mr-1 text-slate-500" />
+              Send Email
+            </Button>
 
             <Button
               variant="primary"
@@ -1005,6 +1017,20 @@ export default function ClientDetailPage({ params }: ClientDetailPageProps) {
             clientId: client._id,
             clientName: client.companyName,
           }}
+        />
+
+        <SendEmailDialog
+          isOpen={isSendEmailOpen}
+          onClose={() => setIsSendEmailOpen(false)}
+          relatedModule="client"
+          relatedRecordId={client._id}
+          defaultTo={
+            client.contacts?.find((c) => c.isPrimary)?.email ??
+            client.contacts?.[0]?.email ??
+            ''
+          }
+          recordLabel={`${client.clientCode} — ${client.companyName}`}
+          onSent={loadClient}
         />
       </div>
     </PageContainer>

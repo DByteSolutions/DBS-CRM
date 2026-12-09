@@ -46,5 +46,29 @@ export const setupAccountBodySchema = z.object({
     .max(128, 'Password exceeds maximum allowed length.'),
 });
 
+export const forgotPasswordBodySchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Please provide a valid email address.')
+    .max(254),
+});
+
+export const resetPasswordBodySchema = z.object({
+  token: z.string().trim().min(16, 'Reset token is invalid.').max(256),
+  newPassword: z
+    .string()
+    .min(10, 'Password must be at least 10 characters.')
+    .max(128, 'Password exceeds maximum allowed length.'),
+});
+
+export const validateResetTokenBodySchema = z.object({
+  token: z.string().trim().min(16, 'Reset token is invalid.').max(256),
+});
+
 export type ValidateSetupTokenBody = z.infer<typeof validateSetupTokenBodySchema>;
 export type SetupAccountBody = z.infer<typeof setupAccountBodySchema>;
+export type ForgotPasswordBody = z.infer<typeof forgotPasswordBodySchema>;
+export type ResetPasswordBody = z.infer<typeof resetPasswordBodySchema>;
+export type ValidateResetTokenBody = z.infer<typeof validateResetTokenBodySchema>;

@@ -71,9 +71,22 @@ export function MarkAttendanceModal({
     selectedIds.length === 1
       ? employees.find((e) => e.employeeId === selectedIds[0]) || null
       : null;
+  // Editing an existing record (today's provisional record included) or any
+  // historical/finalized record must go through the audited correction
+  // endpoint with a mandatory reason.
   const needsCorrection = Boolean(
-    singleEmp && (isHistorical || singleEmp.isFinalized)
+    singleEmp && (isHistorical || singleEmp.isFinalized || Boolean(singleEmp.recordId))
   );
+
+  const estimatedWorkMinutes = (() => {
+    if (!checkInTime || !checkOutTime) return null;
+    const [sh, sm] = checkInTime.split(':').map(Number);
+    const [eh, em] = checkOutTime.split(':').map(Number);
+    let end = eh * 60 + em;
+    const start = sh * 60 + sm;
+    if (end < start) end += 24 * 60; // overnight session
+    return Math.max(0, end - start);
+  })();
 
   const toggleEmp = (id: string) => {
     setSelectedIds((prev) =>
@@ -88,7 +101,7 @@ export function MarkAttendanceModal({
       return;
     }
     if (needsCorrection && correctionReason.trim().length < 5) {
-      setError('Correction reason (at least 5 characters) is required for historical/finalized records.');
+      setError('Correction reason (at least 5 characters) is required when editing an existing or historical attendance record.');
       return;
     }
 
@@ -146,7 +159,11 @@ export function MarkAttendanceModal({
         <div className="px-5 py-4 border-b border-[#E6E9F5] flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-[#202844]">
-              {needsCorrection ? 'Correct Attendance Record' : 'Mark Employee Attendance'}
+              {needsCorrection
+                ? singleEmp?.recordId
+                  ? 'Edit Attendance'
+                  : 'Correct Attendance Record'
+                : 'Mark Employee Attendance'}
             </h2>
             <p className="text-xs text-[#64718A]">Date: {date} (Asia/Kolkata)</p>
           </div>
@@ -251,6 +268,19 @@ export function MarkAttendanceModal({
               />
             </div>
           </div>
+
+          {needsCorrection && (
+            <div className="rounded-xl border border-[#E6E9F5] bg-[#F8F9FF] px-3 py-2 flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-[#64718A]">
+                Working Hours (auto-calculated)
+              </span>
+              <span className="text-xs font-bold text-[#202844]">
+                {estimatedWorkMinutes !== null
+                  ? `${Math.floor(estimatedWorkMinutes / 60)}h ${estimatedWorkMinutes % 60}m`
+                  : '—'}
+              </span>
+            </div>
+          )}
 
           {needsCorrection ? (
             <div>

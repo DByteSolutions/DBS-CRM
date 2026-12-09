@@ -48,7 +48,7 @@ function parseHHMM(hhmm: string): number {
 export function computeWorkDurationMinutes(
   checkIn?: string,
   checkOut?: string,
-  breakMinutes = 60
+  _breakMinutes = 60
 ): number | undefined {
   if (!checkIn || !checkOut) return undefined;
   const start = parseHHMM(checkIn);
@@ -59,11 +59,35 @@ export function computeWorkDurationMinutes(
   }
   const gross = end - start;
   if (gross <= 0) return 0;
-  // Deduct configured break only on substantial shifts (> break + 120 mins)
-  if (breakMinutes > 0 && gross > breakMinutes + 120) {
-    return Math.max(0, gross - breakMinutes);
-  }
+  // No automatic break deduction - count all elapsed time
   return gross;
+}
+
+/**
+ * Breaks a completed session into elapsed / unpaid-break / net-working parts
+ * using the authoritative HH:mm calculation. Returns nulls for incomplete
+ * sessions — callers must not fabricate durations.
+ *
+ * NOTE: No automatic break deduction is applied - elapsed equals net.
+ */
+export function computeDurationBreakdown(
+  checkIn?: string,
+  checkOut?: string,
+  _breakMinutes = 0
+): {
+  elapsedMinutes: number | null;
+  unpaidBreakMinutes: number | null;
+  netWorkMinutes: number | null;
+} {
+  if (!checkIn || !checkOut) {
+    return { elapsedMinutes: null, unpaidBreakMinutes: null, netWorkMinutes: null };
+  }
+  const elapsed = computeWorkDurationMinutes(checkIn, checkOut, 0) ?? null;
+  return {
+    elapsedMinutes: elapsed,
+    unpaidBreakMinutes: 0,
+    netWorkMinutes: elapsed,
+  };
 }
 
 export function isCheckInLate(
@@ -260,8 +284,36 @@ async function resolveAuthorizedEmployeeFilter(
 
 export function derivePrimaryClassification(record: any | null): string {
   if (!record) return 'Not Marked';
+  // HR/Admin authorized override takes precedence over the system-derived
+  // classification. The underlying status/isLateArrival evidence is preserved.
+  if (record.statusOverride) return record.statusOverride;
   if (record.status === 'Present' && record.isLateArrival) return 'Late';
   return record.status;
+}
+
+type AttendanceStatusOverride =
+  | 'Present'
+  | 'Absent'
+  | 'Half Day'
+  | 'On Leave'
+  | 'Weekly Off'
+  | 'Holiday'
+  | 'Late'
+  | null;
+
+/**
+ * Computes the HR override value for a requested status.
+ * Returns null when the requested status matches what the system would
+ * derive anyway (no override needed), otherwise the requested status.
+ */
+export function resolveStatusOverride(
+  requestedStatus: string,
+  systemStatus: string,
+  systemIsLate: boolean
+): AttendanceStatusOverride {
+  const systemDerived = systemStatus === 'Present' && systemIsLate ? 'Late' : systemStatus;
+  if (requestedStatus === systemDerived) return null;
+  return requestedStatus as AttendanceStatusOverride;
 }
 
 const CALENDAR_ATTENDANCE_STATUSES = [
@@ -456,16 +508,23 @@ export async function getDailyAttendance(
         start: schedule.workdayStart,
         end: schedule.workdayEnd,
         graceMinutes: schedule.lateGraceMinutes,
+        breakMinutes: schedule.breakDurationMinutes,
       },
       isNonWorkingDay: scheduleData.isOrgHoliday || isWeeklyOff,
       attendanceDate,
       recordId: rec ? rec._id.toString() : null,
       primaryStatus,
       rawStatus: rec ? rec.status : null,
+      statusOverride: rec?.statusOverride ?? null,
       isLateArrival: rec ? Boolean(rec.isLateArrival) : false,
       checkInTime: rec?.checkInTime || null,
       checkOutTime: rec?.checkOutTime || null,
       workDurationMinutes: rec?.workDurationMinutes ?? null,
+      ...computeDurationBreakdown(
+        rec?.checkInTime,
+        rec?.checkOutTime,
+        schedule.breakDurationMinutes
+      ),
       workArrangement: rec?.workArrangement || 'In Office',
       checkInVerificationMethod: rec?.checkInVerificationMethod ?? null,
       verifiedOfficeNetworkName: rec?.verifiedOfficeNetworkName ?? null,
@@ -542,6 +601,8 @@ export async function markSingleAttendance(
     (normalizedStatus === 'Present' &&
       isCheckInLate(checkIn, schedule.workdayStart, schedule.lateGraceMinutes));
   const duration = computeWorkDurationMinutes(checkIn, checkOut, schedule.breakDurationMinutes);
+  const statusOverride = resolveStatusOverride(body.status, normalizedStatus, isLate);
+  const now = new Date();
 
   const saved = await AttendanceRecordModel.findOneAndUpdate(
     { employeeId: empObjId, attendanceDate: body.attendanceDate },
@@ -552,10 +613,16 @@ export async function markSingleAttendance(
         checkOutTime: checkOut,
         workDurationMinutes: duration,
         isLateArrival: isLate,
+        statusOverride,
+        statusOverrideReason: statusOverride
+          ? body.remarks?.trim() || 'HR manual attendance marking'
+          : null,
+        statusOverriddenBy: statusOverride ? new Types.ObjectId(actor.user.id) : null,
+        statusOverriddenAt: statusOverride ? now : null,
         workArrangement: body.workArrangement || 'In Office',
         remarks: body.remarks || undefined,
         markedBy: new Types.ObjectId(actor.user.id),
-        markedAt: new Date(),
+        markedAt: now,
       },
     },
     { upsert: true, returnDocument: 'after', runValidators: true }
@@ -643,9 +710,10 @@ export async function correctAttendanceRecord(
   const { scheduleByEmp } = await resolveSchedulesForEmployees([empObjId], body.attendanceDate);
   const schedule = scheduleByEmp.get(empObjId.toHexString())!;
 
-  const prevStatus = existing ? existing.status : 'Not Marked';
+  const prevStatus = existing ? derivePrimaryClassification(existing) : 'Not Marked';
   const prevCheckIn = existing?.checkInTime;
   const prevCheckOut = existing?.checkOutTime;
+  const prevWorkArrangement = existing?.workArrangement;
 
   const nextCheckIn = body.newCheckIn !== undefined ? body.newCheckIn || undefined : prevCheckIn;
   const nextCheckOut = body.newCheckOut !== undefined ? body.newCheckOut || undefined : prevCheckOut;
@@ -659,6 +727,10 @@ export async function correctAttendanceRecord(
     nextCheckOut,
     schedule.breakDurationMinutes
   );
+  // Preserve an explicit HR status decision (e.g. Late -> Present) as an
+  // override so later system recalculation cannot silently revert it.
+  const statusOverride = resolveStatusOverride(body.newStatus, normalizedNewStatus, nextLate);
+  const now = new Date();
 
   const updated = await AttendanceRecordModel.findOneAndUpdate(
     { employeeId: empObjId, attendanceDate: body.attendanceDate },
@@ -669,7 +741,16 @@ export async function correctAttendanceRecord(
         checkOutTime: nextCheckOut,
         workDurationMinutes: nextDuration,
         isLateArrival: nextLate,
+        statusOverride,
+        statusOverrideReason: statusOverride ? body.correctionReason : null,
+        statusOverriddenBy: statusOverride ? new Types.ObjectId(actor.user.id) : null,
+        statusOverriddenAt: statusOverride ? now : null,
         ...(body.workArrangement ? { workArrangement: body.workArrangement } : {}),
+        // Time corrections invalidate the exact server timestamps so all
+        // views fall back to the corrected HH:mm values consistently.
+        ...(body.newCheckIn !== undefined ? { checkInAt: null } : {}),
+        ...(body.newCheckOut !== undefined ? { checkOutAt: null } : {}),
+        ...(body.newCheckOut !== undefined ? { checkOutSource: 'CORRECTION' as const } : {}),
         lastCorrectedBy: new Types.ObjectId(actor.user.id),
       },
       $inc: { correctionCount: 1 },
@@ -684,11 +765,13 @@ export async function correctAttendanceRecord(
     employeeId: empObjId,
     attendanceDate: body.attendanceDate,
     previousStatus: prevStatus,
-    newStatus: normalizedNewStatus,
+    newStatus: body.newStatus,
     previousCheckIn: prevCheckIn,
     newCheckIn: nextCheckIn,
     previousCheckOut: prevCheckOut,
     newCheckOut: nextCheckOut,
+    previousWorkArrangement: prevWorkArrangement,
+    newWorkArrangement: body.workArrangement || prevWorkArrangement,
     correctionReason: body.correctionReason,
     correctedBy: new Types.ObjectId(actor.user.id),
   });
@@ -894,6 +977,11 @@ export async function getMyAttendance(monthParam: string | undefined, actor: Aut
           checkOutTime: todayRecord.checkOutTime || null,
           workDurationMinutes: todayRecord.workDurationMinutes ?? null,
           workArrangement: todayRecord.workArrangement,
+          ...computeDurationBreakdown(
+            todayRecord.checkInTime,
+            todayRecord.checkOutTime,
+            schedule.breakDurationMinutes
+          ),
         }
       : null,
     summary,
@@ -906,6 +994,11 @@ export async function getMyAttendance(monthParam: string | undefined, actor: Aut
       workDurationMinutes: r.workDurationMinutes ?? null,
       workArrangement: r.workArrangement,
       remarks: r.remarks || '',
+      ...computeDurationBreakdown(
+        r.checkInTime,
+        r.checkOutTime,
+        schedule.breakDurationMinutes
+      ),
     })),
     corrections: corrections.map((c) => ({
       id: c._id.toString(),
@@ -913,6 +1006,158 @@ export async function getMyAttendance(monthParam: string | undefined, actor: Aut
       previousStatus: c.previousStatus,
       newStatus: c.newStatus,
       correctionReason: c.correctionReason,
+      createdAt: c.createdAt,
+    })),
+  };
+}
+
+/**
+ * HR/Admin view of a single employee's attendance for a month.
+ * The employee must fall inside the actor's authorized attendance scope.
+ */
+export async function getEmployeeAttendanceHistory(
+  rawQuery: { employeeId: string; month?: string },
+  actor: AuthenticatedActor
+) {
+  const empObjId = new Types.ObjectId(rawQuery.employeeId);
+  const empFilter = await resolveAuthorizedEmployeeFilter(actor);
+  const employee = await EmployeeModel.findOne({
+    $and: [empFilter, { _id: empObjId }],
+  })
+    .select('_id employeeCode fullName workEmail department designation initials employmentStatus')
+    .lean<any>()
+    .exec();
+  if (!employee) {
+    throw new PermissionDeniedError('You are not authorized to view attendance for this employee.');
+  }
+
+  const month = rawQuery.month || currentIstMonthStr();
+  const [yearNum, monthNum] = month.split('-').map(Number);
+  const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
+  const startDate = `${month}-01`;
+  const endDate = `${month}-${String(daysInMonth).padStart(2, '0')}`;
+  const today = todayIstStr();
+
+  const [todayRecord, monthRecords, scheduleData, corrections] = await Promise.all([
+    AttendanceRecordModel.findOne({ employeeId: empObjId, attendanceDate: today })
+      .lean<any>()
+      .exec(),
+    AttendanceRecordModel.find({
+      employeeId: empObjId,
+      attendanceDate: { $gte: startDate, $lte: endDate },
+    })
+      .sort({ attendanceDate: -1 })
+      .lean<any[]>()
+      .exec(),
+    resolveSchedulesForEmployees([empObjId], today),
+    AttendanceCorrectionModel.find({
+      employeeId: empObjId,
+      attendanceDate: { $gte: startDate, $lte: endDate },
+    })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean<any[]>()
+      .exec(),
+  ]);
+
+  const schedule = scheduleData.scheduleByEmp.get(empObjId.toHexString())!;
+
+  const summary = {
+    present: 0,
+    absent: 0,
+    late: 0,
+    onLeave: 0,
+    totalMinutes: 0,
+  };
+  for (const r of monthRecords) {
+    const p = derivePrimaryClassification(r);
+    if (p === 'Present') summary.present += 1;
+    else if (p === 'Late') summary.late += 1;
+    else if (p === 'Absent') summary.absent += 1;
+    else if (p === 'On Leave') summary.onLeave += 1;
+    if (r.workDurationMinutes) summary.totalMinutes += r.workDurationMinutes;
+  }
+
+  const actorIds = Array.from(
+    new Set(corrections.map((c) => c.correctedBy?.toString()).filter(Boolean))
+  ).map((hex) => new Types.ObjectId(hex));
+  const [actors, actorEmps] = await Promise.all([
+    actorIds.length > 0
+      ? UserModel.find({ _id: { $in: actorIds } }).select('email').lean<any[]>().exec()
+      : Promise.resolve([]),
+    actorIds.length > 0
+      ? EmployeeModel.find({ userId: { $in: actorIds } })
+          .select('userId fullName')
+          .lean<any[]>()
+          .exec()
+      : Promise.resolve([]),
+  ]);
+  const actorNameMap = new Map<string, string>();
+  for (const u of actors) actorNameMap.set(u._id.toString(), u.email);
+  for (const e of actorEmps) {
+    if (e.userId) actorNameMap.set(e.userId.toString(), e.fullName);
+  }
+
+  return {
+    employee: {
+      id: employee._id.toString(),
+      employeeCode: employee.employeeCode,
+      fullName: employee.fullName,
+      workEmail: employee.workEmail,
+      department: employee.department,
+      designation: employee.designation,
+      initials: employee.initials,
+      employmentStatus: employee.employmentStatus,
+    },
+    month,
+    schedule,
+    todayRecord: todayRecord
+      ? {
+          status: derivePrimaryClassification(todayRecord),
+          checkInTime: todayRecord.checkInTime || null,
+          checkOutTime: todayRecord.checkOutTime || null,
+          workDurationMinutes: todayRecord.workDurationMinutes ?? null,
+          workArrangement: todayRecord.workArrangement,
+          ...computeDurationBreakdown(
+            todayRecord.checkInTime,
+            todayRecord.checkOutTime,
+            schedule.breakDurationMinutes
+          ),
+        }
+      : null,
+    summary,
+    history: monthRecords.map((r) => ({
+      id: r._id.toString(),
+      attendanceDate: r.attendanceDate,
+      status: derivePrimaryClassification(r),
+      rawStatus: r.status,
+      statusOverride: r.statusOverride ?? null,
+      checkInTime: r.checkInTime || null,
+      checkOutTime: r.checkOutTime || null,
+      workDurationMinutes: r.workDurationMinutes ?? null,
+      workArrangement: r.workArrangement,
+      remarks: r.remarks || '',
+      isFinalized: Boolean(r.isFinalized),
+      correctionCount: r.correctionCount ?? 0,
+      ...computeDurationBreakdown(
+        r.checkInTime,
+        r.checkOutTime,
+        schedule.breakDurationMinutes
+      ),
+    })),
+    corrections: corrections.map((c) => ({
+      id: c._id.toString(),
+      attendanceDate: c.attendanceDate,
+      previousStatus: c.previousStatus,
+      newStatus: c.newStatus,
+      previousCheckIn: c.previousCheckIn || null,
+      newCheckIn: c.newCheckIn || null,
+      previousCheckOut: c.previousCheckOut || null,
+      newCheckOut: c.newCheckOut || null,
+      previousWorkArrangement: c.previousWorkArrangement || null,
+      newWorkArrangement: c.newWorkArrangement || null,
+      correctionReason: c.correctionReason,
+      correctedByName: actorNameMap.get(c.correctedBy?.toString()) || 'HR Admin',
       createdAt: c.createdAt,
     })),
   };
@@ -1002,6 +1247,8 @@ export async function getCorrectionsHistory(
       newCheckIn: c.newCheckIn || null,
       previousCheckOut: c.previousCheckOut || null,
       newCheckOut: c.newCheckOut || null,
+      previousWorkArrangement: c.previousWorkArrangement || null,
+      newWorkArrangement: c.newWorkArrangement || null,
       correctionReason: c.correctionReason,
       correctedByName: actorNameMap.get(c.correctedBy?.toString()) || 'HR Admin',
       createdAt: c.createdAt,

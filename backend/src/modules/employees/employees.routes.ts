@@ -22,6 +22,7 @@ import {
   listHrRecordsController,
   reactivateEmployeeController,
   resetEmployeePasswordController,
+  resendActivationEmailController,
   updateEmployeeAdminProfileController,
   updateEmployeeController,
   updateEmployeePermissionsController,
@@ -227,4 +228,15 @@ employeesRouter.post(
     body: reactivateEmployeeBodySchema,
   }),
   reactivateEmployeeController
+);
+
+employeesRouter.post(
+  '/:id/resend-activation',
+  csrfGuard,
+  requireModuleAccess('super_admin', 'manage'),
+  requireSensitivePermission('admin:manage_roles'),
+  validateRequest({
+    params: objectIdParamSchema,
+  }),
+  resendActivationEmailController
 );

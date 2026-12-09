@@ -1,0 +1,2 @@
+{"id":"B36","description":"Finance search carries through to invoice and quotation tabs","status":"PASS","evidence":{"invoice":"DBS-INV-2026-007","invoiceRows":1,"quotation":"DBS-QUO-2026-001","quotationRows":1}}
+{"id":"B37","description":"Finance Overview shows an API error instead of a false empty invoices state","status":"PASS","evidence":{"error":true,"empty":false}}

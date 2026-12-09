@@ -90,6 +90,7 @@ export function CreateEmployeeModal({
 
   // Step 3: Review & Confirm
   const [confirmed, setConfirmed] = useState(false);
+  const [createAccount, setCreateAccount] = useState(true);
 
   // Catalogs & Status
   const [designationsList, setDesignationsList] = useState<string[]>(DESIGNATIONS);
@@ -118,6 +119,7 @@ export function CreateEmployeeModal({
     setLocation('Gurugram');
     setEmploymentStatus('Active');
     setConfirmed(false);
+    setCreateAccount(true);
     setAddingDesignation(false);
     setNewDesignation('');
     setAddingLocation(false);
@@ -188,6 +190,7 @@ export function CreateEmployeeModal({
         reportingManagerId: reportingManagerId || null,
         location,
         employmentStatus,
+        createAccount,
       });
       setCreatedEmployee(res.employee);
       onCreated(res.employee);
@@ -246,8 +249,9 @@ export function CreateEmployeeModal({
                   Employee Created Successfully
                 </h4>
                 <p className="text-xs text-emerald-800 mt-0.5">
-                  The employee has been added to the Dream Byte Solutions employee directory. No
-                  CRM login account or compensation record was created automatically.
+                  {createAccount
+                    ? 'The employee has been added and a CRM login account has been created. An activation email has been sent to their work email.'
+                    : 'The employee has been added to the Dream Byte Solutions employee directory. No CRM login account was created.'}
                 </p>
               </div>
             </div>
@@ -659,6 +663,16 @@ export function CreateEmployeeModal({
                         </div>
                       </div>
                     </div>
+
+                    <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={createAccount}
+                        onChange={(e) => setCreateAccount(e.target.checked)}
+                        className="rounded border-slate-300 text-blue-600"
+                      />
+                      <span>Create CRM login account and send activation email</span>
+                    </label>
 
                     <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                       <input

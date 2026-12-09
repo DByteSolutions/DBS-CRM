@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
 import {
+  computeDurationBreakdown,
   computeWorkDurationMinutes,
+  derivePrimaryClassification,
   isCheckInLate,
+  resolveStatusOverride,
 } from '../src/modules/attendance/attendance.service.js';
 import {
   correctAttendanceBodySchema,
@@ -38,8 +41,8 @@ describe('Employee Attendance — Security, Calculations & Validation Tests', ()
   });
 
   it('3. Computes working hours accurately for normal shifts, overnight shifts, and missing check-out', () => {
-    expect(computeWorkDurationMinutes('09:30', '18:30', 60)).toBe(480); // 9h gross - 1h break = 8h
-    expect(computeWorkDurationMinutes('22:00', '06:00', 60)).toBe(420); // 8h overnight - 1h break = 7h
+    expect(computeWorkDurationMinutes('09:30', '18:30', 60)).toBe(540); // 9h elapsed
+    expect(computeWorkDurationMinutes('22:00', '06:00', 60)).toBe(480); // 8h overnight elapsed
     expect(computeWorkDurationMinutes('09:30', undefined, 60)).toBeUndefined();
     expect(computeWorkDurationMinutes(undefined, '18:30', 60)).toBeUndefined();
   });
@@ -77,5 +80,84 @@ describe('Employee Attendance — Security, Calculations & Validation Tests', ()
       checkInTime: '25:99',
     });
     expect(badTime.success).toBe(false);
+  });
+
+  it('6. HR status override takes precedence over system-derived classification', () => {
+    // Late check-in, HR corrected to Present
+    const corrected = {
+      status: 'Present',
+      isLateArrival: true,
+      statusOverride: 'Present',
+    };
+    expect(derivePrimaryClassification(corrected)).toBe('Present');
+
+    // Same evidence without override still derives Late
+    expect(
+      derivePrimaryClassification({ status: 'Present', isLateArrival: true })
+    ).toBe('Late');
+
+    // Override to Late on an on-time record
+    expect(
+      derivePrimaryClassification({
+        status: 'Present',
+        isLateArrival: false,
+        statusOverride: 'Late',
+      })
+    ).toBe('Late');
+  });
+
+  it('7. resolveStatusOverride only stores an override when HR decision differs from system derivation', () => {
+    // Late -> Present correction on a late check-in: override required
+    expect(resolveStatusOverride('Present', 'Present', true)).toBe('Present');
+    // Present on an on-time check-in: no override
+    expect(resolveStatusOverride('Present', 'Present', false)).toBeNull();
+    // Late request always derives Late when forced
+    expect(resolveStatusOverride('Late', 'Present', true)).toBeNull();
+    // Late request on an on-time check-in needs an override to stay Late
+    expect(resolveStatusOverride('Late', 'Present', false)).toBe('Late');
+    // Present -> Half Day
+    expect(resolveStatusOverride('Half Day', 'Half Day', false)).toBeNull();
+    expect(resolveStatusOverride('Absent', 'Present', false)).toBe('Absent');
+  });
+
+  it('8. Working-hours breakdown: elapsed = net (no automatic break deduction)', () => {
+    // All elapsed time is counted; no unpaid break subtraction
+    expect(computeDurationBreakdown('09:30', '18:30', 60)).toEqual({
+      elapsedMinutes: 540,
+      unpaidBreakMinutes: 0,
+      netWorkMinutes: 540,
+    });
+
+    expect(computeDurationBreakdown('09:49', '18:30', 60)).toEqual({
+      elapsedMinutes: 521,
+      unpaidBreakMinutes: 0,
+      netWorkMinutes: 521,
+    });
+
+    // Short shift still counts full elapsed
+    expect(computeDurationBreakdown('10:00', '12:00', 60)).toEqual({
+      elapsedMinutes: 120,
+      unpaidBreakMinutes: 0,
+      netWorkMinutes: 120,
+    });
+
+    // Overnight session: 23:30 -> 07:30 = 8h elapsed
+    expect(computeDurationBreakdown('23:30', '07:30', 60)).toEqual({
+      elapsedMinutes: 480,
+      unpaidBreakMinutes: 0,
+      netWorkMinutes: 480,
+    });
+
+    // Incomplete session: no checkout -> all null, never fabricated
+    expect(computeDurationBreakdown('09:30', undefined, 60)).toEqual({
+      elapsedMinutes: null,
+      unpaidBreakMinutes: null,
+      netWorkMinutes: null,
+    });
+    expect(computeDurationBreakdown(undefined, '18:30', 60)).toEqual({
+      elapsedMinutes: null,
+      unpaidBreakMinutes: null,
+      netWorkMinutes: null,
+    });
   });
 });

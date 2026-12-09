@@ -7,7 +7,15 @@ import {
   fetchAttendanceCorrections,
 } from '@/lib/attendanceApi';
 
-export function CorrectionsHistoryTab() {
+export function CorrectionsHistoryTab({
+  employeeId,
+  employeeName,
+  onClearEmployeeFilter,
+}: {
+  employeeId?: string | null;
+  employeeName?: string | null;
+  onClearEmployeeFilter?: () => void;
+} = {}) {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
@@ -24,6 +32,7 @@ export function CorrectionsHistoryTab() {
       const res = await fetchAttendanceCorrections({
         startDate: startDate || undefined,
         endDate: endDate || undefined,
+        employeeId: employeeId || undefined,
         page,
         limit: 15,
       });
@@ -35,7 +44,7 @@ export function CorrectionsHistoryTab() {
     } finally {
       setLoading(false);
     }
-  }, [startDate, endDate, page]);
+  }, [startDate, endDate, employeeId, page]);
 
   useEffect(() => {
     loadCorrections();
@@ -49,6 +58,20 @@ export function CorrectionsHistoryTab() {
           <p className="text-[11px] text-[#64718A]">
             Immutable audit log of attendance corrections, before/after values, actors, and reasons.
           </p>
+          {employeeId && employeeName && (
+            <span className="inline-flex items-center gap-1.5 mt-1.5 px-2 py-0.5 rounded-full bg-[#EAF0FF] text-[#4655F5] text-[11px] font-semibold">
+              Filtered: {employeeName}
+              {onClearEmployeeFilter && (
+                <button
+                  type="button"
+                  onClick={onClearEmployeeFilter}
+                  className="hover:underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <input
@@ -121,6 +144,13 @@ export function CorrectionsHistoryTab() {
                             {c.newStatus}
                           </span>
                         </span>
+                        {c.previousWorkArrangement &&
+                          c.newWorkArrangement &&
+                          c.previousWorkArrangement !== c.newWorkArrangement && (
+                            <span className="block mt-1 text-[10px] text-[#7C879B]">
+                              {c.previousWorkArrangement} → {c.newWorkArrangement}
+                            </span>
+                          )}
                       </td>
                       <td className="py-3 px-4 text-[#64718A] whitespace-nowrap">
                         {c.previousCheckIn || '—'} / {c.previousCheckOut || '—'} →{' '}

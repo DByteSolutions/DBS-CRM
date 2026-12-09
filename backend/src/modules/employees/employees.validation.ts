@@ -81,6 +81,7 @@ export const createEmployeeBodySchema = z
       .trim()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'joinDate must be in YYYY-MM-DD format')
       .optional(),
+    createAccount: z.boolean().default(true),
   })
   .strict();
 

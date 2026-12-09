@@ -13,6 +13,8 @@ export interface IOutboxEvent {
   eventType: string;
   aggregateType: string;
   aggregateId: string;
+  actorId?: string;
+  actorType?: string;
   payload: Record<string, unknown>;
   status: OutboxEventStatus;
   retryCount: number;

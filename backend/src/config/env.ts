@@ -80,6 +80,56 @@ export const envSchema = z
     META_VERIFY_TOKEN: z.string().default('dreambyte_meta_secret_2026'),
     META_PAGE_ACCESS_TOKEN: z.string().optional(),
     META_APP_SECRET: z.string().optional(),
+
+    // Email / SMTP Configuration (Nodemailer)
+    // Credentials stay server-side only; never exposed via API responses.
+    EMAIL_ENABLED: z
+      .string()
+      .default('false')
+      .transform((val) => val === 'true'),
+    SMTP_HOST: z
+      .string()
+      .trim()
+      .optional()
+      .transform((val) => (val === '' ? undefined : val)),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_SECURE: z
+      .string()
+      .default('false')
+      .transform((val) => val === 'true'),
+    SMTP_REQUIRE_TLS: z
+      .string()
+      .default('true')
+      .transform((val) => val !== 'false'),
+    SMTP_USER: z
+      .string()
+      .trim()
+      .optional()
+      .transform((val) => (val === '' ? undefined : val)),
+    SMTP_PASSWORD: z
+      .string()
+      .optional()
+      .transform((val) => (val === '' ? undefined : val)),
+    MAIL_FROM_NAME: z.string().trim().min(1).max(120).default('Dream Byte Solutions CRM'),
+    MAIL_FROM_ADDRESS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((val) => (val === '' ? undefined : val)),
+    MAIL_REPLY_TO: z
+      .string()
+      .trim()
+      .optional()
+      .transform((val) => (val === '' ? undefined : val)),
+    EMAIL_MAX_RETRIES: z.coerce.number().int().min(0).max(10).default(3),
+    EMAIL_TEST_MODE: z
+      .string()
+      .default('false')
+      .transform((val) => val === 'true'),
+    // Maximum outbound email submissions per rolling hour (provider safety).
+    EMAIL_SEND_RATE_LIMIT_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(60),
+    EMAIL_WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(2000).max(120000).default(15000),
+    EMAIL_WORKER_BATCH_SIZE: z.coerce.number().int().min(1).max(25).default(5),
   })
   .superRefine((data, ctx) => {
     const origins = data.FRONTEND_ORIGIN.split(',')

@@ -7,9 +7,12 @@ import { toAuthMeDto } from './auth.dto.js';
 import {
   activateAccountWithSetupToken,
   initiateMfaEnrollment,
+  initiatePasswordReset,
   loginWithCredentials,
   logoutAllUserSessions,
   logoutSingleSession,
+  resetPasswordWithToken,
+  validateResetToken,
   validateSetupToken,
   verifyMfaEnrollment,
 } from './auth.service.js';
@@ -25,6 +28,9 @@ import {
   LoginBody,
   SetupAccountBody,
   ValidateSetupTokenBody,
+  ForgotPasswordBody,
+  ResetPasswordBody,
+  ValidateResetTokenBody,
 } from './auth.validation.js';
 
 export const getCsrfTokenController = asyncHandler(
@@ -177,6 +183,47 @@ export const setupAccountController = asyncHandler(
       res,
       { activated: true },
       { message: 'Account activated successfully. You may now sign in.' }
+    );
+  }
+);
+
+export const forgotPasswordController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const { email } = req.body as ForgotPasswordBody;
+    await initiatePasswordReset(email, req.requestId);
+    sendSuccess(
+      req,
+      res,
+      { success: true },
+      { message: 'If an account exists for this email, a password reset link has been sent.' }
+    );
+  }
+);
+
+export const validateResetTokenController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const { token } = req.body as ValidateResetTokenBody;
+    const result = await validateResetToken(token);
+    sendSuccess(req, res, result);
+  }
+);
+
+export const resetPasswordController = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const { token, newPassword } = req.body as ResetPasswordBody;
+    await resetPasswordWithToken({
+      rawResetToken: token,
+      newPassword,
+      requestId: req.requestId,
+    });
+    sendSuccess(
+      req,
+      res,
+      { reset: true },
+      { message: 'Password reset successfully. You may now sign in.' }
     );
   }
 );

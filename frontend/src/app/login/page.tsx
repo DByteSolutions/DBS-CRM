@@ -18,6 +18,7 @@ function LoginFormContent() {
   const returnUrlParam = searchParams.get('returnUrl');
   const reasonParam = searchParams.get('reason');
   const activatedParam = searchParams.get('activated');
+  const resetParam = searchParams.get('reset');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -158,6 +159,16 @@ function LoginFormContent() {
           >
             <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
             <span>Your account has been activated. Sign in with your new password.</span>
+          </div>
+        )}
+
+        {resetParam === '1' && !errorMessage && (
+          <div
+            className="flex items-start gap-2.5 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs"
+            role="status"
+          >
+            <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
+            <span>Your password has been reset. Sign in with your new password.</span>
           </div>
         )}
 

@@ -44,6 +44,8 @@ import {
 } from './auth.repository.js';
 import { recordSecurityAuditEvent } from './auth.audit.js';
 import { createOutboxEvent } from '../events/outbox.service.js';
+import { enqueueAccountInvitationEmail, enqueueSetupLinkEmail } from '../email/email.events.js';
+import { isEmailEnabled } from '../email/email.config.js';
 import { LoginBody } from './auth.validation.js';
 
 const MAX_FAILED_LOGIN_ATTEMPTS = 5;
@@ -456,7 +458,12 @@ export async function provisionAccountForEmployee(params: {
   primaryRole: UserRole;
   operatorActor?: AuthenticatedActor;
   requestId: string;
-}): Promise<{ userId: string; rawSetupToken: string; expiresAt: Date }> {
+}): Promise<{
+  userId: string;
+  rawSetupToken: string;
+  expiresAt: Date;
+  emailDelivered: boolean;
+}> {
   if (!Types.ObjectId.isValid(params.employeeId)) {
     throw new ValidationError('Invalid employeeId.');
   }
@@ -527,10 +534,28 @@ export async function provisionAccountForEmployee(params: {
     { requestId: params.requestId }
   );
 
+  // Enqueue the account invitation email after the provisioning transaction
+  // commits. The raw setup token is only available here; it is never stored
+  // in the outbox payload. Failures must not roll back account provisioning.
+  try {
+    await enqueueAccountInvitationEmail({
+      employeeId: params.employeeId,
+      employeeEmail: employee.workEmail,
+      employeeName: employee.fullName,
+      role: params.primaryRole,
+      setupToken: rawSetupToken,
+      expiresAt,
+      invitedByName: params.operatorActor?.employee?.fullName,
+    });
+  } catch (err) {
+    console.error('[Email] Failed to enqueue account invitation email:', err);
+  }
+
   return {
     userId: createdUser._id.toHexString(),
     rawSetupToken,
     expiresAt,
+    emailDelivered: isEmailEnabled(),
   };
 }
 
@@ -640,6 +665,167 @@ export async function activateAccountWithSetupToken(params: {
   );
 
   return { userId: activated };
+}
+
+const RESET_PASSWORD_EXPIRY_MS = 60 * 60 * 1000; // 1 hour
+
+/**
+ * Initiates a password reset for a user. Always returns success to prevent
+ * account enumeration. Sends reset email if the account exists.
+ */
+export async function initiatePasswordReset(
+  email: string,
+  requestId: string
+): Promise<{ success: boolean }> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const user = await UserModel.findOne({
+    email: normalizedEmail,
+    isDeleted: false,
+    status: { $in: ['ACTIVE', 'INVITED'] },
+  })
+    .select('_id email status')
+    .lean()
+    .exec();
+
+  // Always return success to prevent account enumeration
+  if (!user) {
+    return { success: true };
+  }
+
+  const rawResetToken = generateOpaqueToken();
+  const resetTokenHash = hashOpaqueToken(rawResetToken);
+  const expiresAt = new Date(Date.now() + RESET_PASSWORD_EXPIRY_MS);
+
+  await UserModel.updateOne(
+    { _id: user._id },
+    {
+      $set: {
+        resetPasswordTokenHash: resetTokenHash,
+        resetPasswordExpiresAt: expiresAt,
+      },
+    }
+  );
+
+  await recordSecurityAuditEvent({
+    actorUserId: null,
+    action: 'PASSWORD_RESET_REQUESTED',
+    targetResource: 'users',
+    targetId: user._id.toHexString(),
+    requestId,
+    primaryRole: 'SYSTEM',
+    metadata: { email: normalizedEmail },
+  });
+
+  // Send reset email
+  try {
+    await enqueueSetupLinkEmail({
+      templateId: 'password_reset',
+      recipient: user.email,
+      recipientName: user.email,
+      setupToken: rawResetToken,
+      expiresAt,
+      relatedRecordId: user._id.toHexString(),
+    });
+  } catch (err) {
+    console.error('[PasswordReset] Failed to enqueue reset email:', err);
+  }
+
+  return { success: true };
+}
+
+/**
+ * Validates a password reset token without consuming it.
+ */
+export async function validateResetToken(rawResetToken: string): Promise<{
+  valid: true;
+  expiresAt: string | null;
+}> {
+  if (!rawResetToken) {
+    throw new ValidationError('Reset token is required.');
+  }
+
+  const tokenHash = hashOpaqueToken(rawResetToken);
+  const user = await UserModel.findOne({
+    resetPasswordTokenHash: tokenHash,
+    isDeleted: false,
+    resetPasswordExpiresAt: { $gt: new Date() },
+  })
+    .select('resetPasswordExpiresAt')
+    .lean()
+    .exec();
+
+  if (!user) {
+    throw new AuthenticationRequiredError(
+      'Reset token is invalid, expired, or already used.'
+    );
+  }
+
+  return {
+    valid: true,
+    expiresAt: user.resetPasswordExpiresAt ? user.resetPasswordExpiresAt.toISOString() : null,
+  };
+}
+
+/**
+ * Consumes a password reset token and sets the new password atomically.
+ */
+export async function resetPasswordWithToken(params: {
+  rawResetToken: string;
+  newPassword: string;
+  requestId: string;
+}): Promise<{ userId: string }> {
+  if (!params.rawResetToken) {
+    throw new ValidationError('Reset token is required.');
+  }
+
+  const tokenHash = hashOpaqueToken(params.rawResetToken);
+  const passwordHash = await hashPassword(params.newPassword);
+
+  const reset = await withDatabaseTransaction(
+    async (dbSession) => {
+      const user = await UserModel.findOne({
+        resetPasswordTokenHash: tokenHash,
+        isDeleted: false,
+        resetPasswordExpiresAt: { $gt: new Date() },
+      })
+        .select('+resetPasswordTokenHash')
+        .session(dbSession)
+        .exec();
+
+      if (!user) {
+        throw new AuthenticationRequiredError(
+          'Reset token is invalid, expired, or already used.'
+        );
+      }
+
+      user.passwordHash = passwordHash;
+      user.status = 'ACTIVE';
+      user.isEmailVerified = true;
+      user.resetPasswordTokenHash = undefined;
+      user.resetPasswordExpiresAt = null;
+      await user.save({ session: dbSession });
+
+      // Revoke all existing sessions for security
+      await revokeAllUserSessions(user._id, 'PASSWORD_RESET', dbSession);
+
+      await recordSecurityAuditEvent(
+        {
+          actorUserId: user._id,
+          action: 'PASSWORD_RESET',
+          targetResource: 'users',
+          targetId: user._id.toHexString(),
+          requestId: params.requestId,
+          primaryRole: user.primaryRole,
+        },
+        dbSession
+      );
+
+      return user._id.toHexString();
+    },
+    { requestId: params.requestId }
+  );
+
+  return { userId: reset };
 }
 
 /**

@@ -21,12 +21,18 @@ import {
   mfaVerifyEnrollmentController,
   setupAccountController,
   validateSetupTokenController,
+  forgotPasswordController,
+  validateResetTokenController,
+  resetPasswordController,
 } from './auth.controller.js';
 import {
   loginBodySchema,
   setupAccountBodySchema,
   validateSetupTokenBodySchema,
   verifyMfaEnrollmentBodySchema,
+  forgotPasswordBodySchema,
+  validateResetTokenBodySchema,
+  resetPasswordBodySchema,
 } from './auth.validation.js';
 
 export function createAuthRouter(
@@ -58,6 +64,30 @@ export function createAuthRouter(
     csrfGuard,
     validateRequest({ body: setupAccountBodySchema }),
     setupAccountController
+  );
+
+  router.post(
+    '/forgot-password',
+    customLoginLimiter,
+    csrfGuard,
+    validateRequest({ body: forgotPasswordBodySchema }),
+    forgotPasswordController
+  );
+
+  router.post(
+    '/reset-password/validate',
+    customLoginLimiter,
+    csrfGuard,
+    validateRequest({ body: validateResetTokenBodySchema }),
+    validateResetTokenController
+  );
+
+  router.post(
+    '/reset-password',
+    customLoginLimiter,
+    csrfGuard,
+    validateRequest({ body: resetPasswordBodySchema }),
+    resetPasswordController
   );
 
   router.post('/logout', authenticateMfaEnrollmentSession, csrfGuard, logoutController);

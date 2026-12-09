@@ -226,3 +226,6 @@ export const MessageModel =
 export const MessageReceiptModel =
   mongoose.models.MessageReceipt ||
   mongoose.model<IMessageReceipt>('MessageReceipt', MessageReceiptSchema);
+
+export * from './emailLog.model.js';
+export * from './emailSettings.model.js';

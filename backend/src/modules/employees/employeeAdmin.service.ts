@@ -46,6 +46,8 @@ import { recordSecurityAuditEvent } from '../auth/auth.audit.js';
 import { hashPassword } from '../auth/password.service.js';
 import { createOutboxEvent } from '../events/outbox.service.js';
 import { deriveEmployeeInitials } from './employeeCreation.service.js';
+import { generateOpaqueToken, hashOpaqueToken } from '../auth/session.service.js';
+import { enqueueAccountInvitationEmail } from '../email/email.events.js';
 
 const AVATAR_UPLOAD_ROOT = path.resolve(process.cwd(), 'uploads', 'avatars');
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -974,6 +976,79 @@ export async function resetEmployeePassword(
     revokedSessionCount,
     forceChangeOnNextLogin: Boolean(input.forceChangeOnNextLogin),
     notifyEmployee: Boolean(input.notifyEmployee),
+  };
+}
+
+export async function resendActivationEmail(
+  employeeId: string,
+  actor: AuthenticatedActor,
+  ctx: { requestId: string; ipAddress?: string }
+) {
+  const employee = await resolveEmployeeOrThrow(employeeId);
+  if (!employee.userId) {
+    throw new ValidationError(
+      'This employee does not have a provisioned CRM login account yet.'
+    );
+  }
+
+  const user = await UserModel.findOne({
+    _id: employee.userId,
+    isDeleted: false,
+  })
+    .lean<UserLean | null>()
+    .exec();
+
+  if (!user) {
+    throw new NotFoundError('Linked CRM user account was not found.');
+  }
+
+  if (user.status !== 'INVITED') {
+    throw new ValidationError('Account is not in invited status.');
+  }
+
+  // Generate new setup token
+  const rawSetupToken = generateOpaqueToken();
+  const inviteTokenHash = hashOpaqueToken(rawSetupToken);
+  const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000); // 48 hours
+
+  await UserModel.updateOne(
+    { _id: user._id },
+    {
+      $set: {
+        inviteTokenHash,
+        inviteExpiresAt: expiresAt,
+      },
+    }
+  ).exec();
+
+  // Send activation email
+  await enqueueAccountInvitationEmail({
+    employeeId: employee._id.toHexString(),
+    employeeEmail: user.email,
+    employeeName: employee.fullName,
+    role: user.primaryRole,
+    setupToken: rawSetupToken,
+    expiresAt,
+    invitedByName: actor.employee?.fullName,
+  });
+
+  await recordSecurityAuditEvent({
+    actorUserId: actor.user.id,
+    actorEmployeeId: actor.employee.id,
+    action: 'ACCOUNT_PROVISIONED',
+    targetResource: 'accounts',
+    targetId: user._id.toHexString(),
+    requestId: ctx.requestId,
+    ipAddress: ctx.ipAddress,
+    primaryRole: actor.user.primaryRole,
+    metadata: { action: 'RESEND_ACTIVATION', employeeId: employee._id.toHexString() },
+  });
+
+  return {
+    employeeId: employee._id.toHexString(),
+    userId: user._id.toHexString(),
+    email: user.email,
+    resent: true,
   };
 }
 

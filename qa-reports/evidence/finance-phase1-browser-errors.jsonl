@@ -1,0 +1,1 @@
+{"id":"B38","description":"Finance Overview shows an API error instead of a false empty quotations state","status":"PASS","evidence":{"error":true,"empty":false}}

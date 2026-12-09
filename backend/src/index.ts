@@ -7,6 +7,11 @@ import {
   startGlobalOutboxWorker,
   stopGlobalOutboxWorker,
 } from './modules/events/outbox.worker.js';
+import { registerEmailNotificationHandlers } from './modules/email/email.events.js';
+import {
+  startGlobalEmailWorker,
+  stopGlobalEmailWorker,
+} from './modules/email/email.worker.js';
 
 let server: http.Server | null = null;
 let isShuttingDown = false;
@@ -53,6 +58,7 @@ export async function shutdownServer(
     }
 
     await stopGlobalOutboxWorker();
+    await stopGlobalEmailWorker();
     await disconnectDatabase();
   })();
 
@@ -75,7 +81,9 @@ async function bootstrap(): Promise<void> {
   if (env.MONGODB_URI) {
     try {
       await connectDatabase();
+      registerEmailNotificationHandlers();
       startGlobalOutboxWorker();
+      startGlobalEmailWorker();
     } catch (err) {
       logger.error(
         { errMessage: err instanceof Error ? err.message : 'Database startup failed' },

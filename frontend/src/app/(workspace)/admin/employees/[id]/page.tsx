@@ -30,6 +30,7 @@ import {
   fetchEmployeeAdminProfile,
   resolveAvatarSrc,
 } from '@/lib/employeeAdminApi';
+import { SendEmailDialog } from '@/components/modules/email/SendEmailDialog';
 
 type ProfileTab = 'overview' | 'documents' | 'activity';
 
@@ -57,6 +58,7 @@ export default function ViewEmployeeProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
+  const [isSendEmailOpen, setIsSendEmailOpen] = useState(false);
 
   const loadProfile = useCallback(async () => {
     if (!employeeId) return;
@@ -153,6 +155,13 @@ export default function ViewEmployeeProfilePage() {
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back to Employee Management
             </Link>
+            <button
+              type="button"
+              onClick={() => setIsSendEmailOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#DCE3FA] bg-white text-xs font-semibold text-[#202844] hover:bg-[#F7F8FF]"
+            >
+              <Mail className="w-3.5 h-3.5" /> Send Email
+            </button>
             <Link
               href={`/admin/employees/${employee.id}/edit`}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#3546F3] to-[#0CA58A] text-white text-xs font-semibold shadow-sm hover:opacity-95"
@@ -571,6 +580,16 @@ export default function ViewEmployeeProfilePage() {
           </div>
         </div>
       </div>
+
+      <SendEmailDialog
+        isOpen={isSendEmailOpen}
+        onClose={() => setIsSendEmailOpen(false)}
+        relatedModule="employee"
+        relatedRecordId={employee.id}
+        defaultTo={employee.workEmail}
+        recordLabel={`${employee.employeeCode} — ${employee.fullName}`}
+        onSent={loadProfile}
+      />
     </PageContainer>
   );
 }

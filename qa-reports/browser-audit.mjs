@@ -201,6 +201,43 @@ try {
     assert.equal(result.empty,false,'Quotation UI reports no rows although its HTTP 200 returned '+result.records+' records');
     return result;
   });
+  await step('B36','Finance search carries through to invoice and quotation tabs',async()=>{
+    await pageSmoke('/admin/finance?tab=overview','/api/v1/finance/overview');
+    const references=await evaluate("(async()=>{const [i,q]=await Promise.all([fetch('http://localhost:20438/api/v1/finance/invoices',{credentials:'include'}).then(r=>r.json()),fetch('http://localhost:20438/api/v1/finance/quotations',{credentials:'include'}).then(r=>r.json())]);return {invoice:i.data?.[0]?.invoiceNumber,quotation:q.data?.[0]?.quoteNumber}})()");
+    assert.ok(references.invoice&&references.quotation,'Finance search fixtures were not available');
+    await evaluate(`(()=>{const el=Array.from(document.querySelectorAll('main input')).find(input=>input.placeholder==='Search invoice/client...');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(references.invoice)});el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    const invoiceStart=events.length;
+    await waitFor(()=>events.slice(invoiceStart).some(e=>e.path==='/api/v1/finance/invoices'&&e.status===200),'searched invoices response');
+    await click("Array.from(document.querySelectorAll('main button')).find(e=>e.innerText.includes('Invoices & Billing'))");
+    await wait("document.querySelectorAll('main tbody tr').length===1",'filtered invoice row');
+    assert.ok(await evaluate(`document.querySelector('main tbody tr').innerText.includes(${JSON.stringify(references.invoice)})`));
+    await click("Array.from(document.querySelectorAll('main button')).find(e=>e.innerText.includes('Finance Overview'))");
+    await evaluate(`(()=>{const el=Array.from(document.querySelectorAll('main input')).find(input=>input.placeholder==='Search invoice/client...');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(references.quotation)});el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    const quoteStart=events.length;
+    await waitFor(()=>events.slice(quoteStart).some(e=>e.path==='/api/v1/finance/quotations'&&e.status===200),'searched quotations response');
+    await click("Array.from(document.querySelectorAll('main button')).find(e=>e.innerText.includes('Quotations'))");
+    await wait("document.querySelectorAll('main tbody tr').length===1",'filtered quotation row');
+    assert.ok(await evaluate(`document.querySelector('main tbody tr').innerText.includes(${JSON.stringify(references.quotation)})`));
+    return {invoice:references.invoice,invoiceRows:1,quotation:references.quotation,quotationRows:1};
+  });
+  await step('B37','Finance Overview shows an API error instead of a false empty invoices state',async()=>{
+    await command('Network.setBlockedURLs',{urls:['https://dbs-crm-nine.vercel.app/*','https://dream-byte-crm-backend.onrender.com/*','http://localhost:5001/*','http://127.0.0.1:5001/*','http://localhost:20438/api/v1/finance/invoices*']});
+    await go('/admin/finance?tab=invoices');
+    await wait("document.querySelector('main').innerText.includes('Unable to load invoices.')",'invoice API error state');
+    const state=await evaluate("({error:document.querySelector('main').innerText.includes('Unable to load invoices.'),empty:document.querySelector('main').innerText.includes('No invoices found.')})");
+    assert.deepEqual(state,{error:true,empty:false});
+    await command('Network.setBlockedURLs',{urls:['https://dbs-crm-nine.vercel.app/*','https://dream-byte-crm-backend.onrender.com/*','http://localhost:5001/*','http://127.0.0.1:5001/*']});
+    return state;
+  });
+  await step('B38','Finance Overview shows an API error instead of a false empty quotations state',async()=>{
+    await command('Network.setBlockedURLs',{urls:['https://dbs-crm-nine.vercel.app/*','https://dream-byte-crm-backend.onrender.com/*','http://localhost:5001/*','http://127.0.0.1:5001/*','http://localhost:20438/api/v1/finance/quotations*']});
+    await go('/admin/finance?tab=quotations');
+    await wait("document.querySelector('main').innerText.includes('Unable to load quotations.')",'quotation API error state');
+    const state=await evaluate("({error:document.querySelector('main').innerText.includes('Unable to load quotations.'),empty:document.querySelector('main').innerText.includes('No quotations found.')})");
+    assert.deepEqual(state,{error:true,empty:false});
+    await command('Network.setBlockedURLs',{urls:['https://dbs-crm-nine.vercel.app/*','https://dream-byte-crm-backend.onrender.com/*','http://localhost:5001/*','http://127.0.0.1:5001/*']});
+    return state;
+  });
   await step('B34','Employee sees the approved request after reload',async()=>{
     await command('Network.clearBrowserCookies');
     await signIn(accounts.EMPLOYEE);

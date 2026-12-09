@@ -46,6 +46,7 @@ import {
 } from './OpportunityModals';
 import { LinkClientModal } from './LinkClientHandoffModal';
 import { CreateProjectModal } from '@/components/modules/projects/ProjectModals';
+import { SendEmailDialog } from '@/components/modules/email/SendEmailDialog';
 
 interface OpportunityDetailsViewProps {
   dealId: string;
@@ -77,6 +78,7 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
   const [isLostModalOpen, setIsLostModalOpen] = useState(false);
   const [isLinkClientModalOpen, setIsLinkClientModalOpen] = useState(false);
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
+  const [isSendEmailOpen, setIsSendEmailOpen] = useState(false);
   const [showActionsDropdown, setShowActionsDropdown] = useState(false);
 
   // New Note state
@@ -257,6 +259,16 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
                   onDismiss={() => setShowActionsDropdown(false)}
                   className="w-56 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 animate-in fade-in zoom-in-95 duration-150"
                 >
+                  <button
+                    onClick={() => {
+                      setShowActionsDropdown(false);
+                      setIsSendEmailOpen(true);
+                    }}
+                    className="w-full text-left px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 flex items-center gap-2"
+                  >
+                    <Send className="w-4 h-4 text-blue-600" />
+                    <span>Send Email</span>
+                  </button>
                   {deal.status === 'Won' && !deal.clientId && (
                     <button
                       onClick={() => {
@@ -852,6 +864,16 @@ export function OpportunityDetailsView({ dealId }: OpportunityDetailsViewProps) 
           description: deal.requirements || deal.description || '',
           budgetRupees: deal.dealValueRupees,
         }}
+      />
+
+      <SendEmailDialog
+        isOpen={isSendEmailOpen}
+        onClose={() => setIsSendEmailOpen(false)}
+        relatedModule="deal"
+        relatedRecordId={deal._id}
+        defaultTo={deal.contactPerson?.email ?? ''}
+        recordLabel={`${deal.dealCode} — ${deal.title}`}
+        onSent={loadDeal}
       />
     </div>
   );

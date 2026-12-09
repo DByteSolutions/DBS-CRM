@@ -303,6 +303,14 @@ export interface IAttendanceRecord {
   workDurationMinutes?: number;
   isLateArrival: boolean;
   workArrangement: 'In Office' | 'Work From Home' | 'Field Work';
+  // HR/Admin authorized override of the system-derived classification.
+  // status + isLateArrival remain the system-calculated evidence; when
+  // statusOverride is set it is the effective authorized status shown in
+  // all attendance views and is never silently overwritten by automation.
+  statusOverride?: 'Present' | 'Absent' | 'Half Day' | 'On Leave' | 'Weekly Off' | 'Holiday' | 'Late' | null;
+  statusOverrideReason?: string;
+  statusOverriddenBy?: Types.ObjectId | null;
+  statusOverriddenAt?: Date | null;
   remarks?: string;
   markedBy?: Types.ObjectId | null;
   markedAt: Date;
@@ -367,6 +375,14 @@ const AttendanceRecordSchema = new Schema<IAttendanceRecord>(
     exceptionCodes: { type: [String], default: [] },
     workDurationMinutes: { type: Number, min: 0, max: 1440 },
     isLateArrival: { type: Boolean, default: false },
+    statusOverride: {
+      type: String,
+      enum: ['Present', 'Absent', 'Half Day', 'On Leave', 'Weekly Off', 'Holiday', 'Late', null],
+      default: null,
+    },
+    statusOverrideReason: { type: String, trim: true, maxlength: 500, default: null },
+    statusOverriddenBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    statusOverriddenAt: { type: Date, default: null },
     workArrangement: {
       type: String,
       enum: ['In Office', 'Work From Home', 'Field Work'],
@@ -393,12 +409,14 @@ export interface IAttendanceCorrection {
   attendanceRecordId: Types.ObjectId;
   employeeId: Types.ObjectId;
   attendanceDate: string;
-  previousStatus: 'Present' | 'Absent' | 'Half Day' | 'On Leave' | 'Weekly Off' | 'Holiday' | 'Not Marked';
-  newStatus: 'Present' | 'Absent' | 'Half Day' | 'On Leave' | 'Weekly Off' | 'Holiday';
+  previousStatus: 'Present' | 'Absent' | 'Half Day' | 'On Leave' | 'Weekly Off' | 'Holiday' | 'Late' | 'Not Marked';
+  newStatus: 'Present' | 'Absent' | 'Half Day' | 'On Leave' | 'Weekly Off' | 'Holiday' | 'Late';
   previousCheckIn?: string;
   newCheckIn?: string;
   previousCheckOut?: string;
   newCheckOut?: string;
+  previousWorkArrangement?: 'In Office' | 'Work From Home' | 'Field Work';
+  newWorkArrangement?: 'In Office' | 'Work From Home' | 'Field Work';
   correctionReason: string;
   correctedBy: Types.ObjectId;
 }
@@ -411,17 +429,25 @@ const AttendanceCorrectionSchema = new Schema<IAttendanceCorrection>(
     previousStatus: {
       type: String,
       required: true,
-      enum: ['Present', 'Absent', 'Half Day', 'On Leave', 'Weekly Off', 'Holiday', 'Not Marked'],
+      enum: ['Present', 'Absent', 'Half Day', 'On Leave', 'Weekly Off', 'Holiday', 'Late', 'Not Marked'],
     },
     newStatus: {
       type: String,
       required: true,
-      enum: ['Present', 'Absent', 'Half Day', 'On Leave', 'Weekly Off', 'Holiday'],
+      enum: ['Present', 'Absent', 'Half Day', 'On Leave', 'Weekly Off', 'Holiday', 'Late'],
     },
     previousCheckIn: { type: String },
     newCheckIn: { type: String },
     previousCheckOut: { type: String },
     newCheckOut: { type: String },
+    previousWorkArrangement: {
+      type: String,
+      enum: ['In Office', 'Work From Home', 'Field Work'],
+    },
+    newWorkArrangement: {
+      type: String,
+      enum: ['In Office', 'Work From Home', 'Field Work'],
+    },
     correctionReason: { type: String, required: true, trim: true, minlength: 5, maxlength: 500 },
     correctedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },

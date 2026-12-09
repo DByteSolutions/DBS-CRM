@@ -49,6 +49,7 @@ import {
   EditLeadModal,
   ScheduleFollowUpModal,
 } from './LeadsModals';
+import { SendEmailDialog } from '@/components/modules/email/SendEmailDialog';
 
 interface LeadDetailsViewProps {
   lead: LeadRecord;
@@ -74,6 +75,7 @@ export function LeadDetailsView({
   const [isAddNoteOpen, setIsAddNoteOpen] = useState(false);
   const [isConvertModalOpen, setIsConvertModalOpen] = useState(false);
   const [isScheduleFollowUpOpen, setIsScheduleFollowUpOpen] = useState(false);
+  const [isSendEmailOpen, setIsSendEmailOpen] = useState(false);
 
   // Dropdowns & Collapsibles
   const [isHeroMenuOpen, setIsHeroMenuOpen] = useState(false);
@@ -220,6 +222,15 @@ export function LeadDetailsView({
           >
             <Phone className="w-3.5 h-3.5 text-slate-500" />
             <span>Log Activity</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsSendEmailOpen(true)}
+            className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Mail className="w-3.5 h-3.5 text-slate-500" />
+            <span>Send Email</span>
           </button>
 
           <button
@@ -1719,6 +1730,16 @@ export function LeadDetailsView({
           setLead(updated);
           onRefresh();
         }}
+      />
+
+      <SendEmailDialog
+        isOpen={isSendEmailOpen}
+        onClose={() => setIsSendEmailOpen(false)}
+        relatedModule="lead"
+        relatedRecordId={lead._id}
+        defaultTo={lead.contactPerson?.email}
+        recordLabel={`${lead.leadCode} — ${lead.companyName}`}
+        onSent={onRefresh}
       />
     </div>
   );
