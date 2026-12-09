@@ -68,6 +68,10 @@ interface UseLiveAttendanceReturn {
   fetchState: AttendanceFetchState;
   elapsedSeconds: number;         // live ticker — purely display, never persisted
   refresh: () => Promise<void>;
+  checkIn: () => Promise<void>;
+  checkInBusy: boolean;
+  checkInError: string | null;
+  checkInSuccess: string | null;
   checkout: () => Promise<void>;
   checkoutBusy: boolean;
   checkoutError: string | null;
@@ -88,6 +92,9 @@ export function useLiveAttendance(enabled = true): UseLiveAttendanceReturn {
   const [data, setData] = useState<LiveAttendanceData | null>(null);
   const [fetchState, setFetchState] = useState<AttendanceFetchState>('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [checkInBusy, setCheckInBusy] = useState(false);
+  const [checkInError, setCheckInError] = useState<string | null>(null);
+  const [checkInSuccess, setCheckInSuccess] = useState<string | null>(null);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
@@ -156,6 +163,25 @@ export function useLiveAttendance(enabled = true): UseLiveAttendanceReturn {
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [data?.isCheckedIn, data?.isCheckedOut, data?.checkInAt, data?.widgetState]);
+
+  // ── Manual Check In ───────────────────────────────────────────────────────
+  const checkIn = useCallback(async () => {
+    if (checkInBusy) return;
+    setCheckInBusy(true);
+    setCheckInError(null);
+    setCheckInSuccess(null);
+    try {
+      await apiRequest('/attendance/me/checkin', { method: 'POST' });
+      // Re-fetch to get the server-recorded check-in time
+      await refresh();
+      setCheckInSuccess('Successfully checked in. Have a great working day!');
+    } catch (err) {
+      setCheckInError(err instanceof Error ? err.message : 'Check-in failed. Please try again.');
+      throw err;
+    } finally {
+      setCheckInBusy(false);
+    }
+  }, [checkInBusy, refresh]);
 
   // ── Checkout ───────────────────────────────────────────────────────────────
   const checkout = useCallback(async () => {
@@ -245,6 +271,10 @@ export function useLiveAttendance(enabled = true): UseLiveAttendanceReturn {
     fetchState,
     elapsedSeconds,
     refresh,
+    checkIn,
+    checkInBusy,
+    checkInError,
+    checkInSuccess,
     checkout,
     checkoutBusy,
     checkoutError,

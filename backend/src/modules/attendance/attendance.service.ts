@@ -122,7 +122,7 @@ async function resolveSchedulesForEmployees(
       .lean<any>()
       .exec(),
     employeeIds.length > 0
-      ? TeamMembershipModel.find({ employeeId: { $in: employeeIds }, isActive: true })
+      ? TeamMembershipModel.find({ employeeId: { $in: employeeIds } })
           .select('employeeId teamId')
           .lean<any[]>()
           .exec()
@@ -230,14 +230,13 @@ async function resolveAuthorizedEmployeeFilter(
     } else {
       const myMemberships = await TeamMembershipModel.find({
         employeeId: empId,
-        isActive: true,
       })
         .select('teamId')
         .lean();
       const tIds = myMemberships.map((m: any) => m.teamId);
       const peers =
         tIds.length > 0
-          ? await TeamMembershipModel.find({ teamId: { $in: tIds }, isActive: true })
+          ? await TeamMembershipModel.find({ teamId: { $in: tIds } })
               .select('employeeId')
               .lean()
           : [];
@@ -254,7 +253,6 @@ async function resolveAuthorizedEmployeeFilter(
   if (teamId) {
     const teamMembers = await TeamMembershipModel.find({
       teamId: new Types.ObjectId(teamId),
-      isActive: true,
     })
       .select('employeeId')
       .lean();

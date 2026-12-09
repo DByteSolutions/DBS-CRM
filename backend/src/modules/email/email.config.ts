@@ -84,6 +84,40 @@ export function getEmailTransportConfig(): EmailTransportConfig {
   };
 }
 
+export interface ImapSentConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  password: string;
+  sentFolder: string;
+}
+
+/**
+ * Returns the IMAP configuration used to file a copy of each outbound message
+ * into the sender mailbox's Sent folder. Returns null when the feature is
+ * disabled or credentials are unavailable — callers treat this as a no-op.
+ */
+export function getImapSentConfig(): ImapSentConfig | null {
+  if (!env.EMAIL_APPEND_TO_SENT || !env.EMAIL_ENABLED) {
+    return null;
+  }
+  const host = env.IMAP_HOST ?? env.SMTP_HOST;
+  const user = env.IMAP_USER ?? env.SMTP_USER;
+  const password = env.IMAP_PASSWORD ?? env.SMTP_PASSWORD;
+  if (!host || !user || !password) {
+    return null;
+  }
+  return {
+    host: host.trim(),
+    port: env.IMAP_PORT,
+    secure: env.IMAP_SECURE,
+    user,
+    password,
+    sentFolder: env.IMAP_SENT_FOLDER,
+  };
+}
+
 /**
  * Safe, non-secret view of the configuration for admin status endpoints.
  * Never includes the SMTP password or full credentials.

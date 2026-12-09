@@ -97,6 +97,7 @@ import {
   getPersonalAttendanceHistory,
   getAttendanceNetworkStatus,
   verifyOfficeNetworkAndCheckIn,
+  manualCheckIn,
 } from './autoAttendance.service.js';
 
 export const getTodayAttendanceController = asyncHandler(async (req: Request, res: Response) => {
@@ -150,4 +151,20 @@ export const getPersonalHistoryController = asyncHandler(async (req, res) => {
     limit: limit ? Number(limit) : undefined,
   });
   sendSuccess(req, res, data);
+});
+
+export const manualCheckInController = asyncHandler(async (req: Request, res: Response) => {
+  const actor = getTrustedActor(req);
+  const resolvedIp = resolveTrustedClientIp(req);
+  const result = await manualCheckIn(actor, {
+    requestId: req.requestId,
+    ipAddress: resolvedIp.ip ?? undefined,
+  });
+  sendSuccess(req, res, result, {
+    message: result.checkedIn
+      ? 'Successfully checked in. Have a great working day!'
+      : result.alreadyCheckedIn
+      ? 'Attendance is already checked in for today.'
+      : 'Check-in pending network verification or policy restrictions.',
+  });
 });

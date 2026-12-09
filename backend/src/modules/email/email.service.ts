@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import nodemailer, { Transporter } from 'nodemailer';
 import type { SendMailOptions } from 'nodemailer';
+import { ImapFlow } from 'imapflow';
 import {
   EmailLogModel,
   EmailNotificationSettingsModel,
@@ -18,6 +19,7 @@ import {
   EmailTransportConfig,
   getEmailConfigurationStatus,
   getEmailTransportConfig,
+  getImapSentConfig,
   isEmailEnabled,
   isValidEmailAddress,
 } from './email.config.js';
@@ -182,6 +184,68 @@ export function classifyEmailError(err: unknown): {
 }
 
 // ---------------------------------------------------------------------------
+// Sent-folder filing (IMAP APPEND)
+// ---------------------------------------------------------------------------
+
+/**
+ * Builds the RFC 5322 raw message for a mail payload without transmitting it.
+ */
+async function buildRawMessage(mail: SendMailOptions): Promise<Buffer> {
+  const capture = nodemailer.createTransport({
+    streamTransport: true,
+    buffer: true,
+    newline: 'unix',
+  } as Parameters<typeof nodemailer.createTransport>[0]);
+  const info = await capture.sendMail(mail);
+  const raw = (info as unknown as { message?: Buffer }).message;
+  if (!Buffer.isBuffer(raw) || raw.length === 0) {
+    throw new Error('Failed to compose raw message.');
+  }
+  return raw;
+}
+
+/**
+ * Files a copy of an outbound message into the sender mailbox's Sent folder
+ * via IMAP APPEND. SMTP submission alone never populates the Sent folder —
+ * mail clients normally do this, so server-side sends must do it explicitly.
+ * Best-effort: failures are logged and never affect delivery status.
+ */
+async function appendToSentFolder(mail: SendMailOptions): Promise<void> {
+  const config = getImapSentConfig();
+  if (!config) {
+    return;
+  }
+  const raw = await buildRawMessage(mail);
+  const client = new ImapFlow({
+    host: config.host,
+    port: config.port,
+    secure: config.secure,
+    auth: { user: config.user, pass: config.password },
+    logger: false,
+    socketTimeout: 15_000,
+    greetingTimeout: 10_000,
+  });
+  try {
+    await client.connect();
+    const candidates = [
+      ...new Set([config.sentFolder, 'Sent', 'INBOX.Sent', 'Sent Items']),
+    ];
+    for (const box of candidates) {
+      try {
+        await client.append(box, raw, ['\\Seen']);
+        logger.info({ mailbox: box }, 'Email copy filed to Sent folder');
+        return;
+      } catch {
+        // Try the next well-known Sent folder name.
+      }
+    }
+    logger.warn('Email sent but could not be filed to any Sent folder candidate');
+  } finally {
+    await client.logout().catch(() => undefined);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Core send
 // ---------------------------------------------------------------------------
 
@@ -269,6 +333,10 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
       { messageId: info.messageId, acceptedCount: accepted.length, rejectedCount: rejected.length },
       'Email accepted by SMTP provider'
     );
+    // File a copy into the sender's Sent folder (best-effort, non-blocking).
+    void appendToSentFolder(mail).catch((err) => {
+      logger.warn({ err }, 'Failed to file email copy to Sent folder');
+    });
     return { messageId: info.messageId ?? null, accepted, rejected };
   } catch (err) {
     const classified = classifyEmailError(err);

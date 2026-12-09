@@ -375,7 +375,7 @@ export async function openOrCreateTeamConversation(teamId: string, actor: ChatAc
     throw new NotFoundError('Team not found');
   }
 
-  const memberships = await TeamMembershipModel.find({ teamId: (team as any)._id, isActive: true }).lean();
+  const memberships = await TeamMembershipModel.find({ teamId: (team as any)._id }).lean();
   const isPrivileged = ['SUPER_ADMIN', 'SALES_MANAGER', 'PROJECT_MANAGER', 'HR'].includes(actor.role);
   const isTeamMember = isPrivileged || memberships.some((m: any) => String(m.employeeId) === empId.toString());
   if (!isTeamMember) {

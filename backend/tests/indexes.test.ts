@@ -25,7 +25,7 @@ describe('Phase 3 — Step 3.4: Real MongoDB Indexes, Partial Indexes & Uniquene
       requireReplicaSet: true,
     });
     const count = await ensureDevelopmentIndexes();
-    expect(count).toBe(48);
+    expect(count).toBe(53);
   });
 
   beforeEach(async () => {

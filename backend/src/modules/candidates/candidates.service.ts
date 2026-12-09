@@ -129,7 +129,7 @@ async function resolveScopeFilter(actor: AuthenticatedActor): Promise<Record<str
     const teamIds = myMemberships.map((m: any) => m.teamId);
     const peers =
       teamIds.length > 0
-        ? await TeamMembershipModel.find({ teamId: { $in: teamIds }, isActive: true })
+        ? await TeamMembershipModel.find({ teamId: { $in: teamIds } })
             .select('employeeId')
             .lean()
         : [];

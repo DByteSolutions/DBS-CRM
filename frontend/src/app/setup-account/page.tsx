@@ -6,10 +6,13 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react';
 import { AuthLayout } from '@/components/auth/AuthLayout';
 import { ApiClientError, apiRequest, fetchCsrfToken } from '@/lib/apiClient';
+import { AuthMeResponse, useAuth } from '@/context/AuthContext';
+import { getDefaultLandingRoute } from '@/lib/authNavigation';
 
 function SetupAccountContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { establishSession } = useAuth();
 
   // Capture the token imperatively from window.location.search at the very first
   // render, before any replaceState call can remove it.  A ref is used so that
@@ -104,11 +107,41 @@ function SetupAccountContent() {
 
     setSubmitting(true);
     try {
-      await apiRequest<{ activated: boolean }>('/auth/setup-account', {
+      const data = await apiRequest<
+        { activated: boolean } & Partial<AuthMeResponse>
+      >('/auth/setup-account', {
         method: 'POST',
         body: { token: setupToken, newPassword },
         skipUnauthorizedHook: true,
       });
+
+      // Automatic sign-in: the activation endpoint returns the activated
+      // user's own session and role data. Route to THEIR authorized
+      // dashboard — never to a hardcoded admin route.
+      if (data.user && data.session && data.roleAssignments && data.effectiveGrants) {
+        const authData: AuthMeResponse = {
+          user: data.user,
+          roleAssignments: data.roleAssignments,
+          effectiveGrants: data.effectiveGrants,
+          session: data.session,
+          mfaEnrollmentRequired: data.mfaEnrollmentRequired,
+        };
+        establishSession(authData);
+        if (data.mfaEnrollmentRequired || data.session.assuranceLevel === 'MFA_ENROLLMENT_ONLY') {
+          router.replace('/mfa-setup');
+        } else {
+          router.replace(
+            getDefaultLandingRoute({
+              primaryRole: data.user.primaryRole,
+              roleAssignments: data.roleAssignments,
+              effectiveGrants: data.effectiveGrants,
+            })
+          );
+        }
+        return;
+      }
+
+      // Fallback: activation succeeded but no session was issued.
       router.replace('/login?activated=1');
     } catch (err) {
       setSubmitError(

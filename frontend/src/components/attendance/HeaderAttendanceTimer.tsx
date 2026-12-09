@@ -9,7 +9,7 @@
  */
 
 import React, { useRef, useState } from 'react';
-import { CheckCircle2, Timer, Loader2, AlertCircle, Wifi } from 'lucide-react';
+import { CheckCircle2, Timer, Loader2, AlertCircle, Wifi, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLiveAttendance, formatElapsed } from '@/hooks/useLiveAttendance';
 import { AttendancePopover } from './AttendancePopover';
@@ -21,6 +21,10 @@ export function HeaderAttendanceTimer() {
     fetchState,
     elapsedSeconds,
     refresh,
+    checkIn,
+    checkInBusy,
+    checkInError,
+    checkInSuccess,
     checkout,
     checkoutBusy,
     checkoutError,
@@ -33,6 +37,7 @@ export function HeaderAttendanceTimer() {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [showCheckInSuccess, setShowCheckInSuccess] = useState(false);
 
   const timerBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -53,6 +58,17 @@ export function HeaderAttendanceTimer() {
   const handleCheckOutRequest = () => {
     setLocalError(null);
     setModalOpen(true);
+  };
+
+  const handleManualCheckIn = async () => {
+    try {
+      await checkIn();
+      setShowCheckInSuccess(true);
+      // Hide success message after 3 seconds
+      setTimeout(() => setShowCheckInSuccess(false), 3000);
+    } catch {
+      // Error is handled by the hook
+    }
   };
 
   const handleConfirmCheckOut = async () => {
@@ -140,10 +156,35 @@ export function HeaderAttendanceTimer() {
       );
     }
 
+    // Manual Check In button for employees who haven't checked in today
     return (
-      <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-        <Timer className="w-3.5 h-3.5 text-slate-400" />
-        <span className="text-xs text-slate-400 font-medium hidden sm:block">Not checked in</span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleManualCheckIn}
+          disabled={checkInBusy}
+          className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 hover:bg-green-100 dark:hover:bg-green-950/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          title="Check in for today"
+        >
+          {checkInBusy ? (
+            <Loader2 className="w-3.5 h-3.5 text-green-600 dark:text-green-400 animate-spin shrink-0" />
+          ) : (
+            <Check className="w-3.5 h-3.5 text-green-600 dark:text-green-400 shrink-0" />
+          )}
+          <span className="text-xs font-semibold text-green-700 dark:text-green-300 hidden sm:block">
+            {checkInBusy ? 'Checking in...' : 'Check In'}
+          </span>
+        </button>
+        {showCheckInSuccess && (
+          <span className="text-xs font-medium text-green-600 dark:text-green-400 animate-pulse">
+            Checked in!
+          </span>
+        )}
+        {checkInError && (
+          <span className="text-xs font-medium text-red-600 dark:text-red-400">
+            Failed
+          </span>
+        )}
       </div>
     );
   }

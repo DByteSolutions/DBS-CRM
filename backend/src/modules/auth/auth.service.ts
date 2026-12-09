@@ -12,6 +12,10 @@ import {
 } from '../../errors/AppError.js';
 import { withDatabaseTransaction } from '../../database/transaction.js';
 import { EmployeeModel, UserModel } from '../../models/identity/index.js';
+import {
+  EmployeeRoleAssignmentModel,
+  RoleModel,
+} from '../../models/access/index.js';
 import { resolveAuthenticatedActor } from '../../authorization/roleResolver.js';
 import { PRIVILEGED_MFA_ROLES } from '../../authorization/sensitivePermissions.js';
 import { handleSuccessfulLogin as triggerAutoCheckIn } from '../attendance/autoAttendance.service.js';
@@ -499,6 +503,59 @@ export async function provisionAccountForEmployee(params: {
         dbSession
       );
 
+      // Assign the system role matching the account's primary role so the
+      // employee receives the baseline portal permissions (including Internal
+      // Chat) from first login without waiting for manual role assignment.
+      // effectiveGrants are resolved exclusively from role assignments, so
+      // without this record a new account would have an empty grant set.
+      const baselineRole = await RoleModel.findOne({
+        code: params.primaryRole,
+        status: 'Active',
+      })
+        .session(dbSession)
+        .lean()
+        .exec();
+
+      if (baselineRole) {
+        const existingAssignment = await EmployeeRoleAssignmentModel.findOne({
+          employeeId: employee._id,
+          roleId: baselineRole._id,
+          status: 'Active',
+        })
+          .session(dbSession)
+          .exec();
+
+        if (existingAssignment) {
+          await EmployeeRoleAssignmentModel.updateOne(
+            { _id: existingAssignment._id },
+            { $set: { userId: user._id, isPrimary: true } },
+            { session: dbSession }
+          ).exec();
+        } else {
+          await EmployeeRoleAssignmentModel.create(
+            [
+              {
+                employeeId: employee._id,
+                userId: user._id,
+                roleId: baselineRole._id,
+                roleCode: baselineRole.code,
+                isPrimary: true,
+                status: 'Active',
+                assignedBy: params.operatorActor
+                  ? new Types.ObjectId(params.operatorActor.user.id)
+                  : null,
+                assignedAt: new Date(),
+              },
+            ],
+            { session: dbSession }
+          );
+        }
+      } else {
+        console.warn(
+          `[Provisioning] No active Role document found for primaryRole '${params.primaryRole}' (employee ${employee.employeeCode}). Baseline permissions not assigned.`
+        );
+      }
+
       await recordSecurityAuditEvent(
         {
           actorUserId: params.operatorActor?.user.id ?? null,
@@ -508,7 +565,10 @@ export async function provisionAccountForEmployee(params: {
           targetId: user._id.toHexString(),
           requestId: params.requestId,
           primaryRole: params.operatorActor?.user.primaryRole ?? 'OPERATOR',
-          metadata: { linkedEmployeeId: employee._id.toHexString() },
+          metadata: {
+            linkedEmployeeId: employee._id.toHexString(),
+            assignedRoleCode: baselineRole?.code ?? null,
+          },
         },
         dbSession
       );
@@ -600,7 +660,7 @@ export async function activateAccountWithSetupToken(params: {
   rawSetupToken: string;
   newPassword: string;
   requestId: string;
-}): Promise<{ userId: string }> {
+}): Promise<{ userId: string; email: string }> {
   if (!params.rawSetupToken) {
     throw new ValidationError('Setup token is required.');
   }
@@ -659,12 +719,12 @@ export async function activateAccountWithSetupToken(params: {
         dbSession
       );
 
-      return user._id.toHexString();
+      return { userId: user._id.toHexString(), email: user.email };
     },
     { requestId: params.requestId }
   );
 
-  return { userId: activated };
+  return activated;
 }
 
 const RESET_PASSWORD_EXPIRY_MS = 60 * 60 * 1000; // 1 hour

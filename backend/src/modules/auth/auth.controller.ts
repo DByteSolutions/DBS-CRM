@@ -173,11 +173,70 @@ export const setupAccountController = asyncHandler(
   async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     const { token, newPassword } = req.body as SetupAccountBody;
-    await activateAccountWithSetupToken({
+    const activated = await activateAccountWithSetupToken({
       rawSetupToken: token,
       newPassword,
       requestId: req.requestId,
     });
+
+    // Secure automatic sign-in for the activated account. This reuses the
+    // standard login pipeline so MFA policy, session creation, audit logging,
+    // and session-rotation semantics are identical to a normal login. The
+    // session is always created for the activated account only — never for
+    // any pre-existing (e.g. admin) session presented with the request.
+    try {
+      const existingSessionToken = req.cookies?.[env.SESSION_COOKIE_NAME] as
+        | string
+        | undefined;
+      const resolvedIp = resolveTrustedClientIp(req);
+      const { actor, session } = await loginWithCredentials(
+        {
+          email: activated.email,
+          password: newPassword,
+          rememberMe: false,
+        },
+        {
+          requestId: req.requestId,
+          ipAddress: resolvedIp.ip ?? req.ip,
+          userAgent: req.get('user-agent'),
+          existingSessionToken,
+        }
+      );
+
+      const cookieMaxAgeMs =
+        session.assuranceLevel === 'MFA_ENROLLMENT_ONLY'
+          ? 15 * 60 * 1000
+          : getAbsoluteLifetimeMs(actor.user.primaryRole, false);
+      attachAuthCookies(
+        res,
+        session.rawSessionToken,
+        session.rawCsrfToken,
+        cookieMaxAgeMs
+      );
+
+      sendSuccess(
+        req,
+        res,
+        {
+          activated: true,
+          ...toAuthMeDto(actor),
+          mfaEnrollmentRequired: session.assuranceLevel === 'MFA_ENROLLMENT_ONLY',
+        },
+        {
+          message:
+            session.assuranceLevel === 'MFA_ENROLLMENT_ONLY'
+              ? 'Account activated. MFA enrollment is required before accessing CRM resources.'
+              : 'Account activated successfully.',
+        }
+      );
+      return;
+    } catch (err) {
+      // Activation already committed. If the automatic sign-in cannot complete
+      // (e.g. the linked employee profile is inactive), fall back to the
+      // manual sign-in flow instead of reporting a false activation failure.
+      console.error('[SetupAccount] Auto sign-in after activation failed:', err);
+    }
+
     sendSuccess(
       req,
       res,

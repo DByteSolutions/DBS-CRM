@@ -17,12 +17,13 @@ import { isSafeIntegerPaise, isPositiveIntegerPaise } from '../src/validators/mo
 
 describe('Phase 3 — Step 3.4: Mongoose Schema Validation & Financial Types', () => {
   it('Registry covers all canonical collections with ALL_CRM_MODELS', () => {
-    // Registry has 48 canonical collections matching ALL_CRM_MODELS.
+    // Registry has 48 canonical collections; ALL_CRM_MODELS additionally
+    // registers newer email/outbox/event models beyond the canonical registry.
     // The registry covers the original 41 plus AccessRequest, WorkdayTemplate,
     // HolidayCalendar, CollectionForm, CaptureSource, ImportJob, and
     // LeadScoringConfig models.
     expect(CANONICAL_COLLECTION_REGISTRY.length).toBe(48);
-    expect(ALL_CRM_MODELS.length).toBe(48);
+    expect(ALL_CRM_MODELS.length).toBe(53);
     
     // Verify that all canonical collections are covered by models
     const registryNames = CANONICAL_COLLECTION_REGISTRY.map((c) => c.collectionName).sort();

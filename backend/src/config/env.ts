@@ -130,6 +130,34 @@ export const envSchema = z
     EMAIL_SEND_RATE_LIMIT_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(60),
     EMAIL_WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(2000).max(120000).default(15000),
     EMAIL_WORKER_BATCH_SIZE: z.coerce.number().int().min(1).max(25).default(5),
+
+    // IMAP "append to Sent folder" — files a copy of each outbound message into
+    // the sender mailbox after successful SMTP delivery. Credentials may fall
+    // back to the SMTP account when IMAP_USER/IMAP_PASSWORD are unset.
+    EMAIL_APPEND_TO_SENT: z
+      .string()
+      .default('true')
+      .transform((val) => val !== 'false'),
+    IMAP_HOST: z
+      .string()
+      .trim()
+      .optional()
+      .transform((val) => (val === '' ? undefined : val)),
+    IMAP_PORT: z.coerce.number().int().min(1).max(65535).default(993),
+    IMAP_SECURE: z
+      .string()
+      .default('true')
+      .transform((val) => val !== 'false'),
+    IMAP_USER: z
+      .string()
+      .trim()
+      .optional()
+      .transform((val) => (val === '' ? undefined : val)),
+    IMAP_PASSWORD: z
+      .string()
+      .optional()
+      .transform((val) => (val === '' ? undefined : val)),
+    IMAP_SENT_FOLDER: z.string().trim().min(1).max(200).default('Sent'),
   })
   .superRefine((data, ctx) => {
     const origins = data.FRONTEND_ORIGIN.split(',')

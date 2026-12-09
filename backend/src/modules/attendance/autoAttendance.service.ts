@@ -218,7 +218,7 @@ async function attemptCanonicalCheckIn(params: {
   employeeId: string;
   userId: string;
   checkInAt: Date;
-  source: 'CRM_AUTO_LOGIN' | 'OFFICE_NETWORK_VERIFY';
+  source: 'CRM_AUTO_LOGIN' | 'OFFICE_NETWORK_VERIFY' | 'MANUAL_CHECK_IN';
   ctx: { requestId: string; ipAddress?: string };
 }): Promise<CanonicalCheckInResult> {
   const { employeeId, userId, checkInAt, source, ctx } = params;
@@ -346,7 +346,12 @@ async function attemptCanonicalCheckIn(params: {
     await recordAuditEvent({
       actorUserId: userId,
       actorEmployeeId: employeeId,
-      actorName: source === 'OFFICE_NETWORK_VERIFY' ? 'System (Office Network Check-in)' : 'System (Auto Check-in)',
+      actorName:
+        source === 'OFFICE_NETWORK_VERIFY'
+          ? 'System (Office Network Check-in)'
+          : source === 'MANUAL_CHECK_IN'
+          ? 'System (Manual Check-in)'
+          : 'System (Auto Check-in)',
       module: 'attendance',
       action: 'AUTO_CHECKIN_UPDATE',
       targetResource: 'attendance_records',
@@ -528,7 +533,12 @@ async function attemptCanonicalCheckIn(params: {
   await recordAuditEvent({
     actorUserId: userId,
     actorEmployeeId: employeeId,
-    actorName: source === 'OFFICE_NETWORK_VERIFY' ? 'System (Office Network Check-in)' : 'System (Auto Check-in)',
+    actorName:
+      source === 'OFFICE_NETWORK_VERIFY'
+        ? 'System (Office Network Check-in)'
+        : source === 'MANUAL_CHECK_IN'
+        ? 'System (Manual Check-in)'
+        : 'System (Auto Check-in)',
     module: 'attendance',
     action: 'AUTO_CHECKIN',
     targetResource: 'attendance_records',
@@ -598,6 +608,36 @@ export async function verifyOfficeNetworkAndCheckIn(
     userId: actor.user.id,
     checkInAt: now,
     source: 'OFFICE_NETWORK_VERIFY',
+    ctx,
+  });
+
+  const todayAttendance = await getTodayAttendance(actor, ctx);
+  return {
+    ...result,
+    todayAttendance,
+  };
+}
+
+/**
+ * Manual check-in for already-logged-in employees.
+ * Uses the authoritative current server timestamp (never backdated).
+ * Reuses all existing policies: office network, leave, holiday, late rules, etc.
+ */
+export async function manualCheckIn(
+  actor: AuthenticatedActor,
+  ctx: { requestId: string; ipAddress?: string }
+): Promise<{
+  checkedIn: boolean;
+  alreadyCheckedIn: boolean;
+  networkVerification: NetworkVerificationResult;
+  todayAttendance: TodayAttendanceWidgetData;
+}> {
+  const now = new Date();
+  const result = await attemptCanonicalCheckIn({
+    employeeId: actor.employee.id,
+    userId: actor.user.id,
+    checkInAt: now,
+    source: 'MANUAL_CHECK_IN',
     ctx,
   });
 

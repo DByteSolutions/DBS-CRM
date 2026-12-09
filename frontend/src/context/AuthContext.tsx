@@ -73,6 +73,7 @@ interface AuthContextValue {
     totpCode?: string;
     backupCode?: string;
   }) => Promise<AuthMeResponse>;
+  establishSession: (data: AuthMeResponse) => void;
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
   refreshSession: () => Promise<AuthMeResponse | null>;
@@ -176,6 +177,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  // Adopt an already-established server session (e.g. automatic sign-in
+  // returned by account activation) without performing another login request.
+  const establishSession = useCallback((data: AuthMeResponse) => {
+    setInMemoryCsrfToken(null);
+    setAuthData(data);
+    setSessionExpired(false);
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await apiRequest<{ loggedOut: boolean }>('/auth/logout', {
@@ -214,6 +223,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           authData?.session.assuranceLevel === 'MFA_ENROLLMENT_ONLY',
         sessionExpired,
         login,
+        establishSession,
         logout,
         logoutAll,
         refreshSession,

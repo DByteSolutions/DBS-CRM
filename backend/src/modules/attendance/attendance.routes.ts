@@ -16,6 +16,7 @@ import {
   getMyAttendanceController,
   getPersonalHistoryController,
   getTodayAttendanceController,
+  manualCheckInController,
   markAttendanceController,
   verifyOfficeNetworkController,
 } from './attendance.controller.js';
@@ -63,6 +64,9 @@ attendanceRouter.post(
 
 // Employee self-service checkout — CSRF protected, no extra module permission
 attendanceRouter.post('/me/checkout', csrfGuard, checkOutController);
+
+// Employee self-service manual check-in — CSRF protected, no extra module permission
+attendanceRouter.post('/me/checkin', csrfGuard, manualCheckInController);
 
 // Personal history — for My Attendance Records page
 attendanceRouter.get('/me/history', getPersonalHistoryController);
