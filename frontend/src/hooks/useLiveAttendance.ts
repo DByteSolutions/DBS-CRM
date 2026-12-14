@@ -142,7 +142,7 @@ export function useLiveAttendance(enabled = true): UseLiveAttendanceReturn {
       data?.isCheckedIn &&
       !data?.isCheckedOut &&
       data?.checkInAt &&
-      data?.widgetState === 'CHECKED_IN';
+      (data?.widgetState === 'CHECKED_IN' || data?.widgetState === 'FINALIZED');
 
     if (!shouldTick) {
       // If checked out, set final elapsed from persisted timestamps

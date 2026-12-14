@@ -773,7 +773,8 @@ export async function getTodayAttendance(
     } else if (record.status === 'Holiday') {
       widgetState = 'HOLIDAY';
     } else if (record.isFinalized || record.finalizationState === 'FINALIZED') {
-      widgetState = 'FINALIZED';
+      // Allow checkout for finalized records - treat as CHECKED_IN if not checked out
+      widgetState = record.checkOutTime ? 'FINALIZED' : 'CHECKED_IN';
     } else if (record.finalizationState === 'PENDING_REVIEW') {
       widgetState = 'PENDING_REVIEW';
     } else if (record.checkOutTime) {
@@ -926,7 +927,9 @@ export async function checkOutEmployee(
     throw new Error('Check-in has not been recorded yet for today.');
   }
 
-  if (record.isFinalized && record.correctionCount > 0) {
+  // Allow checkout for finalized records - employees should still be able to check out
+  // even if HR has finalized the attendance record
+  if (record.isFinalized && record.correctionCount > 0 && record.checkOutTime) {
     throw new Error('This attendance record has been finalized by HR and cannot be modified.');
   }
 

@@ -44,7 +44,7 @@ export function HeaderAttendanceTimer() {
   const widgetState = data?.widgetState;
   const isCheckedIn =
     widgetState === 'CHECKED_IN' || widgetState === 'CHECKED_OUT' || widgetState === 'FINALIZED' || widgetState === 'PENDING_REVIEW';
-  const isCheckedOut = widgetState === 'CHECKED_OUT' || widgetState === 'FINALIZED';
+  const isCheckedOut = widgetState === 'CHECKED_OUT';
   const isNonWorking =
     widgetState === 'ON_LEAVE' ||
     widgetState === 'WEEKLY_OFF' ||

@@ -38,9 +38,9 @@ export function AttendancePopover({
 
   if (!isOpen) return null;
 
-  const isCheckedOut = data?.isCheckedOut || data?.widgetState === 'CHECKED_OUT' || data?.widgetState === 'FINALIZED';
+  const isCheckedOut = data?.isCheckedOut || data?.widgetState === 'CHECKED_OUT';
   const canCheckOut =
-    data?.isCheckedIn && !isCheckedOut && data?.widgetState === 'CHECKED_IN';
+    data?.isCheckedIn && !isCheckedOut && (data?.widgetState === 'CHECKED_IN' || data?.widgetState === 'FINALIZED');
   const needsNetworkVerification =
     !data?.isCheckedIn &&
     !isCheckedOut &&
