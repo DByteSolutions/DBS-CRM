@@ -325,6 +325,25 @@ export async function revokeAdminAccountSessions(params: {
   );
 }
 
+export async function resetAdminAccountPassword(
+  accountId: string
+): Promise<{ accountId: string; expiresAt: string; deliveryConfigured: boolean }> {
+  return apiRequest(`/admin/accounts/${encodeURIComponent(accountId)}/reset-password`, {
+    method: 'POST',
+  });
+}
+
+export async function updateAdminAccountRole(params: {
+  accountId: string;
+  roleId: string;
+  isPrimary?: boolean;
+}): Promise<{ account: AdminAccountRecord }> {
+  return apiRequest(`/admin/accounts/${encodeURIComponent(params.accountId)}/role`, {
+    method: 'PATCH',
+    body: { roleId: params.roleId, isPrimary: params.isPrimary ?? true },
+  });
+}
+
 export async function fetchHrRecordsApi(): Promise<{ records: any[] }> {
   return apiRequest<{ records: any[] }>('/employees/hr-records', { method: 'GET' });
 }

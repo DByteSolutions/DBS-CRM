@@ -128,8 +128,9 @@ export const resetAdminAccountPasswordController = asyncHandler(
       ipAddress: req.ip,
     });
     sendSuccess(req, res, result, {
-      message:
-        'Password reset token generated. Email delivery is not configured; share the setup link through an approved secure channel.',
+      message: result.deliveryConfigured
+        ? 'Password reset email sent successfully.'
+        : 'Password reset token generated. Email delivery is not configured; share the setup link through an approved secure channel.',
     });
   }
 );

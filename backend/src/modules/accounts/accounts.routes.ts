@@ -105,3 +105,24 @@ adminAccountsRouter.post(
   }),
   revokeAdminAccountSessionsController
 );
+
+adminAccountsRouter.post(
+  '/:id/reset-password',
+  csrfGuard,
+  requireModuleAccess('super_admin', 'manage'),
+  requireSensitivePermission('admin:manage_roles'),
+  validateRequest({ params: objectIdParamSchema }),
+  resetAdminAccountPasswordController
+);
+
+adminAccountsRouter.patch(
+  '/:id/role',
+  csrfGuard,
+  requireModuleAccess('super_admin', 'manage'),
+  requireSensitivePermission('admin:manage_roles'),
+  validateRequest({
+    params: objectIdParamSchema,
+    body: updateAccountRoleBodySchema,
+  }),
+  updateAdminAccountRoleController
+);

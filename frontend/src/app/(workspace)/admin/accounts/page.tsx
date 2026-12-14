@@ -26,6 +26,8 @@ import {
   updateAdminAccountStatus,
   revokeAdminAccountSessions,
   resendAdminAccountInvite,
+  resetAdminAccountPassword,
+  updateAdminAccountRole,
   AdminAccountRecord,
   AdminAccountsSummary,
   AccountActivityRecord,
@@ -255,6 +257,33 @@ export default function AdminAccountsPage() {
     } finally {
       setActionBusy(false);
     }
+  };
+
+  const handleResetPassword = async (account: AdminAccountRecord) => {
+    setActionBusy(true);
+    try {
+      const res = await resetAdminAccountPassword(account.id);
+      setActionMessage({
+        type: 'success',
+        text: res.deliveryConfigured
+          ? `Password reset email sent to ${account.email} (expires ${new Date(res.expiresAt).toLocaleString()}).`
+          : `Password reset token generated (expires ${new Date(res.expiresAt).toLocaleString()}). Email delivery is not configured — share the setup link via a secure channel.`,
+      });
+      await loadData();
+    } catch (err) {
+      setActionMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to reset password.' });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleEditUser = async (account: AdminAccountRecord) => {
+    // For now, this will open the role assignment modal
+    // In a real implementation, this would open an edit modal
+    setActionMessage({
+      type: 'success',
+      text: 'Edit user functionality - use Roles & Permissions to modify access.',
+    });
   };
 
   const handleProvision = async () => {
@@ -921,10 +950,22 @@ export default function AdminAccountsPage() {
               </div>
 
               <div className="flex gap-3 border-t border-slate-200 px-6 py-4 dark:border-slate-800">
-                <Button variant="outline" className="flex-1" size="md">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  size="md"
+                  onClick={() => void handleEditUser(detailAccount)}
+                  disabled={actionBusy}
+                >
                   <FileText className="h-4 w-4" /> Edit User
                 </Button>
-                <Button className="flex-1" size="md" variant="primary">
+                <Button
+                  className="flex-1"
+                  size="md"
+                  variant="primary"
+                  onClick={() => void handleResetPassword(detailAccount)}
+                  disabled={actionBusy}
+                >
                   <KeyRound className="h-4 w-4" /> Reset Password
                 </Button>
               </div>

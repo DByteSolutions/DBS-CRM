@@ -732,7 +732,6 @@ export async function resetAdminAccountPassword(
   ctx: { requestId: string; ipAddress?: string }
 ): Promise<{
   accountId: string;
-  setupToken?: string;
   expiresAt: string;
   deliveryConfigured: boolean;
 }> {
@@ -821,7 +820,6 @@ export async function resetAdminAccountPassword(
 
   return {
     accountId: user._id.toHexString(),
-    setupToken: rawSetupToken,
     expiresAt: expiresAt.toISOString(),
     deliveryConfigured: isEmailEnabled(),
   };
