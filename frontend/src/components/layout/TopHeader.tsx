@@ -150,22 +150,23 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
         // Show chat notification for new messages
         try {
           const data = JSON.parse((ev as MessageEvent).data);
-          if (data.senderEmployeeId !== user?.employee?.id && data.message) {
+          if (data.senderEmployeeId !== user?.employee?.id) {
             const conversation = recentChats.find(c => c._id === data.conversationId);
             const conversationName = conversation?.name || conversation?.lastMessagePreview || 'Chat';
             
+            // Backend sends message data directly, not nested in 'message' object
             const chatMessage = {
-              _id: data.message._id || data.messageId,
+              _id: data.messageId || data._id,
               conversationId: data.conversationId,
               senderEmployeeId: data.senderEmployeeId,
-              senderName: data.message.senderName || data.senderName || 'Unknown',
-              messageType: data.message.messageType || 'TEXT',
-              content: data.message.content || data.message.preview || '',
+              senderName: data.senderName || 'Unknown',
+              messageType: 'TEXT' as const,
+              content: data.content || '',
               mentions: [],
               reactions: [],
               isEdited: false,
               isDeleted: false,
-              createdAt: data.message.createdAt || new Date().toISOString(),
+              createdAt: data.createdAt || new Date().toISOString(),
             };
             
             showChatNotification(chatMessage, conversationName);

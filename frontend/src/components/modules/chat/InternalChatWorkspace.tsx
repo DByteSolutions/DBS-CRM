@@ -309,25 +309,25 @@ export function InternalChatWorkspace() {
         }
         
         // Show chat notification for new messages from other users
-        if (data.senderEmployeeId !== currentEmployeeId && data.message) {
+        if (data.senderEmployeeId !== currentEmployeeId) {
           // Don't show notification if user is currently viewing this conversation
           if (data.conversationId !== activeConvId) {
             const conversation = conversations.find(c => c._id === data.conversationId);
             const conversationName = conversation?.name || conversation?.lastMessagePreview || 'Chat';
             
-            // Convert API message format to our notification format
+            // Backend sends message data directly, not nested in 'message' object
             const chatMessage = {
-              _id: data.message._id || data.messageId,
+              _id: data.messageId || data._id,
               conversationId: data.conversationId,
               senderEmployeeId: data.senderEmployeeId,
-              senderName: data.message.senderName || data.senderName || 'Unknown',
-              messageType: data.message.messageType || 'TEXT',
-              content: data.message.content || data.message.preview || '',
+              senderName: data.senderName || 'Unknown',
+              messageType: 'TEXT' as const,
+              content: data.content || '',
               mentions: [],
               reactions: [],
               isEdited: false,
               isDeleted: false,
-              createdAt: data.message.createdAt || new Date().toISOString(),
+              createdAt: data.createdAt || new Date().toISOString(),
             };
             
             showChatNotification(chatMessage, conversationName);
