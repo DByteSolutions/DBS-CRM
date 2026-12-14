@@ -28,6 +28,7 @@ import {
   resendAdminAccountInvite,
   resetAdminAccountPassword,
   updateAdminAccountRole,
+  deleteAdminAccount,
   AdminAccountRecord,
   AdminAccountsSummary,
   AccountActivityRecord,
@@ -378,6 +379,27 @@ export default function AdminAccountsPage() {
     }
   };
 
+  const handleBulkDelete = async () => {
+    const reason = window.prompt('Enter reason for deleting selected accounts:');
+    if (!reason || !reason.trim()) return;
+    
+    setBulkBusy(true);
+    try {
+      const results = await Promise.allSettled(
+        selectedAccounts.map((a) => deleteAdminAccount({ accountId: a.id, reason: reason.trim() }))
+      );
+      const failed = results.filter((r) => r.status === 'rejected').length;
+      setActionMessage({
+        type: failed > 0 ? 'error' : 'success',
+        text: `Deleted ${results.length - failed} account(s)${failed > 0 ? `, ${failed} failed` : ''}.`,
+      });
+      setSelectedIds(new Set());
+      await loadData();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   const handleExport = () => {
     const rows = [
       ['Name', 'Email', 'Employee ID', 'Role', 'Department', 'Status', 'Last Login'],
@@ -622,7 +644,7 @@ export default function AdminAccountsPage() {
               <Button size="sm" variant="outline" onClick={() => { setBulkStatus('DEACTIVATED'); setBulkStatusModalOpen(true); }} disabled={selectedIds.size === 0 || bulkBusy}>
                 <Ban className="h-3.5 w-3.5" /> Deactivate
               </Button>
-              <Button size="sm" variant="ghost" className="text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30" disabled={selectedIds.size === 0 || bulkBusy}>
+              <Button size="sm" variant="ghost" className="text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30" onClick={handleBulkDelete} disabled={selectedIds.size === 0 || bulkBusy}>
                 <Trash2 className="h-3.5 w-3.5" /> Delete
               </Button>
               <div className="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" />

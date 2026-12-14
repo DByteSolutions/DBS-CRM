@@ -126,3 +126,15 @@ adminAccountsRouter.patch(
   }),
   updateAdminAccountRoleController
 );
+
+adminAccountsRouter.delete(
+  '/:id',
+  csrfGuard,
+  requireModuleAccess('super_admin', 'manage'),
+  requireSensitivePermission('admin:manage_roles'),
+  validateRequest({
+    params: objectIdParamSchema,
+    body: deleteAccountBodySchema,
+  }),
+  deleteAdminAccountController
+);

@@ -344,6 +344,16 @@ export async function updateAdminAccountRole(params: {
   });
 }
 
+export async function deleteAdminAccount(params: {
+  accountId: string;
+  reason: string;
+}): Promise<{ account: AdminAccountRecord }> {
+  return apiRequest(`/admin/accounts/${encodeURIComponent(params.accountId)}`, {
+    method: 'DELETE',
+    body: { reason: params.reason },
+  });
+}
+
 export async function fetchHrRecordsApi(): Promise<{ records: any[] }> {
   return apiRequest<{ records: any[] }>('/employees/hr-records', { method: 'GET' });
 }
