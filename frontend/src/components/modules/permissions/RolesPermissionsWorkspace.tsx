@@ -673,7 +673,7 @@ export function RolesPermissionsWorkspace() {
   };
 
   const saveRoleChanges = async () => {
-    if (!selectedRole || selectedRole.isSystem || selectedRole.isProtected) return;
+    if (!selectedRole) return;
     setSaving(true);
     setNotice('');
     try {
@@ -795,7 +795,7 @@ export function RolesPermissionsWorkspace() {
   };
 
   const handleRetireSelectedRole = async () => {
-    if (!selectedRole || !selectedGovernanceRole || selectedRole.isSystem) return;
+    if (!selectedRole || !selectedGovernanceRole) return;
     const confirmed = window.confirm(
       `Retire ${selectedRole.name}? The role must have no assigned users.`
     );
@@ -819,7 +819,7 @@ export function RolesPermissionsWorkspace() {
   };
 
   const handleRoleStatus = async () => {
-    if (!selectedRole || selectedRole.isSystem || selectedRole.isProtected) return;
+    if (!selectedRole) return;
     const nextStatus = selectedRole.status === 'Active' ? 'Inactive' : 'Active';
     const confirmed = window.confirm(`${nextStatus === 'Inactive' ? 'Deactivate' : 'Activate'} ${selectedRole.name}?`);
     if (!confirmed) return;
@@ -841,7 +841,7 @@ export function RolesPermissionsWorkspace() {
   };
 
   const startEditing = () => {
-    if (!selectedRole || selectedRole.isSystem || selectedRole.isProtected) return;
+    if (!selectedRole) return;
     setDraftPermissions(clonePermissions(selectedRole.permissions));
     setDraftName(selectedRole.name);
     setDraftDescription(selectedRole.description);
@@ -1199,9 +1199,8 @@ export function RolesPermissionsWorkspace() {
                           <Button
                             variant="outline"
                             size="sm"
-                            disabled={selectedRole.isSystem || selectedRole.isProtected}
                             onClick={editing ? cancelEditing : startEditing}
-                            title={selectedRole.isSystem || selectedRole.isProtected ? 'System roles cannot be edited. Create a custom role instead.' : 'Edit role permissions'}
+                            title="Edit role permissions"
                           >
                             <Pencil className="h-3.5 w-3.5" />{editing ? 'Cancel Edit' : 'Edit Role'}
                           </Button>
@@ -1214,10 +1213,8 @@ export function RolesPermissionsWorkspace() {
                               >
                                 <button
                                   type="button"
-                                  disabled={selectedRole.isSystem || selectedRole.isProtected}
                                   onClick={handleRoleStatus}
-                                  className="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-700"
-                                  title={selectedRole.isSystem || selectedRole.isProtected ? 'System roles cannot be deactivated' : 'Deactivate or activate this role'}
+                                  className="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700"
                                 >
                                   {selectedRole.status === 'Active' ? 'Deactivate role' : 'Activate role'}
                                 </button>
@@ -1225,16 +1222,13 @@ export function RolesPermissionsWorkspace() {
                                   type="button"
                                   onClick={() => { beginCreate(selectedRole); setMenuOpen(false); }}
                                   className="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700"
-                                  title="Create a copy of this role as a custom role"
                                 >
                                   Duplicate as custom role
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={selectedRole.isSystem || selectedRole.isProtected}
                                   onClick={() => void handleRetireSelectedRole()}
-                                  className="w-full rounded-lg px-3 py-2 text-left text-sm text-rose-700 hover:bg-rose-50 disabled:opacity-40 dark:text-rose-300 dark:hover:bg-rose-950/30"
-                                  title={selectedRole.isSystem || selectedRole.isProtected ? 'System roles cannot be retired' : 'Permanently retire this custom role'}
+                                  className="w-full rounded-lg px-3 py-2 text-left text-sm text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/30"
                                 >
                                   Retire custom role
                                 </button>
