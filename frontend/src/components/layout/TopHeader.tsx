@@ -150,7 +150,12 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
         // Show chat notification for new messages
         try {
           const data = JSON.parse((ev as MessageEvent).data);
+          console.log('📨 TopHeader - New message SSE event:', data);
+          console.log('Current user employee ID:', user?.employee?.id);
+          console.log('Sender employee ID:', data.senderEmployeeId);
+          
           if (data.senderEmployeeId !== user?.employee?.id) {
+            console.log('✅ TopHeader - Message is from another user, showing notification...');
             const conversation = recentChats.find(c => c._id === data.conversationId);
             const conversationName = conversation?.name || conversation?.lastMessagePreview || 'Chat';
             
@@ -170,8 +175,13 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
             };
             
             showChatNotification(chatMessage, conversationName);
+            console.log('✅ TopHeader - Chat notification triggered!');
+          } else {
+            console.log('❌ TopHeader - Skipping notification - message is from current user');
           }
-        } catch {}
+        } catch (error) {
+          console.error('❌ TopHeader - Error processing new message event:', error);
+        }
       });
       es.addEventListener('call_signal', (ev) => {
         try {
