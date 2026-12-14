@@ -16,6 +16,8 @@ import { FinanceProvider } from '@/context/FinanceContext';
 import { PermissionProvider } from '@/context/PermissionContext';
 import { SettingsProvider } from '@/context/SettingsContext';
 import { AttendanceProvider } from '@/context/AttendanceContext';
+import { NotificationProvider } from '@/context/NotificationContext';
+import { ChatNotificationProvider } from '@/context/ChatNotificationContext';
 
 export default function WorkspaceLayout({
   children,
@@ -24,37 +26,41 @@ export default function WorkspaceLayout({
 }) {
   return (
     <ProtectedRouteGuard>
-      <AppShell>
-        <LeadProvider>
-          <ProspectProvider>
-            <ClientProvider>
-              <DealProvider>
-                <TeamProvider>
-                  <ProjectProvider>
-                    <TaskProvider>
-                      <CalendarProvider>
-                        <ChatProvider>
-                          <HRProvider>
-                            <CandidateProvider>
-                              <FinanceProvider>
-                                <PermissionProvider>
-                                  <SettingsProvider>
-                                    <AttendanceProvider>{children}</AttendanceProvider>
-                                  </SettingsProvider>
-                                </PermissionProvider>
-                              </FinanceProvider>
-                            </CandidateProvider>
-                          </HRProvider>
-                        </ChatProvider>
-                      </CalendarProvider>
-                    </TaskProvider>
-                  </ProjectProvider>
-                </TeamProvider>
-              </DealProvider>
-            </ClientProvider>
-          </ProspectProvider>
-        </LeadProvider>
-      </AppShell>
+      <NotificationProvider>
+        <ChatNotificationProvider>
+          <AppShell>
+            <LeadProvider>
+              <ProspectProvider>
+                <ClientProvider>
+                  <DealProvider>
+                    <TeamProvider>
+                      <ProjectProvider>
+                        <TaskProvider>
+                          <CalendarProvider>
+                            <ChatProvider>
+                              <HRProvider>
+                                <CandidateProvider>
+                                  <FinanceProvider>
+                                    <PermissionProvider>
+                                      <SettingsProvider>
+                                        <AttendanceProvider>{children}</AttendanceProvider>
+                                      </SettingsProvider>
+                                    </PermissionProvider>
+                                  </FinanceProvider>
+                                </CandidateProvider>
+                              </HRProvider>
+                            </ChatProvider>
+                          </CalendarProvider>
+                        </TaskProvider>
+                      </ProjectProvider>
+                    </TeamProvider>
+                  </DealProvider>
+                </ClientProvider>
+              </ProspectProvider>
+            </LeadProvider>
+          </AppShell>
+        </ChatNotificationProvider>
+      </NotificationProvider>
     </ProtectedRouteGuard>
   );
 }

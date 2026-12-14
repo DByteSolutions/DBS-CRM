@@ -34,6 +34,8 @@ import { formatInrCompact } from '@/lib/reportsApi';
 import { useAuth } from '@/context/AuthContext';
 import { CustomizeDashboardModal } from './CustomizeDashboardModal';
 import { DashboardAttendanceWidget } from '@/components/attendance/DashboardAttendanceWidget';
+import { AnnouncementCard } from '@/components/notifications/AnnouncementCard';
+import { OfficeAnnouncements } from '@/components/notifications/OfficeAnnouncements';
 
 function getIstGreeting(): string {
   const hourStr = new Date().toLocaleString('en-US', {
@@ -711,9 +713,19 @@ export function MainWorkspaceDashboard() {
 
       {/* Row 3: Today's Attendance + Team Activity + Open Tasks + Calendar Today */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Announcement Card */}
+        <div className="lg:col-span-12">
+          <AnnouncementCard />
+        </div>
+
         {/* Today's Attendance Widget */}
         <div className="lg:col-span-3">
           <DashboardAttendanceWidget />
+        </div>
+
+        {/* Office Announcements */}
+        <div className="lg:col-span-3">
+          <OfficeAnnouncements />
         </div>
 
         {/* Team Activity */}

@@ -63,6 +63,7 @@ import {
 import { fetchEmployeesList } from '@/lib/leadsApi';
 import { fetchTasks, Task } from '@/lib/tasksApi';
 import { useAuth } from '@/context/AuthContext';
+import { useChatNotifications } from '@/context/ChatNotificationContext';
 import {
   NewChatModal,
   CreateGroupChatModal,
@@ -115,6 +116,7 @@ function formatFileSize(bytes: number): string {
 
 export function InternalChatWorkspace() {
   const { user } = useAuth();
+  const { showChatNotification } = useChatNotifications();
   const searchParams = useSearchParams();
   const currentEmployeeId = user?.employee?.id;
 
@@ -304,6 +306,32 @@ export function InternalChatWorkspace() {
         loadConversations();
         if (activeConvId && data.conversationId === activeConvId) {
           loadActiveConversation(activeConvId);
+        }
+        
+        // Show chat notification for new messages from other users
+        if (data.senderEmployeeId !== currentEmployeeId && data.message) {
+          // Don't show notification if user is currently viewing this conversation
+          if (data.conversationId !== activeConvId) {
+            const conversation = conversations.find(c => c._id === data.conversationId);
+            const conversationName = conversation?.name || conversation?.lastMessagePreview || 'Chat';
+            
+            // Convert API message format to our notification format
+            const chatMessage = {
+              _id: data.message._id || data.messageId,
+              conversationId: data.conversationId,
+              senderEmployeeId: data.senderEmployeeId,
+              senderName: data.message.senderName || data.senderName || 'Unknown',
+              messageType: data.message.messageType || 'TEXT',
+              content: data.message.content || data.message.preview || '',
+              mentions: [],
+              reactions: [],
+              isEdited: false,
+              isDeleted: false,
+              createdAt: data.message.createdAt || new Date().toISOString(),
+            };
+            
+            showChatNotification(chatMessage, conversationName);
+          }
         }
       } catch {}
     });

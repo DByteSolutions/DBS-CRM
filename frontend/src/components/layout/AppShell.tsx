@@ -5,6 +5,8 @@ import { AppSidebar } from './AppSidebar';
 import { TopHeader } from './TopHeader';
 import { cn } from '@/lib/utils';
 import { RolePreviewProvider } from '@/context/RolePreviewContext';
+import { ChatNotificationToast } from '@/components/notifications/ChatNotificationToast';
+import { NotificationToast } from '@/components/notifications/NotificationToast';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -41,6 +43,10 @@ export function AppShell({ children }: AppShellProps) {
           </main>
         </div>
       </div>
+      
+      {/* Notification Toasts - appear on all pages */}
+      <NotificationToast />
+      <ChatNotificationToast />
     </RolePreviewProvider>
   );
 }

@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
+import { useChatNotifications } from '@/context/ChatNotificationContext';
 import { fetchConversations, ChatConversationSummary, getChatStreamUrl } from '@/lib/chatApi';
 import { fetchGlobalSearch, GlobalSearchResultItem } from '@/lib/dashboardApi';
 import { MAIN_NAV_ITEMS, filterNavByRole } from '@/lib/navigation';
@@ -47,6 +48,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
   const router = useRouter();
   const { user, roleAssignments, effectiveGrants, logout, logoutAll } = useAuth();
   const { themePreference, setThemePreference, isSavingTheme, themeError } = useTheme();
+  const { showChatNotification } = useChatNotifications();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showCreateMenu, setShowCreateMenu] = useState(false);
@@ -142,8 +144,33 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
     let es: EventSource | null = null;
     if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/chat')) {
       es = new EventSource(getChatStreamUrl(), { withCredentials: true });
-      es.addEventListener('new_message', () => {
+      es.addEventListener('new_message', (ev) => {
         loadUnread();
+        
+        // Show chat notification for new messages
+        try {
+          const data = JSON.parse((ev as MessageEvent).data);
+          if (data.senderEmployeeId !== user?.employee?.id && data.message) {
+            const conversation = recentChats.find(c => c._id === data.conversationId);
+            const conversationName = conversation?.name || conversation?.lastMessagePreview || 'Chat';
+            
+            const chatMessage = {
+              _id: data.message._id || data.messageId,
+              conversationId: data.conversationId,
+              senderEmployeeId: data.senderEmployeeId,
+              senderName: data.message.senderName || data.senderName || 'Unknown',
+              messageType: data.message.messageType || 'TEXT',
+              content: data.message.content || data.message.preview || '',
+              mentions: [],
+              reactions: [],
+              isEdited: false,
+              isDeleted: false,
+              createdAt: data.message.createdAt || new Date().toISOString(),
+            };
+            
+            showChatNotification(chatMessage, conversationName);
+          }
+        } catch {}
       });
       es.addEventListener('call_signal', (ev) => {
         try {
@@ -164,7 +191,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
       es?.close();
       window.removeEventListener('chat-unread-updated', handleReadSync);
     };
-  }, [userId]);
+  }, [userId, showChatNotification, recentChats, user?.employee?.id]);
 
   const totalUnreadChats = recentChats.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
 
