@@ -309,61 +309,71 @@ export function InternalChatWorkspace() {
 
   // Real-time SSE Subscription
   useEffect(() => {
-    const es = new EventSource(getChatStreamUrl(), { withCredentials: true });
+    let es: EventSource | null = null;
+    
+    try {
+      es = new EventSource(getChatStreamUrl(), { withCredentials: true });
 
-    es.addEventListener('connected', () => setSseConnected(true));
-    es.onerror = () => setSseConnected(false);
+      es.addEventListener('connected', () => {
+        setSseConnected(true);
+        console.log('✅ SSE connected successfully');
+      });
+      
+      es.onerror = (error) => {
+        setSseConnected(false);
+        console.warn('❌ SSE connection error:', error);
+      };
 
-    es.addEventListener('new_message', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data);
-        console.log('📨 New message SSE event:', data);
-        console.log('Current employee ID:', currentEmployeeId);
-        console.log('Sender employee ID:', data.senderEmployeeId);
-        console.log('Active conversation ID:', activeConvId);
-        console.log('Message conversation ID:', data.conversationId);
-        
-        loadConversations();
-        if (activeConvId && data.conversationId === activeConvId) {
-          loadActiveConversation(activeConvId);
-        }
-        
-        // Show chat notification for new messages from other users
-        if (data.senderEmployeeId !== currentEmployeeId) {
-          console.log('✅ Message is from another user, checking if should notify...');
-          // Don't show notification if user is currently viewing this conversation
-          if (data.conversationId !== activeConvId) {
-            console.log('✅ Showing chat notification!');
-            const conversation = conversations.find(c => c._id === data.conversationId);
-            const conversationName = conversation?.name || conversation?.lastMessagePreview || 'Chat';
-            
-            // Backend sends message data directly, not nested in 'message' object
-            const chatMessage = {
-              _id: data.messageId || data._id,
-              conversationId: data.conversationId,
-              senderEmployeeId: data.senderEmployeeId,
-              senderName: data.senderName || 'Unknown',
-              messageType: 'TEXT' as const,
-              content: data.content || '',
-              mentions: [],
-              reactions: [],
-              isEdited: false,
-              isDeleted: false,
-              createdAt: data.createdAt || new Date().toISOString(),
-            };
-            
-            showChatNotification(chatMessage, conversationName);
-            console.log('✅ Chat notification triggered!');
-          } else {
-            console.log('❌ Skipping notification - user is viewing this conversation');
+      es.addEventListener('new_message', (ev) => {
+        try {
+          const data = JSON.parse((ev as MessageEvent).data);
+          console.log('📨 New message SSE event:', data);
+          console.log('Current employee ID:', currentEmployeeId);
+          console.log('Sender employee ID:', data.senderEmployeeId);
+          console.log('Active conversation ID:', activeConvId);
+          console.log('Message conversation ID:', data.conversationId);
+          
+          loadConversations();
+          if (activeConvId && data.conversationId === activeConvId) {
+            loadActiveConversation(activeConvId);
           }
-        } else {
-          console.log('❌ Skipping notification - message is from current user');
+          
+          // Show chat notification for new messages from other users
+          if (data.senderEmployeeId !== currentEmployeeId) {
+            console.log('✅ Message is from another user, checking if should notify...');
+            // Don't show notification if user is currently viewing this conversation
+            if (data.conversationId !== activeConvId) {
+              console.log('✅ Showing chat notification!');
+              const conversation = conversations.find(c => c._id === data.conversationId);
+              const conversationName = conversation?.name || conversation?.lastMessagePreview || 'Chat';
+              
+              // Backend sends message data directly, not nested in 'message' object
+              const chatMessage = {
+                _id: data.messageId || data._id,
+                conversationId: data.conversationId,
+                senderEmployeeId: data.senderEmployeeId,
+                senderName: data.senderName || 'Unknown',
+                messageType: 'TEXT' as const,
+                content: data.content || '',
+                mentions: [],
+                reactions: [],
+                isEdited: false,
+                isDeleted: false,
+                createdAt: data.createdAt || new Date().toISOString(),
+              };
+              
+              showChatNotification(chatMessage, conversationName);
+              console.log('✅ Chat notification triggered!');
+            } else {
+              console.log('❌ Skipping notification - user is viewing this conversation');
+            }
+          } else {
+            console.log('❌ Skipping notification - message is from current user');
+          }
+        } catch (error) {
+          console.error('❌ Error processing new message event:', error);
         }
-      } catch (error) {
-        console.error('❌ Error processing new message event:', error);
-      }
-    });
+      });
 
     es.addEventListener('reaction_updated', (ev) => {
       try {
@@ -481,9 +491,14 @@ export function InternalChatWorkspace() {
         }
       } catch {}
     });
+    } catch (error) {
+      console.error('❌ Failed to create SSE connection:', error);
+    }
 
     return () => {
-      es.close();
+      if (es) {
+        es.close();
+      }
     };
   }, [activeConvId, loadConversations, loadActiveConversation]);
 

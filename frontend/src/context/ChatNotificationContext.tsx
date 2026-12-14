@@ -31,6 +31,7 @@ export function ChatNotificationProvider({ children }: { children: React.ReactNo
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const notificationTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const audioUnlockedRef = useRef(false);
 
   // Initialize audio
   useEffect(() => {
@@ -38,14 +39,35 @@ export function ChatNotificationProvider({ children }: { children: React.ReactNo
       audioRef.current = new Audio('/sounds/internal-chat-crystal-chime.mp3');
       audioRef.current.volume = 0.5; // 50% volume
       audioRef.current.preload = 'auto';
+      
+      // Try to unlock audio on first user interaction
+      const unlockAudio = () => {
+        if (audioRef.current && !audioUnlockedRef.current) {
+          audioRef.current.play().then(() => {
+            audioRef.current!.pause();
+            audioRef.current!.currentTime = 0;
+            audioUnlockedRef.current = true;
+          }).catch(() => {
+            // Audio still blocked, will try again on next interaction
+          });
+        }
+      };
+      
+      // Add event listeners for user interaction
+      document.addEventListener('click', unlockAudio, { once: true });
+      document.addEventListener('keydown', unlockAudio, { once: true });
+      document.addEventListener('touchstart', unlockAudio, { once: true });
+      
+      return () => {
+        document.removeEventListener('click', unlockAudio);
+        document.removeEventListener('keydown', unlockAudio);
+        document.removeEventListener('touchstart', unlockAudio);
+        if (audioRef.current) {
+          audioRef.current.pause();
+          audioRef.current = null;
+        }
+      };
     }
-
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-    };
   }, []);
 
   // Play chime sound
@@ -57,6 +79,19 @@ export function ChatNotificationProvider({ children }: { children: React.ReactNo
       audioRef.current.currentTime = 0;
       audioRef.current.play().catch((error) => {
         console.warn('Chat notification sound blocked:', error);
+        // Try to unlock audio on next user interaction
+        const unlockAudio = () => {
+          if (audioRef.current) {
+            audioRef.current.play().then(() => {
+              audioRef.current!.pause();
+              audioRef.current!.currentTime = 0;
+              audioUnlockedRef.current = true;
+            }).catch(() => {});
+          }
+        };
+        document.addEventListener('click', unlockAudio, { once: true });
+        document.addEventListener('keydown', unlockAudio, { once: true });
+        document.addEventListener('touchstart', unlockAudio, { once: true });
       });
     } catch (error) {
       console.warn('Chat notification sound error:', error);

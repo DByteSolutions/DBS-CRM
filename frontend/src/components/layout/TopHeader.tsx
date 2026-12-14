@@ -143,7 +143,11 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
 
     let es: EventSource | null = null;
     if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/chat')) {
-      es = new EventSource(getChatStreamUrl(), { withCredentials: true });
+      try {
+        es = new EventSource(getChatStreamUrl(), { withCredentials: true });
+        es.addEventListener('connected', () => console.log('✅ TopHeader SSE connected'));
+        es.onerror = (error) => console.warn('❌ TopHeader SSE error:', error);
+      
       es.addEventListener('new_message', (ev) => {
         loadUnread();
         
@@ -191,6 +195,9 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
           }
         } catch {}
       });
+      } catch (error) {
+        console.error('❌ Failed to create SSE connection:', error);
+      }
     }
 
     const handleReadSync = () => loadUnread();
@@ -199,7 +206,9 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
     return () => {
       active = false;
       clearInterval(timer);
-      es?.close();
+      if (es) {
+        es.close();
+      }
       window.removeEventListener('chat-unread-updated', handleReadSync);
     };
   }, [userId, showChatNotification, recentChats, user?.employee?.id]);
