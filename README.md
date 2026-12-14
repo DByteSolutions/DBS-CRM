@@ -14,7 +14,7 @@ A professional, scalable, secure, and production-oriented CRM Management System 
 - **Realtime (Planned):** Socket.IO for internal company communication
 - **Validation:** Zod
 - **Architecture:** Monorepo workspace with shared type definitions
-
+ 
 ---
 
 ## Design System & Theme Direction:-
