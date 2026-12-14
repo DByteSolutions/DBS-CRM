@@ -263,7 +263,14 @@ export function InternalChatWorkspace() {
 
     // Handle direct conversation selection from notification
     if (conversationId) {
-      setActiveConvId(conversationId);
+      // Verify the conversation exists and user has access before setting it active
+      const conversationExists = conversations.some(c => c._id === conversationId);
+      if (conversationExists) {
+        setActiveConvId(conversationId);
+      } else {
+        console.warn('Conversation not found or user does not have access:', conversationId);
+        // Don't set active conversation if it doesn't exist or user can't access it
+      }
       return;
     }
 
@@ -287,7 +294,7 @@ export function InternalChatWorkspace() {
         console.error('Shortcut chat open failed:', err);
       }
     })();
-  }, [searchParams, loadConversations]);
+  }, [searchParams, loadConversations, conversations]);
 
   useEffect(() => {
     if (activeConvId) {
