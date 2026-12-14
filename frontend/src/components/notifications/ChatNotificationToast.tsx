@@ -19,7 +19,8 @@ export function ChatNotificationToast() {
   // Handle click to open conversation
   const handleViewMessage = () => {
     dismissNotification();
-    router.push(`/chat/${message.conversationId}`);
+    // Navigate to chat page with conversation parameter
+    router.push(`/chat?conversation=${message.conversationId}`);
   };
 
   return (

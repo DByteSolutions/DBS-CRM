@@ -254,11 +254,18 @@ export function InternalChatWorkspace() {
     loadConversations();
   }, [loadConversations]);
 
-  // Handle URL shortcuts (?project=... | ?recipient=... | ?team=...)
+  // Handle URL shortcuts (?project=... | ?recipient=... | ?team=... | ?conversation=...)
   useEffect(() => {
     const projectId = searchParams.get('project');
     const recipientId = searchParams.get('recipient');
     const teamId = searchParams.get('team');
+    const conversationId = searchParams.get('conversation');
+
+    // Handle direct conversation selection from notification
+    if (conversationId) {
+      setActiveConvId(conversationId);
+      return;
+    }
 
     if (!projectId && !recipientId && !teamId) return;
 
