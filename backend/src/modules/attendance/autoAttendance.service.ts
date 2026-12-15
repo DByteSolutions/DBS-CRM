@@ -30,6 +30,7 @@ import {
   derivePrimaryClassification,
   computeWorkDurationMinutes,
   computeDurationBreakdown,
+  dayOfWeekFromDateStr,
 } from './attendance.service.js';
 import {
   evaluateNetworkGateForWorkMode,
@@ -415,7 +416,7 @@ async function attemptCanonicalCheckIn(params: {
     };
   }
 
-  const dayOfWeek = new Date(`${attendanceDate}T00:00:00+05:30`).getDay();
+  const dayOfWeek = dayOfWeekFromDateStr(attendanceDate);
   if (schedule.weeklyOffDays.includes(dayOfWeek)) {
     await AttendanceRecordModel.findOneAndUpdate(
       { employeeId: empObjId, attendanceDate },
@@ -1226,7 +1227,7 @@ export async function getPersonalAttendanceHistory(
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${month}-${String(d).padStart(2, '0')}`;
     if (dateStr > todayIST) continue;
-    const dow = new Date(`${dateStr}T00:00:00+05:30`).getDay();
+    const dow = dayOfWeekFromDateStr(dateStr);
     if (!weeklyOffDays.includes(dow) && !holidaySet.has(dateStr)) {
       summary.scheduledWorkingDays++;
     }
@@ -1246,7 +1247,7 @@ export async function getPersonalAttendanceHistory(
     if (rec) {
       calendarDays.push({ date: dateStr, status: derivePrimary(rec) });
     } else {
-      const dow = new Date(`${dateStr}T00:00:00+05:30`).getDay();
+      const dow = dayOfWeekFromDateStr(dateStr);
       if (holidaySet.has(dateStr)) {
         calendarDays.push({ date: dateStr, status: 'Holiday' });
       } else if (weeklyOffDays.includes(dow)) {

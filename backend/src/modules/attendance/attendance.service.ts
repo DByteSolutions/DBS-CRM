@@ -40,6 +40,12 @@ export function currentIstMonthStr(): string {
   return todayIstStr().slice(0, 7);
 }
 
+/** Returns 0 (Sun)–6 (Sat) for a YYYY-MM-DD date string, independent of server TZ. */
+export function dayOfWeekFromDateStr(dateStr: string): number {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
 function parseHHMM(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;
@@ -409,7 +415,7 @@ export async function getCalendarAttendanceSummary(
       days.push({ date, status: 'Holiday' });
       continue;
     }
-    const dayOfWeek = new Date(`${date}T00:00:00+05:30`).getDay();
+    const dayOfWeek = dayOfWeekFromDateStr(date);
     if (weeklyOffDays.includes(dayOfWeek)) {
       days.push({ date, status: 'Weekly Off' });
     }
@@ -462,7 +468,7 @@ export async function getDailyAttendance(
     recordByEmp.set(r.employeeId.toString(), r);
   }
 
-  const dayOfWeek = new Date(`${attendanceDate}T00:00:00+05:30`).getDay();
+  const dayOfWeek = dayOfWeekFromDateStr(attendanceDate);
 
   // Compute exclusive KPIs across the authorized roster for the selected date
   const summary = {

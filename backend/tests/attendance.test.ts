@@ -4,6 +4,7 @@ import app from '../src/app.js';
 import {
   computeDurationBreakdown,
   computeWorkDurationMinutes,
+  dayOfWeekFromDateStr,
   derivePrimaryClassification,
   isCheckInLate,
   resolveStatusOverride,
@@ -159,5 +160,13 @@ describe('Employee Attendance — Security, Calculations & Validation Tests', ()
       unpaidBreakMinutes: null,
       netWorkMinutes: null,
     });
+  });
+
+  it('9. dayOfWeekFromDateStr returns calendar day-of-week regardless of process timezone', () => {
+    // December 2026: Sun=6, Mon=7, Tue=15, Sat=26
+    expect(dayOfWeekFromDateStr('2026-12-06')).toBe(0); // Sunday
+    expect(dayOfWeekFromDateStr('2026-12-07')).toBe(1); // Monday
+    expect(dayOfWeekFromDateStr('2026-12-15')).toBe(2); // Tuesday
+    expect(dayOfWeekFromDateStr('2026-12-26')).toBe(6); // Saturday
   });
 });
