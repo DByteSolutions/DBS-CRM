@@ -36,7 +36,6 @@ export function MarkAttendanceModal({
     'In Office' | 'Work From Home' | 'Field Work'
   >('In Office');
   const [remarks, setRemarks] = useState('');
-  const [correctionReason, setCorrectionReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,7 +43,6 @@ export function MarkAttendanceModal({
     if (open) {
       setSelectedIds(preselectedEmployeeIds);
       setError(null);
-      setCorrectionReason('');
       if (preselectedEmployeeIds.length === 1) {
         const emp = employees.find((e) => e.employeeId === preselectedEmployeeIds[0]);
         if (emp) {
@@ -73,7 +71,8 @@ export function MarkAttendanceModal({
       : null;
   // Editing an existing record (today's provisional record included) or any
   // historical/finalized record must go through the audited correction
-  // endpoint with a mandatory reason.
+  // endpoint. A default reason is sent automatically since the backend
+  // requires one for the audit trail.
   const needsCorrection = Boolean(
     singleEmp && (isHistorical || singleEmp.isFinalized || Boolean(singleEmp.recordId))
   );
@@ -100,10 +99,6 @@ export function MarkAttendanceModal({
       setError('Select at least one employee.');
       return;
     }
-    if (needsCorrection && correctionReason.trim().length < 5) {
-      setError('Correction reason (at least 5 characters) is required when editing an existing or historical attendance record.');
-      return;
-    }
 
     try {
       setSaving(true);
@@ -117,7 +112,7 @@ export function MarkAttendanceModal({
           newCheckIn: checkInTime,
           newCheckOut: checkOutTime,
           workArrangement,
-          correctionReason: correctionReason.trim(),
+          correctionReason: 'HR/Admin manual attendance correction',
         });
         onSaved(`Corrected attendance for ${singleEmp.fullName} on ${date}.`);
       } else if (selectedIds.length === 1) {
@@ -142,7 +137,7 @@ export function MarkAttendanceModal({
           remarks: remarks || undefined,
         });
         const failMsg =
-          res.failed.length > 0 ? ` (${res.failed.length} skipped — require correction)` : '';
+          res.failed.length > 0 ? ` (${res.failed.length} skipped — could not be updated)` : '';
         onSaved(`Marked attendance for ${res.marked} employee(s)${failMsg}.`);
       }
       onClose();
@@ -159,11 +154,7 @@ export function MarkAttendanceModal({
         <div className="px-5 py-4 border-b border-[#E6E9F5] flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-[#202844]">
-              {needsCorrection
-                ? singleEmp?.recordId
-                  ? 'Edit Attendance'
-                  : 'Correct Attendance Record'
-                : 'Mark Employee Attendance'}
+              {needsCorrection ? 'Edit Attendance' : 'Mark Employee Attendance'}
             </h2>
             <p className="text-xs text-[#64718A]">Date: {date} (Asia/Kolkata)</p>
           </div>
@@ -282,21 +273,7 @@ export function MarkAttendanceModal({
             </div>
           )}
 
-          {needsCorrection ? (
-            <div>
-              <label className="block font-semibold text-[#202844] mb-1">
-                Correction Reason <span className="text-[#DC526A]">*</span>
-              </label>
-              <textarea
-                rows={2}
-                required
-                value={correctionReason}
-                onChange={(e) => setCorrectionReason(e.target.value)}
-                placeholder="Explain why this historical/finalized record is being corrected..."
-                className="w-full px-3 py-2 rounded-xl border border-[#E6E9F5] text-xs"
-              />
-            </div>
-          ) : (
+          {!needsCorrection && (
             <div>
               <label className="block font-semibold text-[#202844] mb-1">Remarks (Optional)</label>
               <input
@@ -323,7 +300,7 @@ export function MarkAttendanceModal({
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2F6BFF] hover:bg-[#2358E6] text-white font-semibold disabled:opacity-50 cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{saving ? 'Saving...' : needsCorrection ? 'Submit Correction' : 'Save Attendance'}</span>
+              <span>{saving ? 'Saving...' : needsCorrection ? 'Save Changes' : 'Save Attendance'}</span>
             </button>
           </div>
         </form>

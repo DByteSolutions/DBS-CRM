@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Calendar, History, Loader2 } from 'lucide-react';
+import { Calendar, Loader2 } from 'lucide-react';
 import {
   EmployeeAttendanceHistoryResponse,
   fetchEmployeeAttendanceHistory,
@@ -121,7 +121,7 @@ export function HRProfileAttendanceTab({ employeeId }: HRProfileAttendanceTabPro
 
   if (!data) return null;
 
-  const { summary, history, corrections, employee } = data;
+  const { summary, history, employee } = data;
 
   return (
     <div className="space-y-4">
@@ -218,7 +218,7 @@ export function HRProfileAttendanceTab({ employeeId }: HRProfileAttendanceTabPro
                         {r.statusOverride && (
                           <span
                             className="ml-1 px-1.5 py-0.5 rounded bg-[#EAF0FF] text-[#4655F5] text-[9px] font-bold uppercase"
-                            title="Status set by authorized HR/Admin correction"
+                            title="Status manually set by HR/Admin"
                           >
                             HR
                           </span>
@@ -237,11 +237,6 @@ export function HRProfileAttendanceTab({ employeeId }: HRProfileAttendanceTabPro
                       </td>
                       <td className="py-2.5 px-4 text-[#64718A] truncate max-w-[220px]">
                         {r.remarks || '—'}
-                        {r.correctionCount > 0 && (
-                          <span className="ml-1 text-[10px] text-[#4655F5] font-semibold">
-                            ({r.correctionCount} correction{r.correctionCount > 1 ? 's' : ''})
-                          </span>
-                        )}
                       </td>
                     </tr>
                   );
@@ -252,51 +247,6 @@ export function HRProfileAttendanceTab({ employeeId }: HRProfileAttendanceTabPro
         </div>
       </div>
 
-      {/* Correction history */}
-      {corrections.length > 0 && (
-        <div className="crm-glass-card rounded-2xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#E6E9F5] flex items-center gap-2">
-            <History className="w-4 h-4 text-[#4655F5]" />
-            <h4 className="text-sm font-bold text-[#202844]">
-              Correction History ({corrections.length})
-            </h4>
-          </div>
-          <div className="divide-y divide-[#EEF1FA] text-xs">
-            {corrections.map((c) => (
-              <div key={c.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <div className="font-semibold text-[#202844]">
-                    {formatDate(c.attendanceDate)}:{' '}
-                    <span className="text-[#DC526A] line-through">{c.previousStatus}</span>
-                    {' → '}
-                    <span className="text-[#0CA58A]">{c.newStatus}</span>
-                    {(c.previousCheckIn !== c.newCheckIn || c.previousCheckOut !== c.newCheckOut) && (
-                      <span className="ml-2 text-[11px] text-[#64718A] font-normal">
-                        {formatTime12(c.previousCheckIn)}/{formatTime12(c.previousCheckOut)} →{' '}
-                        {formatTime12(c.newCheckIn)}/{formatTime12(c.newCheckOut)}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-[#64718A] mt-0.5 italic">
-                    Reason: "{c.correctionReason}"
-                  </p>
-                </div>
-                <div className="text-[10px] text-[#7C879B] sm:text-right shrink-0">
-                  By {c.correctedByName} ·{' '}
-                  {new Date(c.createdAt).toLocaleString('en-IN', {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    timeZone: 'Asia/Kolkata',
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

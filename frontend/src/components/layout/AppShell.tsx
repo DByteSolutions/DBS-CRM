@@ -31,7 +31,8 @@ export function AppShell({ children }: AppShellProps) {
         <div
           className={cn(
             'flex-1 flex flex-col transition-all duration-300 ease-in-out min-w-0',
-            isCollapsed ? 'lg:pl-[96px]' : 'lg:pl-[282px]'
+            isCollapsed ? 'lg:pl-[96px]' : 'lg:pl-[282px]',
+            'pl-0' // No padding on mobile
           )}
         >
           {/* Floating Top Header */}
@@ -43,7 +44,7 @@ export function AppShell({ children }: AppShellProps) {
           </main>
         </div>
       </div>
-      
+
       {/* Notification Toasts - appear on all pages */}
       <NotificationToast />
       <ChatNotificationToast />

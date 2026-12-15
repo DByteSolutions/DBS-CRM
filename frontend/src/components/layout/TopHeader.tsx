@@ -38,6 +38,7 @@ import { fetchGlobalSearch, GlobalSearchResultItem } from '@/lib/dashboardApi';
 import { MAIN_NAV_ITEMS, filterNavByRole } from '@/lib/navigation';
 import { useDismissable } from '@/hooks/useDismissable';
 import { HeaderAttendanceTimer } from '@/components/attendance/HeaderAttendanceTimer';
+import { cn } from '@/lib/utils';
 
 interface TopHeaderProps {
   onOpenMobile: () => void;
@@ -57,6 +58,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchMobileExpanded, setSearchMobileExpanded] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchResults, setSearchResults] = useState<GlobalSearchResultItem[]>([]);
   const [activeSearchIdx, setActiveSearchIdx] = useState(0);
@@ -264,7 +266,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onOpenMobile}
-            className="lg:hidden p-2 rounded-xl text-[#64718A] hover:text-[#202844] hover:bg-[#EAF0FF] transition-colors"
+            className="lg:hidden p-2.5 rounded-xl text-[#64718A] hover:text-[#202844] hover:bg-[#EAF0FF] transition-colors min-h-[44px] min-w-[44px]"
             aria-label="Open mobile navigation"
           >
             <Menu className="w-5 h-5" />
@@ -293,8 +295,29 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
         </div>
 
         {/* Center: Global Search Bar */}
-        <div className="hidden md:flex items-center flex-1 max-w-md mx-2">
-          <div ref={searchContainerRef} className="relative w-full">
+        <div className="flex items-center flex-1 max-w-md mx-2">
+          {/* Mobile Search Toggle Button */}
+          <button
+            onClick={() => {
+              setSearchMobileExpanded(!searchMobileExpanded);
+              if (!searchMobileExpanded) {
+                setTimeout(() => searchInputRef.current?.focus(), 100);
+              }
+            }}
+            className="md:hidden p-2.5 rounded-xl text-[#64718A] hover:text-[#202844] hover:bg-[#EAF0FF] transition-colors min-h-[44px] min-w-[44px]"
+            aria-label="Toggle search"
+          >
+            <Search className="w-5 h-5" />
+          </button>
+
+          {/* Search Input - Desktop always visible, Mobile expandable */}
+          <div
+            ref={searchContainerRef}
+            className={cn(
+              'relative w-full transition-all duration-300',
+              !searchMobileExpanded && 'hidden md:block'
+            )}
+          >
             <Search className="w-4 h-4 text-[#7C879B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
@@ -351,6 +374,20 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
                 ⌘K
               </span>
             )}
+
+            {/* Mobile Close Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setSearchMobileExpanded(false);
+                setSearchQuery('');
+                setSearchResults([]);
+              }}
+              className="md:hidden p-1 rounded-md text-[#7C879B] hover:text-[#202844] absolute right-2 top-1/2 -translate-y-1/2"
+              aria-label="Close search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
 
             {searchOpen && (
               <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl shadow-xl border border-[#E6E9F5] py-2 z-50 max-h-96 overflow-y-auto custom-scrollbar">

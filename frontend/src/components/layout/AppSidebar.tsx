@@ -64,10 +64,10 @@ export function AppSidebar({
           // Desktop floating geometry
           'lg:top-3.5 lg:bottom-3.5 lg:left-3.5 lg:rounded-[22px]',
           isCollapsed ? 'lg:w-[72px]' : 'lg:w-[258px]',
-          // Mobile slide-out drawer
+          // Mobile slide-out drawer - full height on mobile
           'inset-y-0 left-0',
           isMobileOpen
-            ? 'translate-x-0 w-72 rounded-r-2xl'
+            ? 'translate-x-0 w-80 max-w-[85vw] rounded-r-2xl'
             : '-translate-x-full lg:translate-x-0'
         )}
       >

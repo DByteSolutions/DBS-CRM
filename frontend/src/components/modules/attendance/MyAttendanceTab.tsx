@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Clock, Calendar, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Clock, Calendar, CheckCircle2 } from 'lucide-react';
 import { MyAttendanceResponse, fetchMyAttendance } from '@/lib/attendanceApi';
 
 export function MyAttendanceTab() {
@@ -161,27 +161,6 @@ export function MyAttendanceTab() {
         )}
       </div>
 
-      {data.corrections.length > 0 && (
-        <div className="crm-glass-card rounded-2xl p-4 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#202844]">
-            <AlertCircle className="w-4 h-4 text-[#4655F5]" />
-            <span>My Recent Attendance Corrections</span>
-          </div>
-          <div className="space-y-1.5 text-xs">
-            {data.corrections.map((c) => (
-              <div
-                key={c.id}
-                className="flex items-center justify-between py-1.5 border-b border-[#F1F3FA] last:border-b-0"
-              >
-                <span>
-                  <strong>{c.attendanceDate}</strong>: {c.previousStatus} → {c.newStatus}
-                </span>
-                <span className="text-[#64718A]">{c.correctionReason}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
