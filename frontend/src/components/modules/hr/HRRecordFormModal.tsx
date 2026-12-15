@@ -9,7 +9,6 @@ import {
   EmploymentType,
 } from '@/types/hr';
 import { useHR } from '@/context/HRContext';
-import { useTeam } from '@/context/TeamContext';
 import { formatINR } from '@/lib/currency';
 import { getNowInIST, formatDateToYMD } from '@/lib/reportDateUtils';
 import { fetchEmployeeDirectory, EmployeeDirectoryRecord } from '@/lib/accountsApi';
@@ -30,41 +29,26 @@ export const HRRecordFormModal: React.FC<HRRecordFormModalProps> = ({
   onSaved,
 }) => {
   const { createHRRecord, updateHRRecord, hrRecords } = useHR();
-  const { employees: teamEmployees } = useTeam();
   const [directoryEmployees, setDirectoryEmployees] = useState<EmployeeDirectoryRecord[]>([]);
 
   useEffect(() => {
     if (!isOpen) return;
-    fetchEmployeeDirectory({ limit: 100 })
+    fetchEmployeeDirectory({ limit: 100, employmentStatus: 'Active' })
       .then((res) => setDirectoryEmployees(res.items || []))
-      .catch(() => {});
+      .catch(() => setDirectoryEmployees([]));
   }, [isOpen]);
 
   const employees = useMemo(() => {
-    const byId = new Map<
-      string,
-      { id: string; fullName: string; employeeCode: string; designation: string; department: string }
-    >();
-    teamEmployees.forEach((e) =>
-      byId.set(e.id, {
+    return directoryEmployees
+      .filter((e) => e.employmentStatus === 'Active')
+      .map((e) => ({
         id: e.id,
         fullName: e.fullName,
         employeeCode: e.employeeCode,
         designation: e.designation,
         department: e.department,
-      })
-    );
-    directoryEmployees.forEach((e) =>
-      byId.set(e.id, {
-        id: e.id,
-        fullName: e.fullName,
-        employeeCode: e.employeeCode,
-        designation: e.designation,
-        department: e.department,
-      })
-    );
-    return Array.from(byId.values());
-  }, [teamEmployees, directoryEmployees]);
+      }));
+  }, [directoryEmployees]);
 
   const isEditing = Boolean(recordToEdit);
 
