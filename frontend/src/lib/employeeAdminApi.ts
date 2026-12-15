@@ -283,3 +283,13 @@ export async function reactivateEmployeeAccountAdmin(
     body: payload ?? {},
   });
 }
+
+export async function deleteEmployeePermanentlyAdmin(employeeId: string): Promise<{
+  employeeId: string;
+  fullName: string;
+  deleted: boolean;
+}> {
+  return apiRequest(`/employees/${employeeId}`, {
+    method: 'DELETE',
+  });
+}

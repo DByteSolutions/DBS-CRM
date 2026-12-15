@@ -190,13 +190,7 @@ export interface IEmployee {
   fullName: string;
   workEmail: string;
   workPhone?: string;
-  department:
-    | 'Development'
-    | 'Sales & Business Development'
-    | 'Design'
-    | 'Project Operations'
-    | 'Human Resources'
-    | 'Finance';
+  department: string;
   designation: string;
   employmentStatus: 'Active' | 'Probation' | 'Notice Period' | 'Inactive' | 'Exited';
   reportingManagerId?: Types.ObjectId | null;
@@ -242,14 +236,8 @@ const EmployeeSchema = new Schema<IEmployee>(
     department: {
       type: String,
       required: true,
-      enum: [
-        'Development',
-        'Sales & Business Development',
-        'Design',
-        'Project Operations',
-        'Human Resources',
-        'Finance',
-      ],
+      trim: true,
+      maxlength: 120,
     },
     designation: { type: String, required: true, trim: true, maxlength: 120 },
     employmentStatus: {

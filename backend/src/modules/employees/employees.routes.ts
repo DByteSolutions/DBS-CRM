@@ -13,6 +13,7 @@ import {
   createEmployeeController,
   deactivateEmployeeController,
   deleteEmployeeAvatarController,
+  deleteEmployeePermanentlyController,
   getEmployeeAdminProfileController,
   getEmployeeAvatarController,
   getEmployeeByIdController,
@@ -239,4 +240,15 @@ employeesRouter.post(
     params: objectIdParamSchema,
   }),
   resendActivationEmailController
+);
+
+employeesRouter.delete(
+  '/:id',
+  csrfGuard,
+  requireModuleAccess('super_admin', 'manage'),
+  requireSensitivePermission('admin:manage_roles'),
+  validateRequest({
+    params: objectIdParamSchema,
+  }),
+  deleteEmployeePermanentlyController
 );

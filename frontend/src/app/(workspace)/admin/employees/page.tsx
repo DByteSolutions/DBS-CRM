@@ -2,6 +2,7 @@
 
 import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -31,7 +32,9 @@ import {
   KeyRound,
   Power,
   DollarSign,
+  Trash2,
 } from 'lucide-react';
+import { deleteEmployeePermanentlyAdmin } from '@/lib/employeeAdminApi';
 import { useRolePreview } from '@/context/RolePreviewContext';
 import { useHR } from '@/context/HRContext';
 import { deriveHRKpis } from '@/lib/hrSelectors';
@@ -138,6 +141,14 @@ export default function AdminEmployeesPage() {
   // Floating popovers (all wired with useDismissable)
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [openRowActionId, setOpenRowActionId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    fullName: string;
+    workEmail?: string;
+    employeeCode?: string;
+  } | null>(null);
+  const [isDeletingEmployee, setIsDeletingEmployee] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [showBulkTeamMenu, setShowBulkTeamMenu] = useState(false);
   const [showBulkStatusMenu, setShowBulkStatusMenu] = useState(false);
   const [showBulkMoreMenu, setShowBulkMoreMenu] = useState(false);
@@ -1027,6 +1038,23 @@ export default function AdminEmployeesPage() {
                                           ? 'Deactivate / Reactivate'
                                           : 'Deactivate'}
                                       </Link>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenRowActionId(null);
+                                          setDeleteError(null);
+                                          setDeleteTarget({
+                                            id: emp.id,
+                                            fullName: emp.fullName,
+                                            workEmail: emp.workEmail,
+                                            employeeCode: emp.employeeCode,
+                                          });
+                                        }}
+                                        className="flex items-center gap-2 px-3.5 py-2 hover:bg-[#FEE2E2] text-[#DC2626] font-medium w-full text-left cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5 text-[#DC2626]" />
+                                        Delete Employee
+                                      </button>
                                       <div className="my-1 border-t border-[#F1F3FA]" />
                                       {emp.hrStatus !== 'Enrolled' && (
                                         <button
@@ -1298,6 +1326,96 @@ export default function AdminEmployeesPage() {
           setPreselectedEmpId(undefined);
         }}
       />
+
+      {/* Permanent Delete Employee Confirmation Modal */}
+      {deleteTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[200] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-employee-modal-title"
+          >
+            <div
+              className="fixed inset-0 bg-slate-950/45 backdrop-blur-sm"
+              onClick={() => {
+                if (!isDeletingEmployee) setDeleteTarget(null);
+              }}
+            />
+            <div className="relative z-10 w-full max-w-md rounded-2xl bg-white shadow-2xl border border-[#DCE3FA] p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3
+                    id="delete-employee-modal-title"
+                    className="text-base font-bold text-[#202844]"
+                  >
+                    Permanently Delete Employee
+                  </h3>
+                  <p className="text-xs text-[#64718A] mt-0.5">
+                    {deleteTarget.fullName}
+                    {deleteTarget.employeeCode ? ` (${deleteTarget.employeeCode})` : ''}
+                    {deleteTarget.workEmail ? ` · ${deleteTarget.workEmail}` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-xs text-[#4B5565] leading-relaxed bg-red-50/70 border border-red-200 rounded-xl p-3">
+                This action is <strong>irreversible</strong>. It will permanently delete this
+                employee&apos;s profile, CRM login account, sessions, permissions, HR &amp;
+                confidential records, documents, attendance, leave requests, payroll entries, and
+                personal workspace data.
+              </p>
+
+              {deleteError && (
+                <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+                  {deleteError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={isDeletingEmployee}
+                  onClick={() => setDeleteTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-[#DCE3FA] bg-white text-xs font-semibold text-[#202844] hover:bg-[#F7F8FF] disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingEmployee}
+                  onClick={async () => {
+                    setIsDeletingEmployee(true);
+                    setDeleteError(null);
+                    try {
+                      await deleteEmployeePermanentlyAdmin(deleteTarget.id);
+                      const deletedName = deleteTarget.fullName;
+                      setDeleteTarget(null);
+                      setActionBanner(
+                        `Employee "${deletedName}" and all associated CRM data were permanently deleted.`
+                      );
+                      loadDirectory();
+                    } catch (err: any) {
+                      setDeleteError(
+                        err?.message || 'Failed to permanently delete employee.'
+                      );
+                    } finally {
+                      setIsDeletingEmployee(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-red-600 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                >
+                  {isDeletingEmployee ? 'Deleting...' : 'Delete Permanently'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
       </div>
     </PageContainer>
   );

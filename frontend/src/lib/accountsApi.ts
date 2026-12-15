@@ -179,13 +179,7 @@ export interface CreateCanonicalEmployeeInput {
   workEmail: string;
   workPhone?: string;
   designation: string;
-  department:
-    | 'Development'
-    | 'Sales & Business Development'
-    | 'Design'
-    | 'Project Operations'
-    | 'Human Resources'
-    | 'Finance';
+  department: string;
   teamId?: string | null;
   reportingManagerId?: string | null;
   location: string;

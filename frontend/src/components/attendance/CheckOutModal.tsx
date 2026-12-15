@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { LogOut, X, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -38,9 +39,9 @@ export function CheckOutModal({
     return () => window.removeEventListener('keydown', handler);
   }, [isOpen, isBusy, onCancel]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[200] flex items-center justify-center p-4"
       role="dialog"
@@ -49,12 +50,12 @@ export function CheckOutModal({
     >
       {/* Overlay */}
       <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+        className="fixed inset-0 bg-slate-950/45 backdrop-blur-sm"
         onClick={() => { if (!isBusy) onCancel(); }}
       />
 
       {/* Dialog surface */}
-      <div className="relative w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 p-6 flex flex-col items-center gap-4 animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative z-10 w-full max-w-[400px] rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 p-6 flex flex-col items-center gap-4 animate-in fade-in zoom-in-95 duration-200">
         {/* Close button */}
         <button
           type="button"
@@ -127,14 +128,15 @@ export function CheckOutModal({
                 Processing…
               </span>
             ) : (
-              <span className="flex items-center justify-center gap-1.5">
-                <LogOut className="w-4 h-4" />
+              <span className="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                <LogOut className="w-4 h-4 shrink-0" />
                 Confirm Check Out
               </span>
             )}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

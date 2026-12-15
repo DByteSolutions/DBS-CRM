@@ -20,7 +20,7 @@ export const EMPLOYEE_DEPARTMENTS = [
   'Finance',
 ] as const;
 
-export type EmployeeDepartment = (typeof EMPLOYEE_DEPARTMENTS)[number];
+export type EmployeeDepartment = string;
 
 const CreateOperatorEmployeeSchema = z.object({
   fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(120),
@@ -30,7 +30,7 @@ const CreateOperatorEmployeeSchema = z.object({
     .toLowerCase()
     .email('A valid work email is required')
     .max(254),
-  department: z.enum(EMPLOYEE_DEPARTMENTS),
+  department: z.string().trim().min(2, 'Department is required').max(120),
   designation: z.string().trim().min(2, 'Designation is required').max(120),
   location: z.string().trim().min(2, 'Location is required').max(120),
   joinDate: z

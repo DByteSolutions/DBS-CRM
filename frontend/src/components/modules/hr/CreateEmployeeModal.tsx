@@ -93,6 +93,9 @@ export function CreateEmployeeModal({
   const [createAccount, setCreateAccount] = useState(true);
 
   // Catalogs & Status
+  const [departmentsList, setDepartmentsList] = useState<string[]>(DEPARTMENTS);
+  const [addingDepartment, setAddingDepartment] = useState(false);
+  const [newDepartment, setNewDepartment] = useState('');
   const [designationsList, setDesignationsList] = useState<string[]>(DESIGNATIONS);
   const [addingDesignation, setAddingDesignation] = useState(false);
   const [newDesignation, setNewDesignation] = useState('');
@@ -122,6 +125,8 @@ export function CreateEmployeeModal({
     setCreateAccount(true);
     setAddingDesignation(false);
     setNewDesignation('');
+    setAddingDepartment(false);
+    setNewDepartment('');
     setAddingLocation(false);
     setNewLocation('');
     setError(null);
@@ -132,7 +137,14 @@ export function CreateEmployeeModal({
       fetchEmployeeDirectory({ limit: 100 }).catch(() => ({ items: [] })),
     ]).then(([teamRes, empRes]) => {
       setTeams(teamRes.items);
-      setManagers(empRes.items || []);
+      const emps = empRes.items || [];
+      setManagers(emps);
+      const extraDepts = emps
+        .map((e) => e.department?.trim())
+        .filter((d): d is string => Boolean(d));
+      if (extraDepts.length > 0) {
+        setDepartmentsList((prev) => Array.from(new Set([...prev, ...extraDepts])));
+      }
     });
   }, [open]);
 
@@ -484,20 +496,80 @@ export function CreateEmployeeModal({
                     <h4 className="text-xs font-bold text-slate-900">Organization Details</h4>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Department *
-                        </label>
-                        <select
-                          value={department}
-                          onChange={(e) => setDepartment(e.target.value as any)}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs outline-none focus:border-blue-500"
-                        >
-                          {DEPARTMENTS.map((d) => (
-                            <option key={d} value={d}>
-                              {d}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-xs font-semibold text-slate-700">
+                            Department *
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAddingDepartment((p) => !p);
+                              setNewDepartment('');
+                            }}
+                            className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                          >
+                            {addingDepartment ? 'Cancel' : '+ Add New'}
+                          </button>
+                        </div>
+                        {addingDepartment ? (
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              value={newDepartment}
+                              onChange={(e) => setNewDepartment(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  const trimmed = newDepartment.trim();
+                                  if (trimmed.length < 2) return;
+                                  if (!departmentsList.includes(trimmed)) {
+                                    setDepartmentsList((prev) => [...prev, trimmed]);
+                                  }
+                                  setDepartment(trimmed);
+                                  setAddingDepartment(false);
+                                  setNewDepartment('');
+                                }
+                              }}
+                              placeholder="Enter new department"
+                              className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-xs outline-none focus:border-blue-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const trimmed = newDepartment.trim();
+                                if (trimmed.length < 2) return;
+                                if (!departmentsList.includes(trimmed)) {
+                                  setDepartmentsList((prev) => [...prev, trimmed]);
+                                }
+                                setDepartment(trimmed);
+                                setAddingDepartment(false);
+                                setNewDepartment('');
+                              }}
+                              className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              Add
+                            </button>
+                          </div>
+                        ) : (
+                          <select
+                            value={department}
+                            onChange={(e) => {
+                              if (e.target.value === '__add_new__') {
+                                setAddingDepartment(true);
+                                return;
+                              }
+                              setDepartment(e.target.value);
+                            }}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs outline-none focus:border-blue-500"
+                          >
+                            {departmentsList.map((d) => (
+                              <option key={d} value={d}>
+                                {d}
+                              </option>
+                            ))}
+                            <option value="__add_new__">+ Add new department...</option>
+                          </select>
+                        )}
                       </div>
 
                       <div>

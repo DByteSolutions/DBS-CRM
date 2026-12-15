@@ -46,6 +46,7 @@ import {
   updateEmployeePermissions,
   uploadEmployeeAvatar,
 } from './employeeAdmin.service.js';
+import { deleteEmployeePermanentlyAdmin } from './employeeDeletion.service.js';
 
 export const createEmployeeController = asyncHandler(
   async (req: Request, res: Response) => {
@@ -250,5 +251,16 @@ export const resendActivationEmailController = asyncHandler(
       ipAddress: req.ip,
     });
     sendSuccess(req, res, result, { message: 'Activation email resent successfully.' });
+  }
+);
+
+export const deleteEmployeePermanentlyController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const actor = getTrustedActor(req);
+    const result = await deleteEmployeePermanentlyAdmin(req.params.id, actor, {
+      requestId: req.requestId,
+      ipAddress: req.ip,
+    });
+    sendSuccess(req, res, result, { message: 'Employee and associated CRM data permanently deleted.' });
   }
 );
