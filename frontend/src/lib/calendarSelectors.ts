@@ -150,12 +150,14 @@ export interface CalendarDayCell {
   isCurrentMonth: boolean;
   isToday: boolean;
   isWeekend: boolean;
+  isWeeklyOff: boolean;
 }
 
 /**
  * Builds standard 35 or 42 day month grid (Sunday to Saturday).
+ * weeklyOffDays: array of day indexes (0=Sun, 1=Mon, ..., 6=Sat) that are non-working
  */
-export function buildMonthGrid(year: number, monthIndex: number): CalendarDayCell[] {
+export function buildMonthGrid(year: number, monthIndex: number, weeklyOffDays: number[] = [0]): CalendarDayCell[] {
   const cells: CalendarDayCell[] = [];
 
   // First day of month
@@ -180,6 +182,7 @@ export function buildMonthGrid(year: number, monthIndex: number): CalendarDayCel
       isCurrentMonth: false,
       isToday: dateStr === CANONICAL_TODAY_STR,
       isWeekend: false,
+      isWeeklyOff: false,
     });
   }
 
@@ -193,6 +196,7 @@ export function buildMonthGrid(year: number, monthIndex: number): CalendarDayCel
       isCurrentMonth: true,
       isToday: dateStr === CANONICAL_TODAY_STR,
       isWeekend: dayOfWeek === 0 || dayOfWeek === 6,
+      isWeeklyOff: weeklyOffDays.includes(dayOfWeek),
     });
   }
 
@@ -209,6 +213,7 @@ export function buildMonthGrid(year: number, monthIndex: number): CalendarDayCel
         isCurrentMonth: false,
         isToday: dateStr === CANONICAL_TODAY_STR,
         isWeekend: false,
+        isWeeklyOff: false,
       });
     }
   }

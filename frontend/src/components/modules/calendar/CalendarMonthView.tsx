@@ -23,6 +23,7 @@ interface CalendarMonthViewProps {
   items: UnifiedCalendarItem[];
   onItemClick: (item: UnifiedCalendarItem) => void;
   onQuickScheduleDate: (dateStr: string) => void;
+  weeklyOffDays?: number[]; // day indexes (0=Sun, 1=Mon, ..., 6=Sat)
 }
 
 export function CalendarMonthView({
@@ -33,10 +34,11 @@ export function CalendarMonthView({
   items,
   onItemClick,
   onQuickScheduleDate,
+  weeklyOffDays = [0],
 }: CalendarMonthViewProps) {
   const [modalDateEvents, setModalDateEvents] = useState<{ date: string; events: UnifiedCalendarItem[] } | null>(null);
 
-  const gridCells = buildMonthGrid(year, monthIndex);
+  const gridCells = buildMonthGrid(year, monthIndex, weeklyOffDays);
   const weekDayHeaders = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   // Map items by date for efficient cell lookup
@@ -108,6 +110,8 @@ export function CalendarMonthView({
               className={`min-h-[110px] sm:min-h-[130px] p-1.5 sm:p-2 transition-all flex flex-col justify-between group cursor-pointer relative ${
                 !cell.isCurrentMonth
                   ? 'bg-slate-50/40 text-slate-400'
+                  : cell.isWeeklyOff
+                  ? 'bg-slate-100 text-slate-500'
                   : 'bg-white text-slate-800'
               } ${
                 isSelected
