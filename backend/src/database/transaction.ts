@@ -5,6 +5,7 @@ import {
   getDatabaseConnection,
   getDatabaseStatus,
   isDatabaseReady,
+  refreshDatabaseTopology,
 } from './connection.js';
 import {
   DatabaseTransactionsUnavailableError,
@@ -29,7 +30,11 @@ export async function withDatabaseTransaction<T>(
   operation: (session: ClientSession) => Promise<T>,
   options: DatabaseTransactionOptions = {}
 ): Promise<T> {
-  const status = getDatabaseStatus();
+  let status = getDatabaseStatus();
+  if ((!isDatabaseReady() || !status.transactionsSupported) && status.readyState === 1) {
+    await refreshDatabaseTopology().catch(() => {});
+    status = getDatabaseStatus();
+  }
   if (!isDatabaseReady() || !status.transactionsSupported) {
     logger.error(
       {

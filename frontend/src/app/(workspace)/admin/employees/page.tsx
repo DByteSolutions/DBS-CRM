@@ -35,6 +35,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { deleteEmployeePermanentlyAdmin } from '@/lib/employeeAdminApi';
+import { getMergedCatalog } from '@/lib/employeeCatalogs';
 import { useRolePreview } from '@/context/RolePreviewContext';
 import { useHR } from '@/context/HRContext';
 import { deriveHRKpis } from '@/lib/hrSelectors';
@@ -597,7 +598,7 @@ export default function AdminEmployeesPage() {
                   className="px-2.5 py-1.5 rounded-xl bg-white border border-[#E6E9F5] text-xs font-medium text-[#202844] focus:outline-none"
                 >
                   <option value="">Department: All</option>
-                  {DEPARTMENTS.map((d) => (
+                  {getMergedCatalog('departments', directoryItems.map((e) => e.department)).map((d) => (
                     <option key={d} value={d}>
                       {d}
                     </option>

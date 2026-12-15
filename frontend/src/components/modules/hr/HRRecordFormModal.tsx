@@ -33,21 +33,19 @@ export const HRRecordFormModal: React.FC<HRRecordFormModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    fetchEmployeeDirectory({ limit: 100, employmentStatus: 'Active' })
+    fetchEmployeeDirectory({ limit: 100 })
       .then((res) => setDirectoryEmployees(res.items || []))
       .catch(() => setDirectoryEmployees([]));
   }, [isOpen]);
 
   const employees = useMemo(() => {
-    return directoryEmployees
-      .filter((e) => e.employmentStatus === 'Active')
-      .map((e) => ({
-        id: e.id,
-        fullName: e.fullName,
-        employeeCode: e.employeeCode,
-        designation: e.designation,
-        department: e.department,
-      }));
+    return directoryEmployees.map((e) => ({
+      id: e.id,
+      fullName: e.fullName,
+      employeeCode: e.employeeCode,
+      designation: e.designation,
+      department: e.department,
+    }));
   }, [directoryEmployees]);
 
   const isEditing = Boolean(recordToEdit);

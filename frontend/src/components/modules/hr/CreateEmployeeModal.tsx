@@ -23,15 +23,15 @@ import {
   fetchEmployeeDirectory,
 } from '@/lib/accountsApi';
 import { fetchTeams } from '@/lib/teamsApi';
+import {
+  DEFAULT_DEPARTMENTS,
+  DEFAULT_DESIGNATIONS,
+  DEFAULT_LOCATIONS,
+  getMergedCatalog,
+  addCustomCatalogItem,
+} from '@/lib/employeeCatalogs';
 
-const DEPARTMENTS: Array<CreateCanonicalEmployeeInput['department']> = [
-  'Development',
-  'Sales & Business Development',
-  'Project Operations',
-  'Human Resources',
-  'Finance',
-  'Design',
-];
+const DEPARTMENTS: Array<CreateCanonicalEmployeeInput['department']> = DEFAULT_DEPARTMENTS;
 
 const DESIGNATIONS = [
   'Software Developer',
@@ -93,13 +93,19 @@ export function CreateEmployeeModal({
   const [createAccount, setCreateAccount] = useState(true);
 
   // Catalogs & Status
-  const [departmentsList, setDepartmentsList] = useState<string[]>(DEPARTMENTS);
+  const [departmentsList, setDepartmentsList] = useState<string[]>(() =>
+    getMergedCatalog('departments')
+  );
   const [addingDepartment, setAddingDepartment] = useState(false);
   const [newDepartment, setNewDepartment] = useState('');
-  const [designationsList, setDesignationsList] = useState<string[]>(DESIGNATIONS);
+  const [designationsList, setDesignationsList] = useState<string[]>(() =>
+    getMergedCatalog('designations')
+  );
   const [addingDesignation, setAddingDesignation] = useState(false);
   const [newDesignation, setNewDesignation] = useState('');
-  const [locationsList, setLocationsList] = useState<string[]>(LOCATIONS);
+  const [locationsList, setLocationsList] = useState<string[]>(() =>
+    getMergedCatalog('locations')
+  );
   const [addingLocation, setAddingLocation] = useState(false);
   const [newLocation, setNewLocation] = useState('');
   const [teams, setTeams] = useState<Array<{ _id: string; name: string }>>([]);
@@ -139,12 +145,9 @@ export function CreateEmployeeModal({
       setTeams(teamRes.items);
       const emps = empRes.items || [];
       setManagers(emps);
-      const extraDepts = emps
-        .map((e) => e.department?.trim())
-        .filter((d): d is string => Boolean(d));
-      if (extraDepts.length > 0) {
-        setDepartmentsList((prev) => Array.from(new Set([...prev, ...extraDepts])));
-      }
+      setDepartmentsList(getMergedCatalog('departments', emps.map((e) => e.department)));
+      setDesignationsList(getMergedCatalog('designations', emps.map((e) => e.designation)));
+      setLocationsList(getMergedCatalog('locations', emps.map((e) => e.location)));
     });
   }, [open]);
 
@@ -445,9 +448,7 @@ export function CreateEmployeeModal({
                               onClick={() => {
                                 const trimmed = newDesignation.trim();
                                 if (trimmed.length < 2) return;
-                                if (!designationsList.includes(trimmed)) {
-                                  setDesignationsList((prev) => [...prev, trimmed]);
-                                }
+                                setDesignationsList(addCustomCatalogItem('designations', trimmed));
                                 setDesignation(trimmed);
                                 setAddingDesignation(false);
                                 setNewDesignation('');
@@ -522,9 +523,7 @@ export function CreateEmployeeModal({
                                   e.preventDefault();
                                   const trimmed = newDepartment.trim();
                                   if (trimmed.length < 2) return;
-                                  if (!departmentsList.includes(trimmed)) {
-                                    setDepartmentsList((prev) => [...prev, trimmed]);
-                                  }
+                                  setDepartmentsList(addCustomCatalogItem('departments', trimmed));
                                   setDepartment(trimmed);
                                   setAddingDepartment(false);
                                   setNewDepartment('');
@@ -538,9 +537,7 @@ export function CreateEmployeeModal({
                               onClick={() => {
                                 const trimmed = newDepartment.trim();
                                 if (trimmed.length < 2) return;
-                                if (!departmentsList.includes(trimmed)) {
-                                  setDepartmentsList((prev) => [...prev, trimmed]);
-                                }
+                                setDepartmentsList(addCustomCatalogItem('departments', trimmed));
                                 setDepartment(trimmed);
                                 setAddingDepartment(false);
                                 setNewDepartment('');
@@ -638,9 +635,7 @@ export function CreateEmployeeModal({
                               onClick={() => {
                                 const trimmed = newLocation.trim();
                                 if (trimmed.length < 2) return;
-                                if (!locationsList.includes(trimmed)) {
-                                  setLocationsList((prev) => [...prev, trimmed]);
-                                }
+                                setLocationsList(addCustomCatalogItem('locations', trimmed));
                                 setLocation(trimmed);
                                 setAddingLocation(false);
                                 setNewLocation('');

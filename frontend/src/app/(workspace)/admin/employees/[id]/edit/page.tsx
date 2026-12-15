@@ -31,6 +31,7 @@ import {
   uploadEmployeeAvatar,
 } from '@/lib/employeeAdminApi';
 import { fetchEmployeeDirectory } from '@/lib/accountsApi';
+import { getMergedCatalog } from '@/lib/employeeCatalogs';
 
 type EditTab = 'personal' | 'employment' | 'access' | 'documents' | 'activity';
 
@@ -126,15 +127,12 @@ export default function EditEmployeePage() {
       setError(null);
       const [data, dir] = await Promise.all([
         fetchEmployeeAdminProfile(employeeId),
-        fetchEmployeeDirectory().catch(() => []),
+        fetchEmployeeDirectory({ limit: 100 }).catch(() => ({ items: [] })),
       ]);
       setProfile(data);
       hydrateForm(data);
-      setManagers(
-        (dir as Array<{ id: string; fullName: string; employeeCode: string; designation: string }>).filter(
-          (m) => m.id !== employeeId
-        )
-      );
+      const managerList = Array.isArray(dir) ? dir : dir?.items ?? [];
+      setManagers(managerList.filter((m) => m.id !== employeeId));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load employee.');
     } finally {
@@ -657,7 +655,7 @@ export default function EditEmployeePage() {
                       }}
                       className="w-full px-3 py-2 rounded-xl border border-[#DCE3FA] bg-white"
                     >
-                      {DEPARTMENTS.map((d) => (
+                      {getMergedCatalog('departments', [department]).map((d) => (
                         <option key={d} value={d}>
                           {d}
                         </option>
