@@ -196,6 +196,80 @@ export const createEmployeeRequestBodySchema = z
 
 export type CreateEmployeeRequestBody = z.infer<typeof createEmployeeRequestBodySchema>;
 
+// Update schema allows partial updates - all fields optional except reason
+export const updateEmployeeRequestBodySchema = z.object({
+  reason: z.string().trim().min(5, 'Reason must be at least 5 characters.').max(1000).optional(),
+  startDate: ISO_DATE.optional(),
+  endDate: ISO_DATE.optional(),
+  date: ISO_DATE.optional(),
+  workLocationDescription: z.string().trim().max(300).optional(),
+  clientProject: z.string().trim().max(200).optional(),
+  fieldWorkLocation: z.string().trim().max(300).optional(),
+  purpose: z.string().trim().max(500).optional(),
+  expectedSchedule: z.string().trim().max(300).optional(),
+  workModePerDay: z
+    .array(
+      z.object({
+        day: z.enum(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']),
+        mode: z.enum(['In Office', 'Work From Home', 'Field Work']),
+      })
+    )
+    .max(7)
+    .optional(),
+  recurringPattern: z.string().trim().max(200).optional(),
+  half: z.enum(['First Half', 'Second Half']).optional(),
+  leaveCategory: z.string().trim().max(100).optional(),
+  leaveType: z.string().trim().min(2).max(100).optional(),
+  dayPart: z.enum(['Full Day', 'Half Day']).optional(),
+  startTime: TIME_HHMM.optional(),
+  endTime: TIME_HHMM.optional(),
+  expectedDepartureTime: TIME_HHMM.optional(),
+  expectedArrivalTime: TIME_HHMM.optional(),
+  attendanceDate: ISO_DATE.optional(),
+  issueType: z.enum([
+    'Missing Check-in',
+    'Missing Checkout',
+    'Incorrect Attendance',
+    'Incorrect Late Marking',
+    'Incorrect Half-Day Marking',
+    'Other',
+  ]).optional(),
+  requestedCorrection: z
+    .object({
+      newStatus: z
+        .enum(['Present', 'Absent', 'Half Day', 'On Leave', 'Weekly Off', 'Holiday', 'Late'])
+        .optional(),
+      newCheckIn: z.string().trim().max(5).optional(),
+      newCheckOut: z.string().trim().max(5).optional(),
+    })
+    .optional(),
+  requestedOffDate: ISO_DATE.optional(),
+  relatedApprovedWorkDate: ISO_DATE.optional(),
+  holidaySelection: z.string().trim().min(2).max(120).optional(),
+  workDate: ISO_DATE.optional(),
+  projectClient: z.string().trim().max(200).optional(),
+  expectedWorkingHours: z.number().min(0).max(24).optional(),
+  subject: z.string().trim().min(3).max(200).optional(),
+}).superRefine((val, ctx) => {
+  // Date-range validation where applicable
+  if (val.startDate && val.endDate && val.endDate < val.startDate) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'End date cannot be before start date.',
+      path: ['endDate'],
+    });
+  }
+  if (val.requestedOffDate && val.relatedApprovedWorkDate && val.relatedApprovedWorkDate > val.requestedOffDate) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Related work date cannot be after the requested off date.',
+      path: ['relatedApprovedWorkDate'],
+    });
+  }
+});
+
+export type UpdateEmployeeRequestBody = z.infer<typeof updateEmployeeRequestBodySchema>;
+
 export const reviewRequestSchema = z.object({
   notes: z.string().trim().max(1000).optional(),
 });

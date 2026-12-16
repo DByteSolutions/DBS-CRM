@@ -86,6 +86,42 @@ export interface CreateRequestParams {
   [key: string]: unknown;
 }
 
+export interface UpdateRequestParams {
+  reason?: string;
+  startDate?: string;
+  endDate?: string;
+  date?: string;
+  workLocationDescription?: string;
+  clientProject?: string;
+  fieldWorkLocation?: string;
+  purpose?: string;
+  expectedSchedule?: string;
+  workModePerDay?: Array<{ day: string; mode: string }>;
+  recurringPattern?: string;
+  half?: 'First Half' | 'Second Half';
+  leaveCategory?: string;
+  leaveType?: string;
+  dayPart?: 'Full Day' | 'Half Day';
+  startTime?: string;
+  endTime?: string;
+  expectedDepartureTime?: string;
+  expectedArrivalTime?: string;
+  attendanceDate?: string;
+  issueType?: string;
+  requestedCorrection?: {
+    newStatus?: string;
+    newCheckIn?: string;
+    newCheckOut?: string;
+  };
+  requestedOffDate?: string;
+  relatedApprovedWorkDate?: string;
+  holidaySelection?: string;
+  workDate?: string;
+  projectClient?: string;
+  expectedWorkingHours?: number;
+  subject?: string;
+}
+
 export async function listEmployeeRequests(
   params: ListRequestsParams = {}
 ): Promise<{ items: EmployeeRequest[]; pagination: PaginationMeta }> {
@@ -154,6 +190,16 @@ export async function cancelEmployeeRequest(id: string, reason: string): Promise
   return apiRequest<EmployeeRequest>(`/employee-requests/${encodeURIComponent(id)}/cancel`, {
     method: 'POST',
     body: { reason },
+  });
+}
+
+export async function updateEmployeeRequest(
+  id: string,
+  params: UpdateRequestParams
+): Promise<EmployeeRequest> {
+  return apiRequest<EmployeeRequest>(`/employee-requests/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: params,
   });
 }
 

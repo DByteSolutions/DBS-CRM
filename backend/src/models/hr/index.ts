@@ -731,7 +731,7 @@ export interface IRequestApprovalHistory {
   actorUserId?: Types.ObjectId | null;
   actorEmployeeId?: Types.ObjectId | null;
   actorName: string;
-  action: 'Submitted' | 'Assigned' | 'Approved' | 'Rejected' | 'Cancelled' | 'MoreInfoRequired' | 'InfoProvided';
+  action: 'Submitted' | 'Assigned' | 'Approved' | 'Rejected' | 'Cancelled' | 'MoreInfoRequired' | 'InfoProvided' | 'Updated';
   previousStatus: EmployeeRequestStatus;
   newStatus: EmployeeRequestStatus;
   comment?: string;
@@ -757,6 +757,7 @@ const RequestApprovalHistorySchema = new Schema<IRequestApprovalHistory>(
         'Cancelled',
         'MoreInfoRequired',
         'InfoProvided',
+        'Updated',
       ],
     },
     previousStatus: {

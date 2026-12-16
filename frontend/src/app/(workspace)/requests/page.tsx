@@ -50,12 +50,14 @@ import {
   cancelEmployeeRequest,
   getRequestHistory,
   createEmployeeRequest,
+  updateEmployeeRequest,
   EmployeeRequest,
   EmployeeRequestStatus,
   EmployeeRequestType,
   RequestHistoryEntry,
   ListRequestsParams,
   CreateRequestParams,
+  UpdateRequestParams,
 } from '@/lib/employeeRequestsApi';
 
 type TabType = 'mine' | 'pending-approval' | 'team' | 'all';
@@ -131,6 +133,8 @@ export default function RequestsPage() {
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [newRequestModalOpen, setNewRequestModalOpen] = useState(false);
+  const [editRequestModalOpen, setEditRequestModalOpen] = useState(false);
+  const [editingRequest, setEditingRequest] = useState<EmployeeRequest | null>(null);
   const [actionNotes, setActionNotes] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -166,6 +170,38 @@ export default function RequestsPage() {
     subject: '',
   });
   const [requestFormError, setRequestFormError] = useState<string | null>(null);
+
+  // Edit request form state (same structure as requestForm but for editing)
+  const [editForm, setEditForm] = useState({
+    reason: '',
+    startDate: '',
+    endDate: '',
+    date: '',
+    workLocationDescription: '',
+    clientProject: '',
+    fieldWorkLocation: '',
+    purpose: '',
+    expectedSchedule: '',
+    half: 'First Half' as 'First Half' | 'Second Half',
+    leaveCategory: '',
+    leaveType: '',
+    dayPart: 'Full Day' as 'Full Day' | 'Half Day',
+    startTime: '',
+    endTime: '',
+    expectedDepartureTime: '',
+    expectedArrivalTime: '',
+    attendanceDate: '',
+    issueType: '',
+    requestedCorrection: '',
+    requestedOffDate: '',
+    relatedApprovedWorkDate: '',
+    holidaySelection: '',
+    workDate: '',
+    projectClient: '',
+    expectedWorkingHours: '',
+    subject: '',
+  });
+  const [editFormError, setEditFormError] = useState<string | null>(null);
 
   // Incrementing this triggers a data reload without changing filter state.
   // Used by action handlers (approve / reject / cancel) after mutations.
@@ -487,6 +523,160 @@ export default function RequestsPage() {
     }
   };
 
+  const handleOpenEditModal = (request: EmployeeRequest) => {
+    setEditingRequest(request);
+    setEditFormError(null);
+
+    // Populate form with existing request data
+    const details = request.details as Record<string, unknown>;
+    setEditForm({
+      reason: request.reason,
+      startDate: request.startDate,
+      endDate: request.endDate,
+      date: (details.date as string) || '',
+      workLocationDescription: (details.workLocationDescription as string) || '',
+      clientProject: (details.clientProject as string) || '',
+      fieldWorkLocation: (details.fieldWorkLocation as string) || '',
+      purpose: (details.purpose as string) || '',
+      expectedSchedule: (details.expectedSchedule as string) || '',
+      half: (details.half as 'First Half' | 'Second Half') || 'First Half',
+      leaveCategory: (details.leaveCategory as string) || '',
+      leaveType: (details.leaveType as string) || '',
+      dayPart: (details.dayPart as 'Full Day' | 'Half Day') || 'Full Day',
+      startTime: (details.startTime as string) || '',
+      endTime: (details.endTime as string) || '',
+      expectedDepartureTime: (details.expectedDepartureTime as string) || '',
+      expectedArrivalTime: (details.expectedArrivalTime as string) || '',
+      attendanceDate: (details.attendanceDate as string) || '',
+      issueType: (details.issueType as string) || '',
+      requestedCorrection: typeof details.requestedCorrection === 'string'
+        ? details.requestedCorrection
+        : JSON.stringify(details.requestedCorrection || {}),
+      requestedOffDate: (details.requestedOffDate as string) || '',
+      relatedApprovedWorkDate: (details.relatedApprovedWorkDate as string) || '',
+      holidaySelection: (details.holidaySelection as string) || '',
+      workDate: (details.workDate as string) || '',
+      projectClient: (details.projectClient as string) || '',
+      expectedWorkingHours: details.expectedWorkingHours?.toString() || '',
+      subject: (details.subject as string) || '',
+    });
+    setEditRequestModalOpen(true);
+  };
+
+  const handleUpdateRequest = async () => {
+    if (!editingRequest) return;
+
+    setActionBusy(true);
+    setActionMessage(null);
+    setEditFormError(null);
+
+    try {
+      // Validate required fields
+      if (!editForm.reason.trim()) {
+        setEditFormError('Reason is required.');
+        setActionBusy(false);
+        return;
+      }
+
+      const params: UpdateRequestParams = { reason: editForm.reason };
+
+      // Add type-specific fields based on request type
+      switch (editingRequest.requestType) {
+        case 'WFH':
+        case 'WFO':
+        case 'FIELD_WORK':
+        case 'HYBRID_CHANGE':
+          if (editForm.startDate) params.startDate = editForm.startDate;
+          if (editForm.endDate) params.endDate = editForm.endDate;
+          if (editingRequest.requestType === 'WFH' && editForm.workLocationDescription) {
+            params.workLocationDescription = editForm.workLocationDescription;
+          }
+          if (editingRequest.requestType === 'FIELD_WORK') {
+            if (editForm.clientProject) params.clientProject = editForm.clientProject;
+            if (editForm.fieldWorkLocation) params.fieldWorkLocation = editForm.fieldWorkLocation;
+            if (editForm.purpose) params.purpose = editForm.purpose;
+            if (editForm.expectedSchedule) params.expectedSchedule = editForm.expectedSchedule;
+          }
+          break;
+        case 'HALF_DAY':
+          if (editForm.startDate) params.date = editForm.startDate;
+          params.half = editForm.half;
+          if (editForm.leaveCategory) params.leaveCategory = editForm.leaveCategory;
+          break;
+        case 'LEAVE':
+          if (editForm.leaveType) params.leaveType = editForm.leaveType;
+          if (editForm.startDate) params.startDate = editForm.startDate;
+          if (editForm.endDate) params.endDate = editForm.endDate;
+          params.dayPart = editForm.dayPart;
+          break;
+        case 'SHORT_LEAVE':
+          if (editForm.startDate) params.date = editForm.startDate;
+          if (editForm.startTime) params.startTime = editForm.startTime;
+          if (editForm.endTime) params.endTime = editForm.endTime;
+          if (editForm.expectedDepartureTime) params.expectedDepartureTime = editForm.expectedDepartureTime;
+          break;
+        case 'LATE_ARRIVAL':
+          if (editForm.startDate) params.date = editForm.startDate;
+          if (editForm.expectedArrivalTime) params.expectedArrivalTime = editForm.expectedArrivalTime;
+          break;
+        case 'ATTENDANCE_REGULARIZATION':
+          if (editForm.attendanceDate) params.attendanceDate = editForm.attendanceDate;
+          else if (editForm.startDate) params.attendanceDate = editForm.startDate;
+          if (editForm.issueType) params.issueType = editForm.issueType;
+          if (editForm.requestedCorrection) {
+            try {
+              params.requestedCorrection = JSON.parse(editForm.requestedCorrection);
+            } catch {
+              // If it's not valid JSON, skip it
+            }
+          }
+          break;
+        case 'COMP_OFF':
+          if (editForm.requestedOffDate) params.requestedOffDate = editForm.requestedOffDate;
+          else if (editForm.startDate) params.requestedOffDate = editForm.startDate;
+          if (editForm.relatedApprovedWorkDate) params.relatedApprovedWorkDate = editForm.relatedApprovedWorkDate;
+          break;
+        case 'OPTIONAL_HOLIDAY':
+          if (editForm.holidaySelection) params.holidaySelection = editForm.holidaySelection;
+          if (editForm.startDate) params.date = editForm.startDate;
+          break;
+        case 'WORK_ON_OFF_DAY':
+          if (editForm.workDate) params.workDate = editForm.workDate;
+          else if (editForm.startDate) params.workDate = editForm.startDate;
+          if (editForm.projectClient) params.projectClient = editForm.projectClient;
+          if (editForm.expectedWorkingHours) params.expectedWorkingHours = parseFloat(editForm.expectedWorkingHours);
+          break;
+        case 'OTHER':
+          if (editForm.subject) params.subject = editForm.subject;
+          break;
+      }
+
+      await updateEmployeeRequest(editingRequest.id, params);
+      const isAdminOrHR = user?.primaryRole === 'SUPER_ADMIN' || user?.primaryRole === 'HR';
+      setActionMessage({
+        type: 'success',
+        text: editingRequest.status === 'Approved'
+          ? (isAdminOrHR
+            ? 'Request updated successfully by admin/HR.'
+            : 'Request updated successfully. It will require re-approval.')
+          : 'Request updated successfully.'
+      });
+      setEditRequestModalOpen(false);
+      setEditingRequest(null);
+      reload();
+
+      // Refresh selected request if it's the one being edited
+      if (selectedRequest?.id === editingRequest.id) {
+        const history = await getRequestHistory(editingRequest.id);
+        setRequestHistory(history);
+      }
+    } catch (err) {
+      setActionMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to update request.' });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleExport = async (format: ExportFormat) => {
     try {
       // Fetch all current-filter data (up to 1000 rows)
@@ -802,6 +992,14 @@ export default function RequestsPage() {
                                     <Trash2 className="h-4 w-4" /> Cancel Request
                                   </button>
                                 )}
+                                {(request.status === 'Pending' || request.status === 'Approved' || request.status === 'MoreInfoRequired') && (
+                                  <button
+                                    onClick={() => { handleOpenEditModal(request); setOpenMenuId(null); }}
+                                    className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/30"
+                                  >
+                                    <Edit3 className="h-4 w-4" /> Edit Request
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => { handleSelectRequest(request); setOpenMenuId(null); }}
                                   className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700"
@@ -917,6 +1115,7 @@ export default function RequestsPage() {
                         {entry.action === 'REJECTED' && <XCircle className="h-3 w-3" />}
                         {entry.action === 'CANCELLED' && <Trash2 className="h-3 w-3" />}
                         {entry.action === 'INFO_REQUESTED' && <AlertTriangle className="h-3 w-3" />}
+                        {entry.action === 'UPDATED' && <Edit3 className="h-3 w-3" />}
                       </div>
                       <div className="flex-1">
                         <p className="text-xs font-medium text-slate-900 dark:text-slate-100">{entry.action.replace('_', ' ')}</p>
@@ -949,6 +1148,16 @@ export default function RequestsPage() {
                       <XCircle className="h-4 w-4" /> Reject
                     </Button>
                   </>
+                )}
+                {(selectedRequest.status === 'Pending' || selectedRequest.status === 'Approved' || selectedRequest.status === 'MoreInfoRequired') && (
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    size="md"
+                    onClick={() => handleOpenEditModal(selectedRequest)}
+                  >
+                    <Edit3 className="h-4 w-4" /> Edit
+                  </Button>
                 )}
                 {(selectedRequest.status === 'Pending' || selectedRequest.status === 'Cancelled') && (
                   <Button
@@ -1416,6 +1625,390 @@ export default function RequestsPage() {
               )}
             >
               {actionBusy ? 'Submitting...' : 'Submit Request'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Edit Request Modal */}
+      <Modal isOpen={editRequestModalOpen} onClose={() => setEditRequestModalOpen(false)} title={`Edit Request - ${editingRequest ? REQUEST_TYPE_LABELS[editingRequest.requestType] : ''}`} maxWidth="lg">
+        <div className="space-y-4 max-h-[70vh] overflow-y-auto">
+          {editFormError && (
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2" role="alert">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              <span>{editFormError}</span>
+            </div>
+          )}
+
+          {editingRequest?.status === 'Approved' && (
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2" role="alert">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              <span>
+                {user?.primaryRole === 'SUPER_ADMIN' || user?.primaryRole === 'HR'
+                  ? 'This request is currently approved. Admin/HR changes will not require re-approval.'
+                  : 'This request is currently approved. Any changes will require re-approval by your manager/HR.'}
+              </span>
+            </div>
+          )}
+
+          {/* Dynamic fields based on request type */}
+          {editingRequest && ['WFH', 'WFO', 'FIELD_WORK', 'HYBRID_CHANGE'].includes(editingRequest.requestType) && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Start Date</label>
+                  <Input
+                    type="date"
+                    value={editForm.startDate}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, startDate: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">End Date</label>
+                  <Input
+                    type="date"
+                    value={editForm.endDate}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, endDate: e.target.value })}
+                  />
+                </div>
+              </div>
+              {editingRequest.requestType === 'WFH' && (
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Work Location Description (optional)</label>
+                  <Input
+                    value={editForm.workLocationDescription}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, workLocationDescription: e.target.value })}
+                    placeholder="e.g., Home office, coworking space..."
+                  />
+                </div>
+              )}
+              {editingRequest.requestType === 'FIELD_WORK' && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Client/Project (optional)</label>
+                    <Input
+                      value={editForm.clientProject}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, clientProject: e.target.value })}
+                      placeholder="Client or project name..."
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Field Work Location (optional)</label>
+                    <Input
+                      value={editForm.fieldWorkLocation}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, fieldWorkLocation: e.target.value })}
+                      placeholder="Location..."
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Purpose (optional)</label>
+                    <Input
+                      value={editForm.purpose}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, purpose: e.target.value })}
+                      placeholder="Purpose of field work..."
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Expected Schedule (optional)</label>
+                    <Input
+                      value={editForm.expectedSchedule}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, expectedSchedule: e.target.value })}
+                      placeholder="Expected schedule..."
+                    />
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {editingRequest?.requestType === 'HALF_DAY' && (
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Date</label>
+                <Input
+                  type="date"
+                  value={editForm.startDate}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, startDate: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Half</label>
+                <select
+                  value={editForm.half}
+                  onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setEditForm({ ...editForm, half: e.target.value as 'First Half' | 'Second Half' })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="First Half">First Half</option>
+                  <option value="Second Half">Second Half</option>
+                </select>
+              </div>
+            </div>
+          )}
+
+          {editingRequest?.requestType === 'LEAVE' && (
+            <>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Leave Type</label>
+                <Input
+                  value={editForm.leaveType}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, leaveType: e.target.value })}
+                  placeholder="e.g., Sick Leave, Casual Leave..."
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Start Date</label>
+                  <Input
+                    type="date"
+                    value={editForm.startDate}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, startDate: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">End Date</label>
+                  <Input
+                    type="date"
+                    value={editForm.endDate}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, endDate: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Day Part</label>
+                <select
+                  value={editForm.dayPart}
+                  onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setEditForm({ ...editForm, dayPart: e.target.value as 'Full Day' | 'Half Day' })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="Full Day">Full Day</option>
+                  <option value="Half Day">Half Day</option>
+                </select>
+              </div>
+            </>
+          )}
+
+          {editingRequest?.requestType === 'SHORT_LEAVE' && (
+            <>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Date</label>
+                <Input
+                  type="date"
+                  value={editForm.startDate}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, startDate: e.target.value })}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Start Time (optional)</label>
+                  <Input
+                    type="time"
+                    value={editForm.startTime}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, startTime: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">End Time (optional)</label>
+                  <Input
+                    type="time"
+                    value={editForm.endTime}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, endTime: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Expected Departure Time (optional)</label>
+                <Input
+                  type="time"
+                  value={editForm.expectedDepartureTime}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, expectedDepartureTime: e.target.value })}
+                />
+              </div>
+            </>
+          )}
+
+          {editingRequest?.requestType === 'LATE_ARRIVAL' && (
+            <>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Date</label>
+                <Input
+                  type="date"
+                  value={editForm.startDate}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, startDate: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Expected Arrival Time</label>
+                <Input
+                  type="time"
+                  value={editForm.expectedArrivalTime}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, expectedArrivalTime: e.target.value })}
+                  required
+                />
+              </div>
+            </>
+          )}
+
+          {editingRequest?.requestType === 'ATTENDANCE_REGULARIZATION' && (
+            <>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Attendance Date</label>
+                <Input
+                  type="date"
+                  value={editForm.attendanceDate || editForm.startDate}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, attendanceDate: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Issue Type</label>
+                <select
+                  value={editForm.issueType}
+                  onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setEditForm({ ...editForm, issueType: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  required
+                >
+                  <option value="">Select issue type...</option>
+                  <option value="Missing Check-in">Missing Check-in</option>
+                  <option value="Missing Checkout">Missing Checkout</option>
+                  <option value="Incorrect Attendance">Incorrect Attendance</option>
+                  <option value="Incorrect Late Marking">Incorrect Late Marking</option>
+                  <option value="Incorrect Half-Day Marking">Incorrect Half-Day Marking</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Requested Correction (optional)</label>
+                <Textarea
+                  value={editForm.requestedCorrection}
+                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setEditForm({ ...editForm, requestedCorrection: e.target.value })}
+                  placeholder='{"newStatus": "Present", "newCheckIn": "09:00"}'
+                  rows={3}
+                />
+              </div>
+            </>
+          )}
+
+          {editingRequest?.requestType === 'COMP_OFF' && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Requested Off Date</label>
+                  <Input
+                    type="date"
+                    value={editForm.requestedOffDate || editForm.startDate}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, requestedOffDate: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Related Approved Work Date</label>
+                  <Input
+                    type="date"
+                    value={editForm.relatedApprovedWorkDate}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, relatedApprovedWorkDate: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {editingRequest?.requestType === 'OPTIONAL_HOLIDAY' && (
+            <>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Holiday Selection</label>
+                <Input
+                  value={editForm.holidaySelection}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, holidaySelection: e.target.value })}
+                  placeholder="Select or enter holiday name..."
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Date</label>
+                <Input
+                  type="date"
+                  value={editForm.startDate}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, startDate: e.target.value })}
+                  required
+                />
+              </div>
+            </>
+          )}
+
+          {editingRequest?.requestType === 'WORK_ON_OFF_DAY' && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Work Date</label>
+                  <Input
+                    type="date"
+                    value={editForm.workDate || editForm.startDate}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, workDate: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Expected Working Hours (optional)</label>
+                  <Input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    max="24"
+                    value={editForm.expectedWorkingHours}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, expectedWorkingHours: e.target.value })}
+                    placeholder="e.g., 8"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Project/Client (optional)</label>
+                <Input
+                  value={editForm.projectClient}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, projectClient: e.target.value })}
+                  placeholder="Project or client name..."
+                />
+              </div>
+            </>
+          )}
+
+          {editingRequest?.requestType === 'OTHER' && (
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Subject</label>
+              <Input
+                value={editForm.subject}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditForm({ ...editForm, subject: e.target.value })}
+                placeholder="Request subject..."
+                required
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Reason (required)</label>
+            <Textarea
+              value={editForm.reason}
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setEditForm({ ...editForm, reason: e.target.value })}
+              placeholder="Provide a reason for this request..."
+              rows={3}
+              required
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-4">
+            <Button variant="outline" onClick={() => setEditRequestModalOpen(false)}>Cancel</Button>
+            <Button
+              onClick={() => void handleUpdateRequest()}
+              disabled={actionBusy || !editForm.reason.trim() || (
+                (editingRequest?.requestType === 'LATE_ARRIVAL' && !editForm.expectedArrivalTime) ||
+                (editingRequest?.requestType === 'ATTENDANCE_REGULARIZATION' && (!editForm.attendanceDate && !editForm.startDate || !editForm.issueType)) ||
+                (editingRequest?.requestType === 'COMP_OFF' && (!editForm.requestedOffDate && !editForm.startDate || !editForm.relatedApprovedWorkDate)) ||
+                (editingRequest?.requestType === 'OPTIONAL_HOLIDAY' && (!editForm.holidaySelection || !editForm.startDate)) ||
+                (editingRequest?.requestType === 'WORK_ON_OFF_DAY' && (!editForm.workDate && !editForm.startDate)) ||
+                (editingRequest?.requestType === 'OTHER' && !editForm.subject)
+              )}
+            >
+              {actionBusy ? 'Updating...' : 'Update Request'}
             </Button>
           </div>
         </div>

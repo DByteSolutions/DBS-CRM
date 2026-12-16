@@ -35,6 +35,7 @@ import {
   RejectRequestBody,
   RequestInfoBody,
   ReviewRequestBody,
+  UpdateEmployeeRequestBody,
 } from './employeeRequests.validation.js';
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
@@ -1114,6 +1115,199 @@ export function cancelEmployeeRequest(
   reason?: string
 ): Promise<EmployeeRequestDto> {
   return transitionRequest(id, 'Cancelled', 'Cancelled', actor, ctx, reason);
+}
+
+export async function updateEmployeeRequest(
+  id: string,
+  body: UpdateEmployeeRequestBody,
+  actor: AuthenticatedActor,
+  ctx: { requestId: string; ipAddress?: string }
+): Promise<EmployeeRequestDto> {
+  if (!Types.ObjectId.isValid(id)) {
+    throw new ValidationError('Invalid request identifier.');
+  }
+
+  const request = await EmployeeRequestModel.findById(id).exec();
+  if (!request) {
+    throw new NotFoundError('Request not found.');
+  }
+
+  // Permission check: requester can edit their own, admin/HR can edit any
+  const isOwner = request.employeeId.toHexString() === actor.employee.id;
+  const isAdmin = actor.user.primaryRole === 'SUPER_ADMIN';
+  const isHR = actor.user.primaryRole === 'HR';
+  const canManage = canManageRequests(actor);
+
+  if (!isOwner && !isAdmin && !isHR && !canManage) {
+    throw new PermissionDeniedError('You can only update your own requests.');
+  }
+
+  // Cannot update rejected or cancelled requests
+  if (request.status === 'Rejected' || request.status === 'Cancelled') {
+    throw new InvalidStateTransitionError(
+      `Cannot update a ${request.status.toLowerCase()} request.`
+    );
+  }
+
+  // If approved, require re-approval by resetting status to Pending
+  const isApproved = request.status === 'Approved';
+
+  // Check for overlapping requests if dates are being updated
+  const newStartDate = body.startDate || request.startDate;
+  const newEndDate = body.endDate || request.endDate;
+
+  if (body.startDate || body.endDate) {
+    const overlap = await EmployeeRequestModel.findOne({
+      _id: { $ne: request._id },
+      employeeId: request.employeeId,
+      requestType: request.requestType,
+      status: { $in: ['Pending', 'MoreInfoRequired', 'Approved'] },
+      startDate: { $lte: newEndDate },
+      endDate: { $gte: newStartDate },
+    })
+      .lean()
+      .exec();
+
+    if (overlap) {
+      throw new ConflictError(
+        `You already have an overlapping ${request.requestType} request for these dates.`
+      );
+    }
+  }
+
+  // Build update object
+  const updateData: Record<string, unknown> = {};
+
+  if (body.reason !== undefined) {
+    updateData.reason = body.reason;
+  }
+
+  if (body.startDate !== undefined) {
+    updateData.startDate = body.startDate;
+  }
+
+  if (body.endDate !== undefined) {
+    updateData.endDate = body.endDate;
+  }
+
+  if (body.date !== undefined) {
+    updateData.details = { ...request.details, date: body.date };
+  }
+
+  // Type-specific fields
+  const typeSpecificFields = [
+    'workLocationDescription',
+    'clientProject',
+    'fieldWorkLocation',
+    'purpose',
+    'expectedSchedule',
+    'workModePerDay',
+    'recurringPattern',
+    'half',
+    'leaveCategory',
+    'leaveType',
+    'dayPart',
+    'startTime',
+    'endTime',
+    'expectedDepartureTime',
+    'expectedArrivalTime',
+    'attendanceDate',
+    'issueType',
+    'requestedCorrection',
+    'requestedOffDate',
+    'relatedApprovedWorkDate',
+    'holidaySelection',
+    'workDate',
+    'projectClient',
+    'expectedWorkingHours',
+    'subject',
+  ];
+
+  const detailsUpdate: Record<string, unknown> = { ...(request.details as Record<string, unknown>) };
+  let detailsChanged = false;
+
+  for (const field of typeSpecificFields) {
+    if (body[field as keyof UpdateEmployeeRequestBody] !== undefined) {
+      detailsUpdate[field] = body[field as keyof UpdateEmployeeRequestBody];
+      detailsChanged = true;
+    }
+  }
+
+  if (detailsChanged) {
+    updateData.details = detailsUpdate;
+  }
+
+  // If approved request is being updated by non-admin/HR, reset status to Pending for re-approval
+  // If admin/HR updates an approved request, keep it approved but log the change
+  if (isApproved && !isAdmin && !isHR && !canManage) {
+    updateData.status = 'Pending';
+    updateData.resolvedBy = null;
+    updateData.resolvedAt = null;
+    updateData.resolutionNotes = null;
+  }
+
+  await withDatabaseTransaction(
+    async (session) => {
+      const locked = await EmployeeRequestModel.findOneAndUpdate(
+        { _id: request._id, status: request.status },
+        {
+          $set: updateData,
+          $inc: { version: 1 },
+        },
+        { new: true, session }
+      ).exec();
+
+      if (!locked) {
+        throw new ConflictError('This request was modified by another user. Please refresh and try again.');
+      }
+
+      // Add history entry
+      await RequestApprovalHistoryModel.create(
+        [
+          {
+            requestId: request.requestId,
+            requestRef: request._id,
+            actorUserId: new Types.ObjectId(actor.user.id),
+            actorEmployeeId: new Types.ObjectId(actor.employee.id),
+            actorName: actor.employee.fullName,
+            action: 'Updated',
+            previousStatus: request.status,
+            newStatus: isApproved && !isAdmin && !isHR && !canManage ? 'Pending' : request.status,
+            comment: isApproved
+              ? (isAdmin || isHR || canManage
+                ? 'Request details updated by admin/HR'
+                : 'Request details updated (re-approval required)')
+              : 'Request details updated',
+            timestamp: new Date(),
+          },
+        ],
+        { session }
+      );
+
+      await recordAuditEvent(
+        {
+          actorUserId: actor.user.id,
+          actorEmployeeId: actor.employee.id,
+          actorName: actor.employee.fullName,
+          module: 'attendance',
+          action: 'EMPLOYEE_REQUEST_UPDATED',
+          targetResource: 'employee_requests',
+          targetId: request._id.toHexString(),
+          requestId: ctx.requestId,
+          primaryRole: actor.user.primaryRole,
+          roleIds: actor.roleAssignments.map((r) => r.roleId),
+          ipAddress: ctx.ipAddress,
+          metadata: { requestId: request.requestId, isApproved, isAdmin, isHR },
+        },
+        session
+      );
+    },
+    { requestId: ctx.requestId }
+  );
+
+  const refreshed = await EmployeeRequestModel.findById(id).lean().exec();
+  const [dto] = await hydrateRequests([refreshed as Parameters<typeof hydrateRequests>[0][number]]);
+  return dto;
 }
 
 export async function getRequestTypes(): Promise<Array<{ type: EmployeeRequestType; label: string }>> {

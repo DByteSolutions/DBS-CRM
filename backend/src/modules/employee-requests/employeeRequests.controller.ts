@@ -16,6 +16,7 @@ import {
   listEmployeeRequests,
   rejectEmployeeRequest,
   requestMoreInfo,
+  updateEmployeeRequest,
 } from './employeeRequests.service.js';
 import {
   CreateEmployeeRequestBody,
@@ -23,6 +24,7 @@ import {
   RejectRequestBody,
   RequestInfoBody,
   ReviewRequestBody,
+  UpdateEmployeeRequestBody,
 } from './employeeRequests.validation.js';
 
 export const createEmployeeRequestController = asyncHandler(
@@ -131,5 +133,19 @@ export const cancelEmployeeRequestController = asyncHandler(
       body.reason
     );
     sendSuccess(req, res, result, { message: 'Request cancelled.' });
+  }
+);
+
+export const updateEmployeeRequestController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const actor = getTrustedActor(req);
+    const body = req.body as UpdateEmployeeRequestBody;
+    const result = await updateEmployeeRequest(
+      req.params.id,
+      body,
+      actor,
+      { requestId: req.requestId, ipAddress: req.ip }
+    );
+    sendSuccess(req, res, result, { message: 'Request updated successfully.' });
   }
 );

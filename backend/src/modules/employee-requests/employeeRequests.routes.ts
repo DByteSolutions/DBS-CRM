@@ -14,6 +14,7 @@ import {
   listEmployeeRequestsController,
   rejectEmployeeRequestController,
   requestMoreInfoController,
+  updateEmployeeRequestController,
 } from './employeeRequests.controller.js';
 import {
   cancelRequestSchema,
@@ -22,6 +23,7 @@ import {
   rejectRequestSchema,
   requestInfoSchema,
   reviewRequestSchema,
+  updateEmployeeRequestBodySchema,
 } from './employeeRequests.validation.js';
 
 export const employeeRequestsRouter = Router();
@@ -88,4 +90,11 @@ employeeRequestsRouter.post(
   csrfGuard,
   validateRequest({ params: objectIdParamSchema, body: cancelRequestSchema }),
   cancelEmployeeRequestController
+);
+
+employeeRequestsRouter.patch(
+  '/:id',
+  csrfGuard,
+  validateRequest({ params: objectIdParamSchema, body: updateEmployeeRequestBodySchema }),
+  updateEmployeeRequestController
 );
