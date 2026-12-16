@@ -253,8 +253,8 @@ export async function getCalendarActivities(
       ? EmployeeRequestModel.find({
           employeeId: actor.employeeId,
           status: 'Approved',
-          ...(params.startDate ? { endDate: { $gte: params.startDate } } : {}),
-          ...(params.endDate ? { startDate: { $lte: params.endDate } } : {}),
+          ...(params.startDate ? { startDate: { $gte: params.startDate } } : {}),
+          ...(params.endDate ? { endDate: { $lte: params.endDate } } : {}),
         })
           .select('requestId requestType startDate endDate reason resolvedAt')
           .lean()
@@ -505,8 +505,8 @@ export async function getCalendarActivities(
     const startDate: string = (req.startDate || '').slice(0, 10);
     const endDate: string = (req.endDate || '').slice(0, 10);
     if (!startDate) continue;
-    if (params.startDate && endDate < params.startDate) continue;
-    if (params.endDate && startDate > params.endDate) continue;
+    if (params.startDate && startDate < params.startDate) continue;
+    if (params.endDate && endDate > params.endDate) continue;
 
     const label = REQUEST_TYPE_LABELS_CAL[req.requestType] ?? req.requestType;
     const isMultiDay = startDate !== endDate;
