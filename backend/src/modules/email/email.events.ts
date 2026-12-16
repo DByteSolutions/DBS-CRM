@@ -110,7 +110,9 @@ export async function enqueueSetupLinkEmail(params: {
   extraParams?: Record<string, unknown>;
 }): Promise<void> {
   if (!isEmailEnabled()) return;
-  const resetUrl = `${frontendOrigin()}/setup-account?token=${encodeURIComponent(params.setupToken)}`;
+  const resetUrl = params.templateId === 'password_reset'
+    ? `${frontendOrigin()}/reset-password?token=${encodeURIComponent(params.setupToken)}`
+    : `${frontendOrigin()}/setup-account?token=${encodeURIComponent(params.setupToken)}`;
   const tokenHash = createHash('sha256').update(params.setupToken).digest('hex').slice(0, 16);
   const templateParams = {
     recipientName: params.recipientName,
