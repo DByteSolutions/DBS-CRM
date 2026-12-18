@@ -167,16 +167,15 @@ function verifyProxyAssertion(req: Request): {
 
   // Audit direct-origin access to prevent forged assertions
   const origin = req.header('origin') || req.header('referer');
-  const originAllowed = origin
-    ? env.FRONTEND_ORIGINS.some((allowed) => {
-        const allowedUrl = new URL(allowed);
-        const originUrl = origin ? new URL(origin) : null;
-        return originUrl && originUrl.origin === allowedUrl.origin;
-      })
-    : false;
-
+  let parsedOrigin: string | undefined;
+  try {
+    if (origin) parsedOrigin = new URL(origin).origin;
+  } catch {
+    // Malformed referrers must never validate an assertion.
+  }
+  const originAllowed = !!parsedOrigin && env.FRONTEND_ORIGINS.includes(parsedOrigin);
   diagnosticDetails.originAllowed = originAllowed;
-  diagnosticDetails.origin = origin ? new URL(origin).origin : undefined;
+  diagnosticDetails.origin = parsedOrigin;
 
   if (!originAllowed && origin) {
     logger.warn(
@@ -297,7 +296,7 @@ function verifyProxyAssertion(req: Request): {
     };
   }
 
-  logger.info(
+  logger.debug(
     {
       requestId: req.requestId,
       diagnosticDetails,
@@ -313,7 +312,7 @@ function verifyProxyAssertion(req: Request): {
  * Centralized, security-hardened client IP resolver.
  *
  * Resolution order:
- * 1. Cryptographically verified server-to-server proxy assertion (Vercel Next.js proxy -> Express)
+ * 1. Cryptographically verified server-to-server proxy assertion (frontend proxy -> Express)
  *    signed with INTERNAL_PROXY_SECRET (HMAC-SHA256 + timestamp window).
  * 2. Express `req.ip` (governed by `app.set('trust proxy', env.TRUST_PROXY)`),
  *    categorizing loopback vs internal hosting proxy (e.g., 10.x.x.x) vs public IP.
@@ -344,6 +343,16 @@ export function resolveTrustedClientIp(req: Request): TrustedClientIpResult {
       diagnosticReason: loopback
         ? 'Localhost connection detected inside proxy assertion.'
         : 'Internal private IP detected inside proxy assertion.',
+      proxyAssertionDetails: assertion.diagnosticDetails,
+    };
+  }
+
+  // Never verify a hosting provider's egress address as an office connection.
+  if (env.NODE_ENV === 'production' && env.OFFICE_NETWORK_ATTENDANCE_ENABLED) {
+    return {
+      ip: null, maskedIp: null, source: 'UNRESOLVED',
+      isLocalOrPrivate: false, isInternalProxyIp: false,
+      diagnosticReason: 'A valid signed client IP is required for office verification.',
       proxyAssertionDetails: assertion.diagnosticDetails,
     };
   }
@@ -413,7 +422,7 @@ export function resolveTrustedClientIp(req: Request): TrustedClientIpResult {
       isLocalOrPrivate: true,
       isInternalProxyIp: true,
       diagnosticReason:
-        'Backend received an internal hosting IP instead of the verified client IP. INTERNAL_PROXY_SECRET may not be configured on Vercel frontend.',
+        'Backend received an internal hosting IP instead of the verified client IP. INTERNAL_PROXY_SECRET may not be configured on the frontend.',
       proxyAssertionDetails: assertion.diagnosticDetails,
     };
   }
@@ -436,7 +445,7 @@ export function validateProxyTopologyAtStartup(): void {
   }
   if (env.NODE_ENV === 'production' && !env.INTERNAL_PROXY_SECRET) {
     logger.warn(
-      'CONFIGURATION WARNING: INTERNAL_PROXY_SECRET is not set in production. Proxied Vercel -> Express requests will not carry signed client IP assertions.'
+      'CONFIGURATION WARNING: INTERNAL_PROXY_SECRET is not set in production. Proxied frontend -> Express requests will not carry signed client IP assertions.'
     );
   }
 }

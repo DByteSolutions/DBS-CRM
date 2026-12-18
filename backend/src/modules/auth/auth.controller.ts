@@ -72,7 +72,7 @@ export const loginController = asyncHandler(
     const resolvedIp = resolveTrustedClientIp(req);
     const { actor, session } = await loginWithCredentials(body, {
       requestId: req.requestId,
-      ipAddress: resolvedIp.ip ?? req.ip,
+      ipAddress: resolvedIp.ip ?? undefined,
       userAgent: req.get('user-agent'),
       existingSessionToken,
     });
@@ -197,7 +197,7 @@ export const setupAccountController = asyncHandler(
         },
         {
           requestId: req.requestId,
-          ipAddress: resolvedIp.ip ?? req.ip,
+          ipAddress: resolvedIp.ip ?? undefined,
           userAgent: req.get('user-agent'),
           existingSessionToken,
         }

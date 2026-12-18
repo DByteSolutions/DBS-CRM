@@ -1,7 +1,18 @@
-import rateLimit, { RateLimitRequestHandler } from 'express-rate-limit';
+import { PROXY_SIG_HEADER, resolveTrustedClientIp } from '../utils/clientIp.js';
+import rateLimit, { ipKeyGenerator, RateLimitRequestHandler } from 'express-rate-limit';
 import { Request, Response } from 'express';
 import { ApiResponse } from '@dream-byte/shared';
 import { env } from '../config/env.js';
+
+// Shared hosting egress addresses must not combine unrelated employees' limits.
+// Only validated assertions can replace Express's normal rate-limit identity.
+export function rateLimitKey(req: Request): string {
+  if (req.header(PROXY_SIG_HEADER)) {
+    const client = resolveTrustedClientIp(req);
+    if (client.source === 'TRUSTED_PROXY_ASSERTION' && client.ip) return ipKeyGenerator(client.ip);
+  }
+  return ipKeyGenerator(req.ip || req.socket.remoteAddress || 'unknown');
+}
 
 export interface RateLimiterPolicyOptions {
   windowMs: number;
@@ -17,6 +28,7 @@ export interface RateLimiterPolicyOptions {
  */
 export function createRateLimiter(options: RateLimiterPolicyOptions): RateLimitRequestHandler {
   return rateLimit({
+    keyGenerator: rateLimitKey,
     windowMs: options.windowMs,
     max: options.max,
     standardHeaders: 'draft-7',

@@ -1,3 +1,4 @@
+import { rateLimitKey } from '../src/middleware/rateLimiter.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -544,6 +545,21 @@ describe('Layer 2E — Trusted Proxy Assertion, Replay/Forgery Protection & Inte
     } as any;
   }
 
+  it('never uses public hosting IPs for unsigned or invalid production WFO requests', () => {
+    const mode = env.NODE_ENV;
+    try {
+      env.NODE_ENV = 'production';
+      env.OFFICE_NETWORK_ATTENDANCE_ENABLED = true;
+      for (const headers of [{} as Record<string, string>, { [PROXY_IP_HEADER]: '106.219.144.130' }]) {
+        const result = resolveTrustedClientIp(makeMockReq({ ip: '106.219.144.130', headers }));
+        expect(result.ip).toBeNull();
+        expect(result.source).toBe('UNRESOLVED');
+      }
+    } finally {
+      env.NODE_ENV = mode;
+    }
+  });
+
   it('resolves genuine client IP from valid HMAC-signed Vercel proxy assertion even when Render socket IP is 10.27.218.42', () => {
     (env as any).INTERNAL_PROXY_SECRET = 'test-super-secret-proxy-key-2026';
     const ts = Date.now();
@@ -562,6 +578,7 @@ describe('Layer 2E — Trusted Proxy Assertion, Replay/Forgery Protection & Inte
     const resolved = resolveTrustedClientIp(req);
     expect(resolved.ip).toBe('106.219.144.130');
     expect(resolved.source).toBe('TRUSTED_PROXY_ASSERTION');
+    expect(rateLimitKey(req)).toBe('106.219.144.130');
     expect(resolved.isLocalOrPrivate).toBe(false);
     expect(resolved.isInternalProxyIp).toBe(false);
   });
@@ -642,7 +659,7 @@ describe('Layer 2F — Next.js Proxy Gzip/Content-Length & JSON Integrity Regres
   it('verifies Next.js proxy route strips content-length and content-encoding to prevent gzip truncation', () => {
     const proxyRoutePath = path.resolve(
       process.cwd(),
-      '../frontend/src/app/api/v1/[...path]/route.ts'
+      '../frontend/src/server/proxyApi.ts'
     );
     const source = fs.readFileSync(proxyRoutePath, 'utf8');
     expect(source).toContain("lower === 'content-encoding'");

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { rateLimitKey } from '../../middleware/rateLimiter.js';
 import rateLimit from 'express-rate-limit';
 import { authenticateSession } from '../../middleware/authenticateSession.js';
 import { requireModuleAccess } from '../../middleware/authorizeModule.js';
@@ -31,6 +32,7 @@ import {
 } from './attendance.validation.js';
 
 const verifyNetworkLimiter = rateLimit({
+  keyGenerator: rateLimitKey,
   windowMs: 60 * 1000,
   max: 15,
   standardHeaders: true,
