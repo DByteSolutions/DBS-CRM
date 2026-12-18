@@ -35,13 +35,7 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export function getApiBaseUrl(): string {
-  // In production on Vercel, NEXT_PUBLIC_API_URL is set to /api/v1 (a relative
-  // path on the same origin). The Next.js rewrite proxy forwards those requests
-  // to the Render backend server-side, keeping all cookies same-origin.
-  //
-  // In local development, NEXT_PUBLIC_API_URL is unset (or points to
-  // http://localhost:5001/api/v1) and the browser talks directly to the
-  // Express dev server.
+  // Hosted builds use the same-origin versioned proxy.
   const configured =
     typeof process !== 'undefined' ? process.env.NEXT_PUBLIC_API_URL : undefined;
   return (configured && configured.trim()) || 'http://localhost:5001/api/v1';

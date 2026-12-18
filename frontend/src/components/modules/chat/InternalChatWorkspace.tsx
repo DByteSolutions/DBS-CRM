@@ -1,6 +1,7 @@
 'use client';
 
 import { ActionDropdownPanel } from '@/components/ui/ActionDropdown';
+import { subscribeChat } from '@/lib/chatStream';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -58,7 +59,6 @@ import {
   sendTypingIndicator,
   sendCallSignal,
   searchChatMessages,
-  getChatStreamUrl,
 } from '@/lib/chatApi';
 import { fetchEmployeesList } from '@/lib/leadsApi';
 import { fetchTasks, Task } from '@/lib/tasksApi';
@@ -254,6 +254,7 @@ export function InternalChatWorkspace() {
     loadConversations();
   }, [loadConversations]);
 
+  const openedShortcut = useRef<string | null>(null);
   // Handle URL shortcuts (?project=... | ?recipient=... | ?team=... | ?conversation=...)
   useEffect(() => {
     const projectId = searchParams.get('project');
@@ -261,6 +262,8 @@ export function InternalChatWorkspace() {
     const teamId = searchParams.get('team');
     const conversationId = searchParams.get('conversation');
 
+    const shortcut = JSON.stringify([projectId, recipientId, teamId]);
+    if (conversationId || (!projectId && !recipientId && !teamId)) openedShortcut.current = null;
     // Handle direct conversation selection from notification
     if (conversationId) {
       // Verify the conversation exists and user has access before setting it active
@@ -275,6 +278,8 @@ export function InternalChatWorkspace() {
     }
 
     if (!projectId && !recipientId && !teamId) return;
+    if (openedShortcut.current === shortcut) return;
+    openedShortcut.current = shortcut;
 
     (async () => {
       try {
@@ -288,7 +293,7 @@ export function InternalChatWorkspace() {
         }
         if (res?.conversationId) {
           await loadConversations();
-          setActiveConvId(res.conversationId);
+          if (openedShortcut.current === shortcut) setActiveConvId(res.conversationId);
         }
       } catch (err) {
         console.error('Shortcut chat open failed:', err);
@@ -307,31 +312,19 @@ export function InternalChatWorkspace() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, activeConvId]);
 
-  // Real-time SSE Subscription
+  const chatState = useRef({ conversations, showChatNotification, loadConversations, activeConvId });
+  chatState.current = { conversations, showChatNotification, loadConversations, activeConvId };
+  // Keep the stream open while the user searches or switches conversations.
   useEffect(() => {
-    let es: EventSource | null = null;
-    
-    try {
-      es = new EventSource(getChatStreamUrl(), { withCredentials: true });
-
-      es.addEventListener('connected', () => {
-        setSseConnected(true);
-        console.log('✅ SSE connected successfully');
-      });
+    return subscribeChat((es) => {
+      es.addEventListener('connected', () => setSseConnected(true));
       
-      es.onerror = (error) => {
-        setSseConnected(false);
-        console.warn('❌ SSE connection error:', error);
-      };
+      es.onerror = () => setSseConnected(false);
 
       es.addEventListener('new_message', (ev) => {
         try {
+          const { conversations, showChatNotification, loadConversations, activeConvId } = chatState.current;
           const data = JSON.parse((ev as MessageEvent).data);
-          console.log('📨 New message SSE event:', data);
-          console.log('Current employee ID:', currentEmployeeId);
-          console.log('Sender employee ID:', data.senderEmployeeId);
-          console.log('Active conversation ID:', activeConvId);
-          console.log('Message conversation ID:', data.conversationId);
           
           loadConversations();
           if (activeConvId && data.conversationId === activeConvId) {
@@ -340,10 +333,8 @@ export function InternalChatWorkspace() {
           
           // Show chat notification for new messages from other users
           if (data.senderEmployeeId !== currentEmployeeId) {
-            console.log('✅ Message is from another user, checking if should notify...');
             // Don't show notification if user is currently viewing this conversation
             if (data.conversationId !== activeConvId) {
-              console.log('✅ Showing chat notification!');
               const conversation = conversations.find(c => c._id === data.conversationId);
               const conversationName = conversation?.name || conversation?.lastMessagePreview || 'Chat';
               
@@ -363,144 +354,136 @@ export function InternalChatWorkspace() {
               };
               
               showChatNotification(chatMessage, conversationName);
-              console.log('✅ Chat notification triggered!');
-            } else {
-              console.log('❌ Skipping notification - user is viewing this conversation');
             }
-          } else {
-            console.log('❌ Skipping notification - message is from current user');
           }
         } catch (error) {
           console.error('❌ Error processing new message event:', error);
         }
       });
 
-    es.addEventListener('reaction_updated', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data);
-        if (data.conversationId === activeConvId) {
-          setMessages((prev) =>
-            prev.map((m) => (m._id === data.messageId ? { ...m, reactions: data.reactions } : m))
-          );
-        }
-      } catch {}
-    });
-
-    es.addEventListener('message_edited', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data);
-        if (data.conversationId === activeConvId) {
-          setMessages((prev) =>
-            prev.map((m) =>
-              m._id === data.messageId ? { ...m, content: data.content, isEdited: true } : m
-            )
-          );
-        }
-      } catch {}
-    });
-
-    es.addEventListener('message_deleted', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data);
-        if (data.conversationId === activeConvId) {
-          setMessages((prev) =>
-            prev.map((m) =>
-              m._id === data.messageId
-                ? { ...m, content: '[Message removed]', isDeleted: true, attachments: [] }
-                : m
-            )
-          );
-        }
-      } catch {}
-    });
-
-    es.addEventListener('typing_start', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data);
-        if (data.conversationId) {
-          setTypingByConv((prev) => ({
-            ...prev,
-            [data.conversationId]: {
-              ...(prev[data.conversationId] || {}),
-              [data.employeeId]: data.employeeName,
-            },
-          }));
-        }
-      } catch {}
-    });
-
-    es.addEventListener('typing_stop', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data);
-        if (data.conversationId) {
-          setTypingByConv((prev) => {
-            const convMap = { ...(prev[data.conversationId] || {}) };
-            delete convMap[data.employeeId];
-            return { ...prev, [data.conversationId]: convMap };
-          });
-        }
-      } catch {}
-    });
-
-    es.addEventListener('presence_update', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data);
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.peerEmployeeId === data.employeeId ? { ...c, isOnline: data.status === 'online' } : c
-          )
-        );
-      } catch {}
-    });
-
-    es.addEventListener('conversation_updated', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data);
-        loadConversations();
-        if (activeConvId && data.conversationId === activeConvId) {
-          fetchConversationDetails(activeConvId).then(setDetails).catch(() => {});
-        }
-      } catch {}
-    });
-
-    es.addEventListener('call_signal', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data);
-        if (data.signalType === 'call_invite') {
-          setActiveCall({
-            conversationId: data.conversationId,
-            conversationName: data.conversationName || data.fromName,
-            callType: data.callType || 'audio',
-            direction: 'incoming',
-            peerName: data.fromName,
-            peerEmployeeId: data.fromEmployeeId,
-            status: 'ringing',
-          });
-        } else if (data.signalType === 'call_accept') {
-          setActiveCall((prev) => (prev ? { ...prev, status: 'connecting' } : prev));
-        } else if (data.signalType === 'call_reject' || data.signalType === 'call_end') {
-          setActiveCall(null);
-          setIncomingCallSignals([]);
-          if (data.conversationId && data.conversationId === activeConvId) {
-            void Promise.all([loadActiveConversation(data.conversationId), loadConversations()]);
-          } else {
-            void loadConversations();
+      es.addEventListener('reaction_updated', (ev) => {
+        try {
+          const { activeConvId } = chatState.current;
+          const data = JSON.parse((ev as MessageEvent).data);
+          if (data.conversationId === activeConvId) {
+            setMessages((prev) =>
+              prev.map((m) => (m._id === data.messageId ? { ...m, reactions: data.reactions } : m))
+            );
           }
-        } else {
-          setIncomingCallSignals((prev) => [...prev, data]);
-        }
-      } catch {}
-    });
-    } catch (error) {
-      console.error('❌ Failed to create SSE connection:', error);
-    }
+        } catch {}
+      });
 
-    return () => {
-      if (es) {
-        es.close();
-      }
-    };
-  }, [activeConvId, loadConversations, loadActiveConversation]);
+      es.addEventListener('message_edited', (ev) => {
+        try {
+          const { activeConvId } = chatState.current;
+          const data = JSON.parse((ev as MessageEvent).data);
+          if (data.conversationId === activeConvId) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m._id === data.messageId ? { ...m, content: data.content, isEdited: true } : m
+              )
+            );
+          }
+        } catch {}
+      });
+
+      es.addEventListener('message_deleted', (ev) => {
+        try {
+          const { activeConvId } = chatState.current;
+          const data = JSON.parse((ev as MessageEvent).data);
+          if (data.conversationId === activeConvId) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m._id === data.messageId
+                  ? { ...m, content: '[Message removed]', isDeleted: true, attachments: [] }
+                  : m
+              )
+            );
+          }
+        } catch {}
+      });
+
+      es.addEventListener('typing_start', (ev) => {
+        try {
+          const data = JSON.parse((ev as MessageEvent).data);
+          if (data.conversationId) {
+            setTypingByConv((prev) => ({
+              ...prev,
+              [data.conversationId]: {
+                ...(prev[data.conversationId] || {}),
+                [data.employeeId]: data.employeeName,
+              },
+            }));
+          }
+        } catch {}
+      });
+
+      es.addEventListener('typing_stop', (ev) => {
+        try {
+          const data = JSON.parse((ev as MessageEvent).data);
+          if (data.conversationId) {
+            setTypingByConv((prev) => {
+              const convMap = { ...(prev[data.conversationId] || {}) };
+              delete convMap[data.employeeId];
+              return { ...prev, [data.conversationId]: convMap };
+            });
+          }
+        } catch {}
+      });
+
+      es.addEventListener('presence_update', (ev) => {
+        try {
+          const data = JSON.parse((ev as MessageEvent).data);
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.peerEmployeeId === data.employeeId ? { ...c, isOnline: data.status === 'online' } : c
+            )
+          );
+        } catch {}
+      });
+
+      es.addEventListener('conversation_updated', (ev) => {
+        try {
+          const { loadConversations, activeConvId } = chatState.current;
+          const data = JSON.parse((ev as MessageEvent).data);
+          loadConversations();
+          if (activeConvId && data.conversationId === activeConvId) {
+            fetchConversationDetails(activeConvId).then(setDetails).catch(() => {});
+          }
+        } catch {}
+      });
+
+      es.addEventListener('call_signal', (ev) => {
+        try {
+          const { loadConversations, activeConvId } = chatState.current;
+          const data = JSON.parse((ev as MessageEvent).data);
+          if (data.signalType === 'call_invite') {
+            setActiveCall({
+              conversationId: data.conversationId,
+              conversationName: data.conversationName || data.fromName,
+              callType: data.callType || 'audio',
+              direction: 'incoming',
+              peerName: data.fromName,
+              peerEmployeeId: data.fromEmployeeId,
+              status: 'ringing',
+            });
+          } else if (data.signalType === 'call_accept') {
+            setActiveCall((prev) => (prev ? { ...prev, status: 'connecting' } : prev));
+          } else if (data.signalType === 'call_reject' || data.signalType === 'call_end') {
+            setActiveCall(null);
+            setIncomingCallSignals([]);
+            if (data.conversationId && data.conversationId === activeConvId) {
+              void Promise.all([loadActiveConversation(data.conversationId), loadConversations()]);
+            } else {
+              void loadConversations();
+            }
+          } else {
+            setIncomingCallSignals((prev) => [...prev, data]);
+          }
+        } catch {}
+      });
+    });
+  }, [currentEmployeeId, loadActiveConversation]);
 
   const pinnedConversations = useMemo(
     () => conversations.filter((c) => c.isPinned),

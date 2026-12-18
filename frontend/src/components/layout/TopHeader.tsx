@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { resolveAvatarSrc } from '@/lib/employeeAdminApi';
+import { subscribeChat } from '@/lib/chatStream';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -33,7 +35,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useChatNotifications } from '@/context/ChatNotificationContext';
-import { fetchConversations, ChatConversationSummary, getChatStreamUrl } from '@/lib/chatApi';
+import { fetchConversations, ChatConversationSummary } from '@/lib/chatApi';
 import { fetchGlobalSearch, GlobalSearchResultItem } from '@/lib/dashboardApi';
 import { MAIN_NAV_ITEMS, filterNavByRole } from '@/lib/navigation';
 import { useDismissable } from '@/hooks/useDismissable';
@@ -130,41 +132,54 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
   }, [searchQuery]);
 
   const userId = user?.id;
+  const chatWorkspace = pathname === '/chat' || pathname === '/chat/';
+  const chatState = useRef({ recentChats, showChatNotification });
+  chatState.current = { recentChats, showChatNotification };
+
   useEffect(() => {
     if (!userId) return;
     let active = true;
-    const loadUnread = () => {
-      fetchConversations({ type: 'All' })
-        .then((res) => {
-          if (active) setRecentChats(res.conversations || []);
-        })
-        .catch(() => {});
-    };
-    loadUnread();
-    const timer = setInterval(loadUnread, 60000);
-
-    let es: EventSource | null = null;
-    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/chat')) {
+    let pending = false;
+    let queued = false;
+    let failures = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const loadUnread = async () => {
+      if (!active) return;
+      if (pending) {
+        queued = true;
+        return;
+      }
+      clearTimeout(timer);
+      pending = true;
       try {
-        es = new EventSource(getChatStreamUrl(), { withCredentials: true });
-        es.addEventListener('connected', () => console.log('✅ TopHeader SSE connected'));
-        es.onerror = (error) => console.warn('❌ TopHeader SSE error:', error);
-      
+        const res = await fetchConversations({ type: 'All' });
+        if (active) setRecentChats(res.conversations || []);
+        failures = 0;
+      } catch {
+        failures = Math.min(3, failures + 1);
+      } finally {
+        pending = false;
+        if (active) {
+          const delay = queued && !failures ? 250 : 60_000 * 2 ** failures;
+          queued = false;
+          timer = setTimeout(loadUnread, delay);
+        }
+      }
+    };
+    void loadUnread();
+
+    const unsubscribe = chatWorkspace ? undefined : subscribeChat((es) => {
       es.addEventListener('new_message', (ev) => {
         loadUnread();
-        
+
         // Show chat notification for new messages
         try {
           const data = JSON.parse((ev as MessageEvent).data);
-          console.log('📨 TopHeader - New message SSE event:', data);
-          console.log('Current user employee ID:', user?.employee?.id);
-          console.log('Sender employee ID:', data.senderEmployeeId);
-          
+
           if (data.senderEmployeeId !== user?.employee?.id) {
-            console.log('✅ TopHeader - Message is from another user, showing notification...');
-            const conversation = recentChats.find(c => c._id === data.conversationId);
+            const conversation = chatState.current.recentChats.find(c => c._id === data.conversationId);
             const conversationName = conversation?.name || conversation?.lastMessagePreview || 'Chat';
-            
+
             // Backend sends message data directly, not nested in 'message' object
             const chatMessage = {
               _id: data.messageId || data._id,
@@ -179,11 +194,8 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
               isDeleted: false,
               createdAt: data.createdAt || new Date().toISOString(),
             };
-            
-            showChatNotification(chatMessage, conversationName);
-            console.log('✅ TopHeader - Chat notification triggered!');
-          } else {
-            console.log('❌ TopHeader - Skipping notification - message is from current user');
+
+            chatState.current.showChatNotification(chatMessage, conversationName);
           }
         } catch (error) {
           console.error('❌ TopHeader - Error processing new message event:', error);
@@ -197,23 +209,18 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
           }
         } catch {}
       });
-      } catch (error) {
-        console.error('❌ Failed to create SSE connection:', error);
-      }
-    }
+    });
 
     const handleReadSync = () => loadUnread();
     window.addEventListener('chat-unread-updated', handleReadSync);
 
     return () => {
       active = false;
-      clearInterval(timer);
-      if (es) {
-        es.close();
-      }
+      clearTimeout(timer);
+      unsubscribe?.();
       window.removeEventListener('chat-unread-updated', handleReadSync);
     };
-  }, [userId, showChatNotification, recentChats, user?.employee?.id]);
+  }, [userId, chatWorkspace, user?.employee?.id]);
 
   const totalUnreadChats = recentChats.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
 
@@ -638,11 +645,7 @@ export function TopHeader({ onOpenMobile }: TopHeaderProps) {
               <div className="w-8 h-8 rounded-full crm-active-gradient flex items-center justify-center text-white font-bold text-xs shrink-0 overflow-hidden">
                 {user?.employee?.avatarUrl ? (
                   <img
-                    src={
-                      user.employee.avatarUrl.startsWith('/api/v1/')
-                        ? `${process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/v1\/?$/, '') || 'http://localhost:4000'}${user.employee.avatarUrl}`
-                        : user.employee.avatarUrl
-                    }
+                    src={resolveAvatarSrc(user.employee.avatarUrl) ?? undefined}
                     alt={displayName}
                     className="w-full h-full object-cover"
                   />

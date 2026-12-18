@@ -1,0 +1,11 @@
+[build]
+  command = "npm --workspace @dream-byte/frontend run build"
+  publish = "frontend/.next"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Terminate the same-origin API at the edge, including long-lived chat SSE.
+[[edge_functions]]
+  function = "crm-api"
+  path = "/api/v1/*"

@@ -51,3 +51,6 @@ scratch/
 *_REPORT.md
 FIRST_SUPER_ADMIN_LOGIN_SECURITY_VERIFICATION.md
 PHASE_3_STEP_3_1_BACKEND_ARCHITECTURE_AUDIT.md
+
+# Netlify CLI state and generated deployment bundles
+.netlify/
