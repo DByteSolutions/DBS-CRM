@@ -1,0 +1,130 @@
+
+name: Deploy Dream Byte CRM Production
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crm-production-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Hostinger VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Deploy CRM
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+
+        run: |
+          set -Eeuo pipefail
+
+          test -n "$DEPLOY_HOST"
+          test -n "$DEPLOY_USER"
+          test -n "$DEPLOY_SSH_KEY"
+          test -n "$DEPLOY_KNOWN_HOSTS"
+
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+          ssh \
+            -i "$HOME/.ssh/deploy_key" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' <<'REMOTE'
+
+          set -Eeuo pipefail
+
+          echo "=== INITIALIZING NODE.JS ==="
+
+          export NVM_DIR="$HOME/.nvm"
+          . "$NVM_DIR/nvm.sh"
+          nvm use 22.24.0 >/dev/null
+
+          node -v
+          npm -v
+
+          echo "=== ENTERING CRM PROJECT ==="
+
+          cd /var/www/dbs-crm-v2
+
+          echo "=== UPDATING MAIN BRANCH ==="
+
+          git pull --ff-only origin main
+
+          echo "=== INSTALLING DEPENDENCIES ==="
+
+          npm ci
+
+          echo "=== BUILDING BACKEND ==="
+
+          npm run build:backend
+
+          echo "=== BUILDING FRONTEND ==="
+
+          NEXT_IGNORE_INCORRECT_LOCKFILE=1 npm run build:frontend
+
+          echo "=== RESTARTING CRM BACKEND ==="
+
+          pm2 restart dbs-crm-backend
+
+          echo "=== RESTARTING CRM FRONTEND ==="
+
+          pm2 restart dbs-crm-frontend
+
+          echo "=== CHECKING BACKEND ==="
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5201/api/v1/auth/csrf >/dev/null; then
+              echo "Backend health check passed."
+              break
+            fi
+
+            if [ "$i" -eq 30 ]; then
+              echo "Backend health check failed."
+              exit 1
+            fi
+
+            sleep 2
+          done
+
+          echo "=== CHECKING FRONTEND ==="
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5200/login >/dev/null; then
+              echo "Frontend health check passed."
+              break
+            fi
+
+            if [ "$i" -eq 30 ]; then
+              echo "Frontend health check failed."
+              exit 1
+            fi
+
+            sleep 2
+          done
+
+          echo "=== DEPLOYMENT COMPLETED ==="
+
+          pm2 status
+
+          REMOTE
