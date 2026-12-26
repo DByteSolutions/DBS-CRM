@@ -33,6 +33,9 @@ import {
   WorkdayTemplate,
   HolidayCalendar,
 } from '@/lib/teamsApi';
+import { useAuth } from '@/context/AuthContext';
+import { hasModuleActionPermission } from '@/lib/authNavigation';
+import { ShieldAlert } from 'lucide-react';
 
 const DEPARTMENTS = [
   'Development',
@@ -51,6 +54,8 @@ function getInitials(name: string) {
 
 export default function CreateTeamPage() {
   const router = useRouter();
+  const { effectiveGrants } = useAuth();
+  const canCreateTeam = hasModuleActionPermission(effectiveGrants, 'teams', 'create');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [department, setDepartment] = useState(DEPARTMENTS[0]);
@@ -72,6 +77,7 @@ export default function CreateTeamPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!canCreateTeam) return;
     Promise.all([fetchEmployeesList(), fetchTeamHierarchy(), fetchWorkdayTemplates(), fetchHolidayCalendars()]).then(
       ([emps, hier, wd, hc]) => {
         setEmployees(emps.map((e) => ({ ...e, _id: e._id || (e as any).id })));
@@ -80,7 +86,7 @@ export default function CreateTeamPage() {
         setCalendars(hc);
       }
     );
-  }, []);
+  }, [canCreateTeam]);
 
   const selectedEmployees = useMemo(
     () => employees.filter((e) => memberEmployeeIds.includes(e._id)),
@@ -134,6 +140,23 @@ export default function CreateTeamPage() {
       setSubmitting(false);
     }
   };
+
+  if (!canCreateTeam) {
+    return (
+      <PageContainer>
+        <div className="p-10 text-center">
+          <ShieldAlert className="w-10 h-10 text-amber-500 mx-auto mb-3" />
+          <h1 className="text-lg font-bold text-slate-800">Access Restricted</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Only HR or administrators can create teams. Contact your HR team if you need a new team.
+          </p>
+          <Link href="/team">
+            <Button variant="outline" className="mt-4">Back to Teams</Button>
+          </Link>
+        </div>
+      </PageContainer>
+    );
+  }
 
   return (
     <PageContainer>

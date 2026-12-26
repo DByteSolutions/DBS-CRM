@@ -36,6 +36,8 @@ import {
   ReportingNode,
 } from '@/lib/teamsApi';
 import { fetchEmployeesList } from '@/lib/leadsApi';
+import { useAuth } from '@/context/AuthContext';
+import { hasModuleActionPermission } from '@/lib/authNavigation';
 
 function getInitials(name: string) {
   const parts = name.trim().split(/\s+/);
@@ -67,6 +69,8 @@ function countInactive(node: ReportingNode): number {
 }
 
 export default function ReportingHierarchyPage() {
+  const { effectiveGrants } = useAuth();
+  const canEditTeam = hasModuleActionPermission(effectiveGrants, 'teams', 'edit');
   const [hierarchy, setHierarchy] = useState<ReportingNode[]>([]);
   const [teams, setTeams] = useState<{ id: string; name: string }[]>([]);
   const [employees, setEmployees] = useState<Array<{ _id: string; fullName: string; designation?: string }>>([]);
@@ -232,9 +236,11 @@ export default function ReportingHierarchyPage() {
             </div>
           </div>
           <div className="flex gap-2">
-            <Button onClick={() => { if (hierarchy[0]) setSetManagerOpen(hierarchy[0]); }}>
-              <UserCog className="w-4 h-4 mr-1.5" /> Set Reporting Manager
-            </Button>
+            {canEditTeam && (
+              <Button onClick={() => { if (hierarchy[0]) setSetManagerOpen(hierarchy[0]); }}>
+                <UserCog className="w-4 h-4 mr-1.5" /> Set Reporting Manager
+              </Button>
+            )}
             <ExportDropdown onExport={exportHierarchy} />
             <div className="relative">
               <Button data-action-dropdown-trigger aria-expanded={moreOpen} aria-label="More actions" variant="outline" onClick={() => setMoreOpen((s) => !s)}><MoreHorizontal className="w-4 h-4" /></Button>
@@ -394,9 +400,11 @@ export default function ReportingHierarchyPage() {
                     Access is controlled by role-based permissions set by Super Admin.
                   </div>
 
-                  <Button variant="outline" className="w-full" onClick={() => setSetManagerOpen(selected)}>
-                    <UserCog className="w-4 h-4 mr-1.5" /> Set Reporting Manager
-                  </Button>
+                  {canEditTeam && (
+                    <Button variant="outline" className="w-full" onClick={() => setSetManagerOpen(selected)}>
+                      <UserCog className="w-4 h-4 mr-1.5" /> Set Reporting Manager
+                    </Button>
+                  )}
                 </div>
               )}
             </CardContent>

@@ -1,6 +1,7 @@
 import {
   ActiveRoleAssignment,
   EffectiveGrants,
+  PermissionAction,
   PermissionModuleId,
   UserRole,
 } from '@dream-byte/shared';
@@ -84,6 +85,18 @@ export function hasModuleViewPermission(
   }
   const grant = effectiveGrants.modules[moduleId];
   return Boolean(grant && grant.actions.includes('view'));
+}
+
+export function hasModuleActionPermission(
+  effectiveGrants: EffectiveGrants | null | undefined,
+  moduleId: PermissionModuleId,
+  action: PermissionAction
+): boolean {
+  if (!effectiveGrants) {
+    return false;
+  }
+  const grant = effectiveGrants.modules[moduleId];
+  return Boolean(grant && grant.actions.includes(action));
 }
 
 export function canAccessRoute(

@@ -29,6 +29,8 @@ import {
   HolidayCalendar,
 } from '@/lib/teamsApi';
 import { fetchSystemSettings, BackendHoliday } from '@/lib/settingsApi';
+import { useAuth } from '@/context/AuthContext';
+import { hasModuleActionPermission } from '@/lib/authNavigation';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -41,6 +43,8 @@ function normalizeHolidayIds(cal: HolidayCalendar): string[] {
 }
 
 export default function WorkSchedulesPage() {
+  const { effectiveGrants } = useAuth();
+  const canEditTeam = hasModuleActionPermission(effectiveGrants, 'teams', 'edit');
   const [workdays, setWorkdays] = useState<WorkdayTemplate[]>([]);
   const [calendars, setCalendars] = useState<HolidayCalendar[]>([]);
   const [holidays, setHolidays] = useState<BackendHoliday[]>([]);
@@ -56,11 +60,15 @@ export default function WorkSchedulesPage() {
       const [w, h, s] = await Promise.all([
         fetchWorkdayTemplates(),
         fetchHolidayCalendars(),
-        fetchSystemSettings(),
+        // Holiday master data lives under the 'settings' module — only HR/Admin
+        // can read it, and it's only needed to edit holiday calendars.
+        canEditTeam
+          ? fetchSystemSettings().catch(() => null)
+          : Promise.resolve(null),
       ]);
       setWorkdays(w);
       setCalendars(h);
-      setHolidays(s.holidays);
+      setHolidays(s?.holidays ?? []);
     } finally {
       setLoading(false);
     }
@@ -68,7 +76,8 @@ export default function WorkSchedulesPage() {
 
   useEffect(() => {
     load();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canEditTeam]);
 
   const handleSaveWorkday = async (tpl: WorkdayTemplate) => {
     setSaving(true);
@@ -121,9 +130,11 @@ export default function WorkSchedulesPage() {
               <p className="text-sm text-slate-500">Manage workday templates and holiday calendars for your teams.</p>
             </div>
           </div>
-          <Button onClick={() => setEditing({ name: '', timezone: 'Asia/Kolkata', workingDays: [1, 2, 3, 4, 5], weeklyOffDays: [0, 6], workdayStart: '09:30', workdayEnd: '18:30', breakDurationMinutes: 60, description: '', isActive: true })}>
-            <Plus className="w-4 h-4 mr-1.5" /> New Workday Template
-          </Button>
+          {canEditTeam && (
+            <Button onClick={() => setEditing({ name: '', timezone: 'Asia/Kolkata', workingDays: [1, 2, 3, 4, 5], weeklyOffDays: [0, 6], workdayStart: '09:30', workdayEnd: '18:30', breakDurationMinutes: 60, description: '', isActive: true })}>
+              <Plus className="w-4 h-4 mr-1.5" /> New Workday Template
+            </Button>
+          )}
         </div>
 
         <div className="flex gap-1 border-b border-slate-200">
@@ -158,12 +169,12 @@ export default function WorkSchedulesPage() {
                     <th className="text-left px-4 py-3 font-semibold">Working Days</th>
                     <th className="text-left px-4 py-3 font-semibold">Hours</th>
                     <th className="text-left px-4 py-3 font-semibold">Status</th>
-                    <th className="text-left px-4 py-3 font-semibold">Actions</th>
+                    {canEditTeam && <th className="text-left px-4 py-3 font-semibold">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {loading && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">Loading…</td></tr>}
-                  {!loading && workdays.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">No workday templates.</td></tr>}
+                  {loading && <tr><td colSpan={canEditTeam ? 6 : 5} className="px-4 py-8 text-center text-slate-400">Loading…</td></tr>}
+                  {!loading && workdays.length === 0 && <tr><td colSpan={canEditTeam ? 6 : 5} className="px-4 py-8 text-center text-slate-400">No workday templates.</td></tr>}
                   {!loading && workdays.map((w) => (
                     <tr key={w._id || w.id} className="border-t border-slate-100 hover:bg-slate-50">
                       <td className="px-4 py-3 font-medium text-slate-800">{w.name}</td>
@@ -171,9 +182,11 @@ export default function WorkSchedulesPage() {
                       <td className="px-4 py-3 text-slate-600">{w.workingDays.map((d) => DAYS[d]).join(', ')}</td>
                       <td className="px-4 py-3 text-slate-600">{w.workdayStart} – {w.workdayEnd}</td>
                       <td className="px-4 py-3"><Badge variant={w.isActive ? 'success' : 'default'}>{w.isActive ? 'Active' : 'Inactive'}</Badge></td>
-                      <td className="px-4 py-3">
-                        <Button variant="ghost" size="sm" onClick={() => setEditing({ ...w })}><Pencil className="w-4 h-4" /></Button>
-                      </td>
+                      {canEditTeam && (
+                        <td className="px-4 py-3">
+                          <Button variant="ghost" size="sm" onClick={() => setEditing({ ...w })}><Pencil className="w-4 h-4" /></Button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -183,27 +196,29 @@ export default function WorkSchedulesPage() {
         )}
 
         {tab === 'holiday' && (
-          <div className="flex flex-wrap gap-3">
-            <Button variant="outline" onClick={() => setEditingCal({ name: '', year: new Date().getFullYear(), holidayIds: [], description: '', isActive: true })}>
-              <Plus className="w-4 h-4 mr-1.5" /> New Holiday Calendar
-            </Button>
-            <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {calendars.map((c) => (
-                <Card key={c._id || c.id}>
-                  <CardContent className="py-4">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="font-bold text-slate-800">{c.name}</div>
-                        <div className="text-xs text-slate-500">{c.year} • {c.holidayIds.length} holidays</div>
-                      </div>
-                      <Button variant="ghost" size="sm" onClick={() => setEditingCal({ ...c, holidayIds: normalizeHolidayIds(c) })}><Pencil className="w-4 h-4" /></Button>
+          <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {canEditTeam && (
+              <Button variant="outline" onClick={() => setEditingCal({ name: '', year: new Date().getFullYear(), holidayIds: [], description: '', isActive: true })}>
+                <Plus className="w-4 h-4 mr-1.5" /> New Holiday Calendar
+              </Button>
+            )}
+            {calendars.map((c) => (
+              <Card key={c._id || c.id}>
+                <CardContent className="py-4">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <div className="font-bold text-slate-800">{c.name}</div>
+                      <div className="text-xs text-slate-500">{c.year} • {c.holidayIds.length} holidays</div>
                     </div>
-                    {c.description && <p className="text-sm text-slate-500 mt-2">{c.description}</p>}
-                    <Badge variant={c.isActive ? 'success' : 'default'} className="mt-3">{c.isActive ? 'Active' : 'Inactive'}</Badge>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+                    {canEditTeam && (
+                      <Button variant="ghost" size="sm" onClick={() => setEditingCal({ ...c, holidayIds: normalizeHolidayIds(c) })}><Pencil className="w-4 h-4" /></Button>
+                    )}
+                  </div>
+                  {c.description && <p className="text-sm text-slate-500 mt-2">{c.description}</p>}
+                  <Badge variant={c.isActive ? 'success' : 'default'} className="mt-3">{c.isActive ? 'Active' : 'Inactive'}</Badge>
+                </CardContent>
+              </Card>
+            ))}
           </div>
         )}
       </div>

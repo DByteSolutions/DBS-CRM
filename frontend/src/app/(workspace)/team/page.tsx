@@ -49,6 +49,8 @@ import {
   fetchTeamSummary,
   archiveTeam,
 } from '@/lib/teamsApi';
+import { useAuth } from '@/context/AuthContext';
+import { hasModuleActionPermission } from '@/lib/authNavigation';
 
 type TabKey = 'teams' | 'users';
 
@@ -208,9 +210,11 @@ function MemberAvatar({ name, size = 'sm' }: { name: string; size?: 'sm' | 'md' 
 
 function TeamDetailDrawer({
   team,
+  canEdit,
   onClose,
 }: {
   team: TeamRecord | null;
+  canEdit: boolean;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<'overview' | 'members' | 'settings'>('overview');
@@ -353,16 +357,27 @@ function TeamDetailDrawer({
         </div>
 
         <div className="sticky bottom-0 bg-white border-t border-slate-200 p-4 flex gap-2">
-          <Link href={`/team/${team.id}`} className="flex-1">
-            <Button variant="outline" className="w-full">
-              <Users className="w-4 h-4 mr-1.5" /> Add Member
-            </Button>
-          </Link>
-          <Link href={`/team/configuration?teamId=${team.id}`} className="flex-1">
-            <Button className="w-full">
-              <Settings className="w-4 h-4 mr-1.5" /> Edit Team
-            </Button>
-          </Link>
+          {canEdit && (
+            <>
+              <Link href={`/team/${team.id}`} className="flex-1">
+                <Button variant="outline" className="w-full">
+                  <Users className="w-4 h-4 mr-1.5" /> Add Member
+                </Button>
+              </Link>
+              <Link href={`/team/configuration?teamId=${team.id}`} className="flex-1">
+                <Button className="w-full">
+                  <Settings className="w-4 h-4 mr-1.5" /> Edit Team
+                </Button>
+              </Link>
+            </>
+          )}
+          {!canEdit && (
+            <Link href={`/team/${team.id}`} className="flex-1">
+              <Button variant="outline" className="w-full">
+                <Eye className="w-4 h-4 mr-1.5" /> View Team
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
     </div>
@@ -370,6 +385,9 @@ function TeamDetailDrawer({
 }
 
 export default function TeamManagementPage() {
+  const { effectiveGrants } = useAuth();
+  const canCreateTeam = hasModuleActionPermission(effectiveGrants, 'teams', 'create');
+  const canEditTeam = hasModuleActionPermission(effectiveGrants, 'teams', 'edit');
   const [activeTab, setActiveTab] = useState<TabKey>('teams');
   const [summary, setSummary] = useState<TeamSummary | null>(null);
   const [hierarchy, setHierarchy] = useState<TeamHierarchyNode[]>([]);
@@ -565,11 +583,13 @@ export default function TeamManagementPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Link href="/team/new">
-              <Button>
-                <Plus className="w-4 h-4 mr-1.5" /> Create Team
-              </Button>
-            </Link>
+            {canCreateTeam && (
+              <Link href="/team/new">
+                <Button>
+                  <Plus className="w-4 h-4 mr-1.5" /> Create Team
+                </Button>
+              </Link>
+            )}
             <ExportDropdown onExport={exportTeams} />
             <div className="relative">
               <Button data-action-dropdown-trigger aria-expanded={moreActions} variant="outline" onClick={() => setMoreActions((s) => !s)}>
@@ -883,8 +903,12 @@ export default function TeamManagementPage() {
                                 className="w-40 bg-white border border-slate-200 rounded-lg shadow-lg py-1"
                               >
                                 <Link href={`/team/${t.id}`} onClick={() => setRowActionFor(null)} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Eye className="w-4 h-4 text-slate-400" /> View</Link>
-                                <Link href={`/team/configuration?teamId=${t.id}`} onClick={() => setRowActionFor(null)} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Pencil className="w-4 h-4 text-slate-400" /> Edit</Link>
-                                <button onClick={() => handleArchive(t.id)} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2 text-slate-600"><Archive className="w-4 h-4 text-slate-400" /> Archive</button>
+                                {canEditTeam && (
+                                  <>
+                                    <Link href={`/team/configuration?teamId=${t.id}`} onClick={() => setRowActionFor(null)} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2"><Pencil className="w-4 h-4 text-slate-400" /> Edit</Link>
+                                    <button onClick={() => handleArchive(t.id)} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center gap-2 text-slate-600"><Archive className="w-4 h-4 text-slate-400" /> Archive</button>
+                                  </>
+                                )}
                               </ActionDropdownPanel>
                             )}
                           </div>
@@ -920,7 +944,7 @@ export default function TeamManagementPage() {
         )}
       </div>
 
-      <TeamDetailDrawer team={selectedTeamRecord} onClose={() => setSelectedTeam(null)} />
+      <TeamDetailDrawer team={selectedTeamRecord} canEdit={canEditTeam} onClose={() => setSelectedTeam(null)} />
     </PageContainer>
   );
 }

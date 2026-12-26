@@ -39,6 +39,8 @@ import {
   TeamRecord,
   TeamMember,
 } from '@/lib/teamsApi';
+import { useAuth } from '@/context/AuthContext';
+import { hasModuleActionPermission } from '@/lib/authNavigation';
 
 function getInitials(name: string) {
   const parts = name.trim().split(/\s+/);
@@ -60,6 +62,8 @@ export default function TeamDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const teamId = params.id;
+  const { effectiveGrants } = useAuth();
+  const canEditTeam = hasModuleActionPermission(effectiveGrants, 'teams', 'edit');
 
   const [team, setTeam] = useState<TeamRecord | null>(null);
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -193,12 +197,16 @@ export default function TeamDetailPage() {
             </div>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setConfirmArchive(true)}>
-              <Trash2 className="w-4 h-4 mr-1.5" /> Archive
-            </Button>
-            <Link href={`/team/configuration?teamId=${team.id}`}>
-              <Button><UserCog className="w-4 h-4 mr-1.5" /> Edit Configuration</Button>
-            </Link>
+            {canEditTeam && (
+              <>
+                <Button variant="outline" onClick={() => setConfirmArchive(true)}>
+                  <Trash2 className="w-4 h-4 mr-1.5" /> Archive
+                </Button>
+                <Link href={`/team/configuration?teamId=${team.id}`}>
+                  <Button><UserCog className="w-4 h-4 mr-1.5" /> Edit Configuration</Button>
+                </Link>
+              </>
+            )}
           </div>
         </div>
 
@@ -257,7 +265,7 @@ export default function TeamDetailPage() {
                 <option>Active</option>
                 <option>Inactive</option>
               </select>
-              <Button onClick={() => setAddOpen(true)}><Plus className="w-4 h-4 mr-1.5" /> Add Members</Button>
+              {canEditTeam && <Button onClick={() => setAddOpen(true)}><Plus className="w-4 h-4 mr-1.5" /> Add Members</Button>}
               <Button variant="outline" size="sm" onClick={load}><RefreshCw className="w-4 h-4" /></Button>
             </div>
 
@@ -269,12 +277,12 @@ export default function TeamDetailPage() {
                     <th className="text-left px-4 py-3 font-semibold">Role in Team</th>
                     <th className="text-left px-4 py-3 font-semibold">Designation</th>
                     <th className="text-left px-4 py-3 font-semibold">Status</th>
-                    <th className="text-left px-4 py-3 font-semibold">Actions</th>
+                    {canEditTeam && <th className="text-left px-4 py-3 font-semibold">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {filteredMembers.length === 0 && (
-                    <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-400">No members.</td></tr>
+                    <tr><td colSpan={canEditTeam ? 5 : 4} className="px-4 py-8 text-center text-slate-400">No members.</td></tr>
                   )}
                   {filteredMembers.map((m) => (
                     <tr key={m.id} className="border-t border-slate-100 hover:bg-slate-50">
@@ -292,12 +300,14 @@ export default function TeamDetailPage() {
                       <td className="px-4 py-3"><Badge variant={m.roleInTeam === 'Lead' ? 'info' : 'default'}>{m.roleInTeam}</Badge></td>
                       <td className="px-4 py-3 text-slate-600">{m.designation}</td>
                       <td className="px-4 py-3"><Badge variant={m.employmentStatus === 'Active' ? 'success' : 'default'}>{m.employmentStatus}</Badge></td>
-                      <td className="px-4 py-3">
-                        <div className="flex gap-1">
-                          <Button variant="ghost" size="sm" onClick={() => { setTransferOpen(m.id); setTransferToTeamId(''); }}>Transfer</Button>
-                          <Button variant="ghost" size="sm" onClick={() => handleRemove(m.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
-                        </div>
-                      </td>
+                      {canEditTeam && (
+                        <td className="px-4 py-3">
+                          <div className="flex gap-1">
+                            <Button variant="ghost" size="sm" onClick={() => { setTransferOpen(m.id); setTransferToTeamId(''); }}>Transfer</Button>
+                            <Button variant="ghost" size="sm" onClick={() => handleRemove(m.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -317,13 +327,15 @@ export default function TeamDetailPage() {
                   <div className="font-medium text-slate-800">Team Lead</div>
                   <div className="text-sm text-slate-500">{team.teamLead?.fullName || 'No lead assigned'}</div>
                 </div>
-                <Button variant="outline" onClick={() => { setNewLeadId(team.leadEmployeeId || ''); setLeadOpen(true); }}>
-                  <Crown className="w-4 h-4 mr-1.5" /> Change Lead
-                </Button>
+                {canEditTeam && (
+                  <Button variant="outline" onClick={() => { setNewLeadId(team.leadEmployeeId || ''); setLeadOpen(true); }}>
+                    <Crown className="w-4 h-4 mr-1.5" /> Change Lead
+                  </Button>
+                )}
               </div>
-              <p className="text-sm text-slate-500">Edit work schedules, holiday calendars, dashboards, and smart views in Team Configuration.</p>
+              <p className="text-sm text-slate-500">{canEditTeam ? 'Edit work schedules, holiday calendars, dashboards, and smart views in Team Configuration.' : 'Work schedules, holiday calendars, dashboards, and smart views are managed in Team Configuration by HR or administrators.'}</p>
               <Link href={`/team/configuration?teamId=${team.id}`}>
-                <Button><UserCog className="w-4 h-4 mr-1.5" /> Open Team Configuration</Button>
+                <Button variant={canEditTeam ? 'primary' : 'outline'}><UserCog className="w-4 h-4 mr-1.5" /> {canEditTeam ? 'Open Team Configuration' : 'View Team Configuration'}</Button>
               </Link>
             </CardContent>
           </Card>

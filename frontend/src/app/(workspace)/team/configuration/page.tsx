@@ -27,6 +27,8 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { fetchTeams, fetchWorkdayTemplates, fetchHolidayCalendars, updateTeam, TeamRecord } from '@/lib/teamsApi';
+import { useAuth } from '@/context/AuthContext';
+import { hasModuleActionPermission } from '@/lib/authNavigation';
 
 type SectionKey = 'general' | 'work-schedule' | 'holiday-calendar' | 'dashboards' | 'smart-views' | 'access' | 'notifications';
 
@@ -41,6 +43,8 @@ const SECTIONS: { key: SectionKey; label: string; icon: React.ComponentType<{ cl
 ];
 
 export default function TeamConfigurationPage() {
+  const { effectiveGrants } = useAuth();
+  const canEditTeam = hasModuleActionPermission(effectiveGrants, 'teams', 'edit');
   const searchParams = useSearchParams();
   const initialTeamId = searchParams.get('teamId') || '';
 
@@ -144,12 +148,14 @@ export default function TeamConfigurationPage() {
               <p className="text-sm text-slate-500">Configure team settings, work schedules, views and operational preferences.</p>
             </div>
           </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={handleReset}><RotateCcw className="w-4 h-4 mr-1.5" /> Reset</Button>
-            <Button onClick={handleSave} isLoading={saving}>
-              {saved ? <><Check className="w-4 h-4 mr-1.5" /> Saved</> : <><Save className="w-4 h-4 mr-1.5" /> Save Changes</>}
-            </Button>
-          </div>
+          {canEditTeam && (
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={handleReset}><RotateCcw className="w-4 h-4 mr-1.5" /> Reset</Button>
+              <Button onClick={handleSave} isLoading={saving}>
+                {saved ? <><Check className="w-4 h-4 mr-1.5" /> Saved</> : <><Save className="w-4 h-4 mr-1.5" /> Save Changes</>}
+              </Button>
+            </div>
+          )}
         </div>
 
         <div className="flex gap-1 border-b border-slate-200">
@@ -229,6 +235,13 @@ export default function TeamConfigurationPage() {
                 </Card>
               )}
 
+              {!canEditTeam && (
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-800 flex gap-2">
+                  <Info className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <p>You have view-only access. Team configuration changes can only be made by HR or administrators.</p>
+                </div>
+              )}
+
               <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 text-sm text-blue-700 flex gap-2">
                 <Info className="w-4 h-4 flex-shrink-0 mt-0.5" />
                 <p>These settings define how the team is organized, its work schedules, dashboards and default views. <strong>Confidential lead, client, and project access still requires explicit permissions</strong> assigned by the Super Admin.</p>
@@ -281,7 +294,8 @@ export default function TeamConfigurationPage() {
                     <select
                       value={defaultDashboardId}
                       onChange={(e) => setDefaultDashboardId(e.target.value)}
-                      className="mt-3 w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                      disabled={!canEditTeam}
+                      className="mt-3 w-full border border-slate-300 rounded-lg px-3 py-2 text-sm disabled:bg-slate-50 disabled:text-slate-500"
                     >
                       <option value="">— None —</option>
                       <option value="default">Default Dashboard</option>
@@ -310,8 +324,9 @@ export default function TeamConfigurationPage() {
                             <button
                               key={v}
                               type="button"
+                              disabled={!canEditTeam}
                               onClick={() => toggleSmartView(v)}
-                              className={`px-3 py-1 rounded-full text-xs border ${on ? 'bg-blue-100 text-blue-700 border-blue-300' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}`}
+                              className={`px-3 py-1 rounded-full text-xs border disabled:opacity-60 disabled:cursor-not-allowed ${on ? 'bg-blue-100 text-blue-700 border-blue-300' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}`}
                             >
                               {on && <Check className="w-3 h-3 inline mr-1" />}
                               {v.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
@@ -364,21 +379,21 @@ export default function TeamConfigurationPage() {
                       <div className="font-semibold text-slate-800">Allow members to create personal views</div>
                       <div className="text-sm text-slate-500">Let team members save their own filtered views.</div>
                     </div>
-                    <Toggle checked={allowPersonalViews} onChange={setAllowPersonalViews} />
+                    <Toggle checked={allowPersonalViews} onChange={setAllowPersonalViews} disabled={!canEditTeam} />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="font-semibold text-slate-800">Show team dashboard by default</div>
                       <div className="text-sm text-slate-500">Land on the team dashboard on login.</div>
                     </div>
-                    <Toggle checked={showTeamDashboard} onChange={setShowTeamDashboard} />
+                    <Toggle checked={showTeamDashboard} onChange={setShowTeamDashboard} disabled={!canEditTeam} />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="font-semibold text-slate-800">Send team-level notifications</div>
                       <div className="text-sm text-slate-500">Notify members of team-wide updates.</div>
                     </div>
-                    <Toggle checked={notifyMembers} onChange={setNotifyMembers} />
+                    <Toggle checked={notifyMembers} onChange={setNotifyMembers} disabled={!canEditTeam} />
                   </div>
                 </CardContent>
               </Card>
@@ -390,11 +405,13 @@ export default function TeamConfigurationPage() {
   );
 }
 
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <button
+      type="button"
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`w-11 h-6 rounded-full transition ${checked ? 'bg-blue-600' : 'bg-slate-300'}`}
+      className={`w-11 h-6 rounded-full transition disabled:opacity-50 disabled:cursor-not-allowed ${checked ? 'bg-blue-600' : 'bg-slate-300'}`}
     >
       <div className={`w-5 h-5 bg-white rounded-full shadow transition ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
     </button>
