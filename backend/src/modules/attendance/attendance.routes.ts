@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { objectIdParamSchema } from '../../api/contracts/filtering.js';
 import { rateLimitKey } from '../../middleware/rateLimiter.js';
 import rateLimit from 'express-rate-limit';
 import { authenticateSession } from '../../middleware/authenticateSession.js';
@@ -19,6 +20,8 @@ import {
   getTodayAttendanceController,
   manualCheckInController,
   markAttendanceController,
+  listBlockedAttendanceLoginsController,
+  unblockAttendanceLoginController,
   verifyOfficeNetworkController,
 } from './attendance.controller.js';
 import {
@@ -101,6 +104,12 @@ attendanceRouter.get(
   getCorrectionsHistoryController
 );
 
+attendanceRouter.get(
+  '/blocked-login',
+  requireModuleAccess('attendance', 'view'),
+  listBlockedAttendanceLoginsController
+);
+
 attendanceRouter.post(
   '/mark',
   csrfGuard,
@@ -123,4 +132,12 @@ attendanceRouter.post(
   requireModuleAccess('attendance', 'edit'),
   validateRequest({ body: correctAttendanceBodySchema }),
   correctAttendanceController
+);
+
+attendanceRouter.post(
+  '/:id/unblock-login',
+  csrfGuard,
+  requireModuleAccess('attendance', 'edit'),
+  validateRequest({ params: objectIdParamSchema }),
+  unblockAttendanceLoginController
 );

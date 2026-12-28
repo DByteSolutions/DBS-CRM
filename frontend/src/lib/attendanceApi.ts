@@ -350,6 +350,27 @@ export interface TodayAttendanceData {
   schedule: { workdayStart: string; workdayEnd: string; lateGraceMinutes: number };
 }
 
+export interface BlockedLoginEmployee {
+  employeeId: string;
+  employeeCode: string;
+  fullName: string;
+  workEmail: string;
+  department: string;
+  designation: string;
+  blockedAt: string | null;
+  reason: string | null;
+}
+
+export async function fetchBlockedLogins(): Promise<{ items: BlockedLoginEmployee[] }> {
+  return apiRequest('/attendance/blocked-login', { method: 'GET' });
+}
+
+export async function unblockEmployeeLogin(
+  employeeId: string
+): Promise<{ employeeId: string; unblocked: boolean }> {
+  return apiRequest(`/attendance/${employeeId}/unblock-login`, { method: 'POST' });
+}
+
 export async function fetchTodayAttendance(): Promise<TodayAttendanceData> {
   return apiRequest<TodayAttendanceData>('/attendance/me/today');
 }

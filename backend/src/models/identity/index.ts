@@ -219,6 +219,12 @@ export interface IEmployee {
     | 'Contract'
     | 'Intern'
     | 'Consultant';
+  attendanceLoginBlocked?: boolean;
+  attendanceLoginBlockedAt?: Date | null;
+  attendanceLoginBlockedReason?: string;
+  attendanceLoginBlockedBy?: Types.ObjectId | null;
+  attendanceLoginUnblockedAt?: Date | null;
+  attendanceLoginUnblockedBy?: Types.ObjectId | null;
   isDeleted: boolean;
   deletedAt?: Date | null;
   createdAt: Date;
@@ -281,6 +287,12 @@ const EmployeeSchema = new Schema<IEmployee>(
       ],
       default: 'Full-time Permanent',
     },
+    attendanceLoginBlocked: { type: Boolean, default: false },
+    attendanceLoginBlockedAt: { type: Date, default: null },
+    attendanceLoginBlockedReason: { type: String, trim: true, maxlength: 500, default: '' },
+    attendanceLoginBlockedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    attendanceLoginUnblockedAt: { type: Date, default: null },
+    attendanceLoginUnblockedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
   },
