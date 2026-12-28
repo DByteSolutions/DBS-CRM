@@ -833,15 +833,28 @@ export async function getMonthlyRegister(
   ]);
 
   const empIds = employees.map((e) => e._id as Types.ObjectId);
-  const records =
+  const [records, scheduleData, monthHolidays] = await Promise.all([
     empIds.length > 0
-      ? await AttendanceRecordModel.find({
+      ? AttendanceRecordModel.find({
           employeeId: { $in: empIds },
           attendanceDate: { $gte: startDate, $lte: endDate },
         })
           .lean<any[]>()
           .exec()
-      : [];
+      : Promise.resolve([]),
+    empIds.length > 0
+      ? resolveSchedulesForEmployees(empIds)
+      : Promise.resolve({ scheduleByEmp: new Map(), teamByEmp: new Map(), isOrgHoliday: false }),
+    HolidayModel.find({
+      date: { $gte: startDate, $lte: endDate },
+      isActive: true,
+      isDeleted: false,
+    })
+      .select('date')
+      .lean<any[]>()
+      .exec(),
+  ]);
+  const holidayDateSet = new Set(monthHolidays.map((h) => h.date));
 
   const recMap = new Map<string, any>();
   for (const r of records) {
@@ -895,8 +908,20 @@ export async function getMonthlyRegister(
         totals.nonWorking += 1;
         days[d] = { status: 'Holiday', code: 'H' };
       } else {
-        totals.notMarked += 1;
-        days[d] = { status: 'Not Marked', code: 'NM' };
+        // No finalized record: still surface non-working days (weekly off /
+        // holiday) instead of showing them as "Not Marked".
+        const schedule = scheduleData.scheduleByEmp.get(empKey);
+        const weeklyOffDays = schedule?.weeklyOffDays ?? [0];
+        if (holidayDateSet.has(dateStr)) {
+          totals.nonWorking += 1;
+          days[d] = { status: 'Holiday', code: 'H' };
+        } else if (weeklyOffDays.includes(dayOfWeekFromDateStr(dateStr))) {
+          totals.nonWorking += 1;
+          days[d] = { status: 'Weekly Off', code: 'WO' };
+        } else {
+          totals.notMarked += 1;
+          days[d] = { status: 'Not Marked', code: 'NM' };
+        }
       }
     }
 
