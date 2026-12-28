@@ -23,6 +23,7 @@ import {
   ArrowUpDown,
   ClipboardList,
   User,
+  Lock,
 } from 'lucide-react';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { ExportDropdown } from '@/components/ui/ExportDropdown';
@@ -40,8 +41,9 @@ import { fetchTeams, TeamRecord } from '@/lib/teamsApi';
 import { MarkAttendanceModal } from '@/components/modules/attendance/AttendanceActionModals';
 import { AttendanceMonthlyTab } from '@/components/modules/attendance/AttendanceMonthlyTab';
 import { MyAttendanceTab } from '@/components/modules/attendance/MyAttendanceTab';
+import { BlockedLoginsTab } from '@/components/modules/attendance/BlockedLoginsTab';
 
-type TabId = 'daily' | 'monthly' | 'me';
+type TabId = 'daily' | 'monthly' | 'me' | 'blocked';
 
 const DEPARTMENTS = [
   'Development',
@@ -110,7 +112,7 @@ export default function AdminAttendancePage() {
 
   const initialTab = (searchParams.get('tab') as TabId) || (canViewAttendance ? 'daily' : 'me');
   const [activeTab, setActiveTab] = useState<TabId>(
-    ['daily', 'monthly', 'me'].includes(initialTab)
+    ['daily', 'monthly', 'me', 'blocked'].includes(initialTab)
       ? initialTab
       : canViewAttendance
       ? 'daily'
@@ -463,6 +465,7 @@ export default function AdminAttendancePage() {
               ? [
                   { id: 'daily' as const, label: 'Daily Attendance', icon: CalendarCheck },
                   { id: 'monthly' as const, label: 'Monthly Register', icon: ClipboardList },
+                  { id: 'blocked' as const, label: 'Blocked Logins', icon: Lock },
                 ]
               : []),
             { id: 'me' as const, label: 'My Attendance', icon: User },
@@ -1310,6 +1313,11 @@ export default function AdminAttendancePage() {
 
         {/* TAB 3: MY ATTENDANCE */}
         {activeTab === 'me' && <MyAttendanceTab />}
+
+        {/* TAB 4: BLOCKED LOGINS */}
+        {activeTab === 'blocked' && canViewAttendance && (
+          <BlockedLoginsTab canEdit={canCorrectAttendance} />
+        )}
       </div>
 
       {/* Mark / Correct Attendance Modal */}

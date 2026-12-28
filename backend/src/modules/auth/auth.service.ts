@@ -165,6 +165,23 @@ export async function loginWithCredentials(
     );
   }
 
+  if (employee.attendanceLoginBlocked) {
+    await recordSecurityAuditEvent({
+      actorUserId: user._id,
+      actorEmployeeId: employee._id,
+      action: 'LOGIN_FAILED',
+      targetResource: 'employees',
+      targetId: employee._id.toHexString(),
+      requestId: ctx.requestId,
+      primaryRole: user.primaryRole,
+      ipAddress: ctx.ipAddress,
+      metadata: { reason: 'ATTENDANCE_LOGIN_BLOCKED' },
+    });
+    throw new PermissionDeniedError(
+      'Your CRM login is temporarily blocked due to consecutive missed attendance. Please contact HR to restore access.'
+    );
+  }
+
   // Verify MFA challenge when totpEnabled is true;
   // for privileged accounts not yet enrolled in MFA, issue a restricted 15m MFA_ENROLLMENT_ONLY session.
   let assuranceLevel: AuthAssuranceLevel =

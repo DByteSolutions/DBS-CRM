@@ -12,6 +12,18 @@ import {
   startGlobalEmailWorker,
   stopGlobalEmailWorker,
 } from './modules/email/email.worker.js';
+import {
+  startAttendanceReminderScheduler,
+  stopAttendanceReminderScheduler,
+} from './modules/attendance/attendanceReminder.service.js';
+import {
+  startWeeklyAttendanceScheduler,
+  stopWeeklyAttendanceScheduler,
+} from './modules/attendance/weeklyAttendance.service.js';
+import {
+  startMonthlyAttendanceScheduler,
+  stopMonthlyAttendanceScheduler,
+} from './modules/attendance/monthlyAttendance.service.js';
 
 let server: http.Server | null = null;
 let isShuttingDown = false;
@@ -59,6 +71,9 @@ export async function shutdownServer(
 
     await stopGlobalOutboxWorker();
     await stopGlobalEmailWorker();
+    stopAttendanceReminderScheduler();
+    stopWeeklyAttendanceScheduler();
+    stopMonthlyAttendanceScheduler();
     await disconnectDatabase();
   })();
 
@@ -84,6 +99,9 @@ async function bootstrap(): Promise<void> {
       registerEmailNotificationHandlers();
       startGlobalOutboxWorker();
       startGlobalEmailWorker();
+      startAttendanceReminderScheduler();
+      startWeeklyAttendanceScheduler();
+      startMonthlyAttendanceScheduler();
     } catch (err) {
       logger.error(
         { errMessage: err instanceof Error ? err.message : 'Database startup failed' },

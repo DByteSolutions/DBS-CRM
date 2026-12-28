@@ -252,6 +252,76 @@ export const EMAIL_TEMPLATES: Record<string, TemplateDefinition> = {
        <p>Your <strong>${escapeHtml(str(p.requestType))}</strong> request <strong>${escapeHtml(str(p.requestId))}</strong> has been <strong>${escapeHtml(str(p.status).toLowerCase())}</strong>.</p>
        ${str(p.notes) ? `<p>Notes: ${escapeHtml(str(p.notes))}</p>` : ''}`,
   },
+  attendance_missed: {
+    subject: (p) => `Reminder: Mark your attendance for ${str(p.date)}`,
+    bodyText: (p) =>
+      `Hello ${str(p.employeeName) || 'there'},\n\nIt looks like you haven't logged into the CRM today (${str(p.date)}), so your attendance has not been marked yet.\n\nPlease log in to the CRM to ensure your attendance is recorded correctly.\n\nIf you have an approved leave for today or today is a holiday, you can safely ignore this email.`,
+    bodyHtml: (p) =>
+      `<p>Hello ${escapeHtml(str(p.employeeName) || 'there')},</p>
+       <p>It looks like you haven't logged into the CRM today (<strong>${escapeHtml(str(p.date))}</strong>), so your attendance has not been marked yet.</p>
+       <p>Please log in to the CRM to ensure your attendance is recorded correctly.</p>
+       <p>If you have an approved leave for today or today is a holiday, you can safely ignore this email.</p>`,
+    actionUrl: (p) => str(p.loginUrl) || undefined,
+    actionLabel: 'Login Now',
+  },
+  attendance_consecutive_missed: {
+    subject: (p) => `Warning: ${str(p.missedDays)} consecutive days missed — login may be blocked`,
+    bodyText: (p) =>
+      `Hello ${str(p.employeeName) || 'there'},\n\nThis is a warning that you have not marked your attendance for ${str(p.missedDays)} consecutive working days (${str(p.startDate)} – ${str(p.endDate)}).\n\nIf you miss attendance for one more working day, your CRM login access will be temporarily blocked until it is approved by HR.\n\nPlease log in to the CRM immediately and mark your attendance to avoid any disruption.\n\nIf you have approved leave for these days or they are holidays/weekly offs, you can safely ignore this email.`,
+    bodyHtml: (p) =>
+      `<p>Hello ${escapeHtml(str(p.employeeName) || 'there')},</p>
+       <p>This is a warning that you have not marked your attendance for <strong>${escapeHtml(str(p.missedDays))} consecutive working days</strong> (${escapeHtml(str(p.startDate))} – ${escapeHtml(str(p.endDate))}).</p>
+       <p>If you miss attendance for one more working day, your <strong>CRM login access will be temporarily blocked</strong> until it is approved by HR.</p>
+       <p>Please log in to the CRM immediately and mark your attendance to avoid any disruption.</p>
+       <p>If you have approved leave for these days or they are holidays/weekly offs, you can safely ignore this email.</p>`,
+    actionUrl: (p) => str(p.loginUrl) || undefined,
+    actionLabel: 'Login Now',
+  },
+  attendance_login_blocked: {
+    subject: (p) => `Login blocked: ${str(p.missedDays)} consecutive days missed`,
+    bodyText: (p) =>
+      `Hello ${str(p.employeeName) || 'there'},\n\nYour CRM login access has been temporarily blocked because you have not marked your attendance for ${str(p.missedDays)} consecutive working days (${str(p.startDate)} – ${str(p.endDate)}).\n\nTo restore access, please contact HR. Your login will be reactivated once HR approves your attendance regularization.\n\nIf you have approved leave for these days or believe this is a mistake, please reach out to HR immediately.`,
+    bodyHtml: (p) =>
+      `<p>Hello ${escapeHtml(str(p.employeeName) || 'there')},</p>
+       <p>Your CRM login access has been temporarily blocked because you have not marked your attendance for <strong>${escapeHtml(str(p.missedDays))} consecutive working days</strong> (${escapeHtml(str(p.startDate))} – ${escapeHtml(str(p.endDate))}).</p>
+       <p>To restore access, please contact HR. Your login will be reactivated once HR approves your attendance regularization.</p>
+       <p>If you have approved leave for these days or believe this is a mistake, please reach out to HR immediately.</p>`,
+  },
+  weekly_late_attendance: {
+    subject: (p) => `Weekly attendance alert: ${str(p.lateDays)} late day(s) this week`,
+    bodyText: (p) => {
+      const items = Array.isArray(p.lateDateItems) ? p.lateDateItems.map(String) : [];
+      return `Hello ${str(p.employeeName) || 'there'},\n\nThis week's attendance summary (${str(p.weekLabel)}) shows you were late on ${str(p.lateDays)} working day(s):\n${items.join('\n')}\n\nPlease make sure you log in at or before the official start time. Consistent punctuality keeps the whole team on track.`;
+    },
+    bodyHtml: (p) => {
+      const items = Array.isArray(p.lateDateItems) ? p.lateDateItems.map(String) : [];
+      const list = items
+        .map((i) => `<li style="margin: 4px 0;">${escapeHtml(i)}</li>`)
+        .join('');
+      return `<p>Hello ${escapeHtml(str(p.employeeName) || 'there')},</p>
+       <p>This week's attendance summary (<strong>${escapeHtml(str(p.weekLabel))}</strong>) shows you were late on <strong>${escapeHtml(str(p.lateDays))} working day(s)</strong>:</p>
+       <ul style="margin: 12px 0; padding-left: 20px;">${list}</ul>
+       <p>Please make sure you log in at or before the official start time. Consistent punctuality keeps the whole team on track.</p>`;
+    },
+  },
+  weekly_attendance_appreciation: {
+    subject: () => 'Great job — punctual all week!',
+    bodyText: (p) =>
+      `Hello ${str(p.employeeName) || 'there'},\n\nFantastic work this week (${str(p.weekLabel)})! You logged in on time for every working day and maintained excellent attendance discipline.\n\nYour consistency sets a great example for the team. Keep it up!`,
+    bodyHtml: (p) =>
+      `<p>Hello ${escapeHtml(str(p.employeeName) || 'there')},</p>
+       <p>Fantastic work this week (<strong>${escapeHtml(str(p.weekLabel))}</strong>)! You logged in on time for every working day and maintained excellent attendance discipline.</p>
+       <p>Your consistency sets a great example for the team. Keep it up!</p>`,
+  },
+  monthly_attendance_appreciation: {
+    subject: () => 'Perfect attendance this month — outstanding work!',
+    bodyText: (p) =>
+      `Hello ${str(p.employeeName) || 'there'},\n\nOutstanding performance this month (${str(p.monthLabel)})! You maintained perfect attendance — present on every working day, zero late arrivals, and no leaves taken.\n\nYour discipline and consistency set a remarkable example for the entire team. This kind of dedication does not go unnoticed. Keep up the excellent work!`,
+    bodyHtml: (p) =>
+      `<p>Hello ${escapeHtml(str(p.employeeName) || 'there')},</p>
+       <p>Outstanding performance this month (<strong>${escapeHtml(str(p.monthLabel))}</strong>)! You maintained <strong>perfect attendance</strong> — present on every working day, zero late arrivals, and no leaves taken.</p>
+       <p>Your discipline and consistency set a remarkable example for the entire team. This kind of dedication does not go unnoticed. Keep up the excellent work!</p>`,
+  },
   manual_message: {
     subject: (p) => str(p.subject) || 'Message from Dream Byte Solutions CRM',
     bodyText: (p) => str(p.message),

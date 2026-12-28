@@ -105,7 +105,7 @@ export function isCheckInLate(
   return parseHHMM(checkIn) > parseHHMM(workdayStart) + lateGraceMinutes;
 }
 
-interface ResolvedSchedule {
+export interface ResolvedSchedule {
   shiftName: string;
   workdayStart: string;
   workdayEnd: string;
@@ -114,7 +114,7 @@ interface ResolvedSchedule {
   weeklyOffDays: number[];
 }
 
-async function resolveSchedulesForEmployees(
+export async function resolveSchedulesForEmployees(
   employeeIds: Types.ObjectId[],
   attendanceDate?: string
 ): Promise<{

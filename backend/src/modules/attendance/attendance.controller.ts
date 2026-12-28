@@ -99,6 +99,10 @@ import {
   verifyOfficeNetworkAndCheckIn,
   manualCheckIn,
 } from './autoAttendance.service.js';
+import {
+  listLoginBlockedEmployees,
+  unblockEmployeeAttendanceLogin,
+} from './attendanceReminder.service.js';
 
 export const getTodayAttendanceController = asyncHandler(async (req: Request, res: Response) => {
   const actor = getTrustedActor(req);
@@ -167,4 +171,21 @@ export const manualCheckInController = asyncHandler(async (req: Request, res: Re
       ? 'Attendance is already checked in for today.'
       : 'Check-in pending network verification or policy restrictions.',
   });
+});
+
+export const listBlockedAttendanceLoginsController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const data = await listLoginBlockedEmployees();
+    sendSuccess(req, res, { items: data });
+  }
+);
+
+export const unblockAttendanceLoginController = asyncHandler(async (req: Request, res: Response) => {
+  const actor = getTrustedActor(req);
+  const employeeId = String(req.params.id);
+  const result = await unblockEmployeeAttendanceLogin(employeeId, actor, {
+    requestId: req.requestId,
+    ipAddress: resolveTrustedClientIp(req).ip ?? undefined,
+  });
+  sendSuccess(req, res, result, { message: 'Employee login access restored.' });
 });
