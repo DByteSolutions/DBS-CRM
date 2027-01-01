@@ -5,7 +5,7 @@
  *
  * Renders the compact green timer in the global CRM header.
  * Clicking it opens the AttendancePopover.
- * Uses useLiveAttendance — never creates attendance records.
+ * Uses useLiveAttendance — the Check In button records attendance manually.
  */
 
 import React, { useRef, useState } from 'react';

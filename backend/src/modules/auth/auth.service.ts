@@ -18,7 +18,6 @@ import {
 } from '../../models/access/index.js';
 import { resolveAuthenticatedActor } from '../../authorization/roleResolver.js';
 import { PRIVILEGED_MFA_ROLES } from '../../authorization/sensitivePermissions.js';
-import { handleSuccessfulLogin as triggerAutoCheckIn } from '../attendance/autoAttendance.service.js';
 import { hashPassword, verifyPassword } from './password.service.js';
 import {
   buildOtpAuthUri,
@@ -335,32 +334,9 @@ export async function loginWithCredentials(
 
   const actor = await resolveAuthenticatedActor(freshUser, validated.session);
 
-  // ── Automatic Attendance Check-In ───────────────────────────────────────
-  // Use durable outbox pattern for reliable attendance recording.
-  // Authentication MUST succeed even if attendance recording fails.
-  if (
-    actor.employee?.id &&
-    actor.session.assuranceLevel !== 'MFA_ENROLLMENT_ONLY'
-  ) {
-    const loginTimestamp = new Date();
-    // Create outbox event for reliable async processing
-    void createOutboxEvent({
-      eventType: 'AUTO_ATTENDANCE_CHECKIN',
-      aggregateType: 'Employee',
-      aggregateId: actor.employee.id,
-      payload: {
-        employeeId: actor.employee.id,
-        userId: actor.user.id,
-        loginTimestamp: loginTimestamp.toISOString(),
-        requestId: ctx.requestId,
-        ipAddress: ctx.ipAddress,
-      },
-      maxRetries: 3,
-    }).catch((err) => {
-      // Log but don't fail authentication
-      console.error('[Attendance] Failed to create outbox event:', err);
-    });
-  }
+  // Attendance is NOT recorded on login. Employees check in explicitly via the
+  // Check In button (POST /attendance/me/checkin), which enforces all existing
+  // policies (office network gate, leave/holiday, late rules).
 
   return { actor, session: issuedSession };
 }

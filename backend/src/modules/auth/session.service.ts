@@ -27,22 +27,43 @@ export function hashOpaqueToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
 
+// Sentinel expiry used when idle/absolute timeouts are disabled (env value 0).
+// Far enough in the future that the TTL index never evicts the session.
+const NEVER_EXPIRES_AT = new Date('9999-06-01T00:00:00.000Z');
+// Browsers cap persistent cookie lifetimes at ~400 days; clamp accordingly.
+const MAX_SESSION_COOKIE_AGE_MS = 400 * 24 * 60 * 60 * 1000;
+
 export function getIdleTimeoutMsForRole(primaryRole: UserRole): number {
   const minutes =
     primaryRole === 'SUPER_ADMIN'
       ? env.SESSION_ADMIN_IDLE_TIMEOUT_MINUTES
       : env.SESSION_IDLE_TIMEOUT_MINUTES;
-  return minutes * 60 * 1000;
+  return minutes > 0 ? minutes * 60 * 1000 : Number.POSITIVE_INFINITY;
 }
 
 export function getAbsoluteLifetimeMs(
   primaryRole: UserRole,
   rememberMe = false
 ): number {
-  if (rememberMe && primaryRole !== 'SUPER_ADMIN' && primaryRole !== 'FINANCE') {
-    return env.SESSION_REMEMBER_ME_DAYS * 24 * 60 * 60 * 1000;
+  // An absolute lifetime of 0 disables expiry entirely — remember-me cannot
+  // shorten an already-unbounded session.
+  if (env.SESSION_ABSOLUTE_LIFETIME_HOURS <= 0) {
+    return Number.POSITIVE_INFINITY;
   }
-  return env.SESSION_ABSOLUTE_LIFETIME_HOURS * 60 * 60 * 1000;
+  const ms =
+    rememberMe && primaryRole !== 'SUPER_ADMIN' && primaryRole !== 'FINANCE'
+      ? env.SESSION_REMEMBER_ME_DAYS * 24 * 60 * 60 * 1000
+      : env.SESSION_ABSOLUTE_LIFETIME_HOURS * 60 * 60 * 1000;
+  return ms > 0 ? ms : Number.POSITIVE_INFINITY;
+}
+
+/** Cookie maxAge for the auth cookies — never Infinity, capped at the browser limit. */
+export function getSessionCookieMaxAgeMs(
+  primaryRole: UserRole,
+  rememberMe = false
+): number {
+  const ms = getAbsoluteLifetimeMs(primaryRole, rememberMe);
+  return Number.isFinite(ms) ? Math.min(ms, MAX_SESSION_COOKIE_AGE_MS) : MAX_SESSION_COOKIE_AGE_MS;
 }
 
 export function buildSessionCookieOptions(maxAgeMs: number): CookieOptions {
@@ -112,8 +133,12 @@ export async function createAuthenticatedSession(
     assuranceLevel === 'MFA_ENROLLMENT_ONLY'
       ? ENROLLMENT_SESSION_MS
       : getAbsoluteLifetimeMs(params.primaryRole, params.rememberMe);
-  const absoluteExpiresAt = new Date(now.getTime() + absoluteMs);
-  const expiresAt = new Date(Math.min(now.getTime() + idleMs, absoluteExpiresAt.getTime()));
+  const absoluteExpiresAt = Number.isFinite(absoluteMs)
+    ? new Date(now.getTime() + absoluteMs)
+    : NEVER_EXPIRES_AT;
+  const expiresAt = Number.isFinite(idleMs)
+    ? new Date(Math.min(now.getTime() + idleMs, absoluteExpiresAt.getTime()))
+    : absoluteExpiresAt;
 
   const rawSessionToken = generateOpaqueToken();
   const rawCsrfToken = generateOpaqueToken();
@@ -198,7 +223,9 @@ export async function validateSessionToken(
   if (now.getTime() - session.lastActivityAt.getTime() >= throttleMs) {
     const idleMs = primaryRoleForIdle
       ? getIdleTimeoutMsForRole(primaryRoleForIdle)
-      : env.SESSION_IDLE_TIMEOUT_MINUTES * 60 * 1000;
+      : env.SESSION_IDLE_TIMEOUT_MINUTES > 0
+        ? env.SESSION_IDLE_TIMEOUT_MINUTES * 60 * 1000
+        : Number.POSITIVE_INFINITY;
     const nextIdle = new Date(
       Math.min(now.getTime() + idleMs, session.absoluteExpiresAt.getTime())
     );

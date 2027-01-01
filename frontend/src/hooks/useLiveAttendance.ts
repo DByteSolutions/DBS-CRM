@@ -4,7 +4,7 @@
  * useLiveAttendance — shared real-data hook for the header timer and dashboard widget.
  *
  * Sources data from GET /attendance/me/today.
- * Never triggers check-in — the backend auto check-in fires on login.
+ * Check-in is manual only — the Check In button posts to /attendance/me/checkin.
  * The timer is a pure client-side calculation from the persisted checkInAt timestamp.
  */
 

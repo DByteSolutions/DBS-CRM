@@ -70,9 +70,10 @@ export const envSchema = z
     ENCRYPTION_KEY: z.string().optional(),
     SESSION_COOKIE_NAME: z.string().min(1).default('dbs_session'),
     CSRF_COOKIE_NAME: z.string().min(1).default('dbs_csrf'),
-    SESSION_IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(1440).default(60),
-    SESSION_ADMIN_IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
-    SESSION_ABSOLUTE_LIFETIME_HOURS: z.coerce.number().int().min(1).max(720).default(12),
+    // Set to 0 to disable the timeout entirely (session stays valid until manual logout).
+    SESSION_IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(0).max(1440).default(60),
+    SESSION_ADMIN_IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(0).max(1440).default(30),
+    SESSION_ABSOLUTE_LIFETIME_HOURS: z.coerce.number().int().min(0).max(720).default(12),
     SESSION_REMEMBER_ME_DAYS: z.coerce.number().int().min(1).max(90).default(7),
     SESSION_ACTIVITY_THROTTLE_SECONDS: z.coerce.number().int().min(0).max(3600).default(120),
 

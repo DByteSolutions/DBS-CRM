@@ -21,7 +21,7 @@ import {
   buildCsrfCookieOptions,
   clearAuthCookies,
   generateOpaqueToken,
-  getAbsoluteLifetimeMs,
+  getSessionCookieMaxAgeMs,
   listActiveUserSessions,
 } from './session.service.js';
 import {
@@ -80,7 +80,7 @@ export const loginController = asyncHandler(
     const cookieMaxAgeMs =
       session.assuranceLevel === 'MFA_ENROLLMENT_ONLY'
         ? 15 * 60 * 1000
-        : getAbsoluteLifetimeMs(actor.user.primaryRole, body.rememberMe);
+        : getSessionCookieMaxAgeMs(actor.user.primaryRole, body.rememberMe);
     attachAuthCookies(
       res,
       session.rawSessionToken,
@@ -206,7 +206,7 @@ export const setupAccountController = asyncHandler(
       const cookieMaxAgeMs =
         session.assuranceLevel === 'MFA_ENROLLMENT_ONLY'
           ? 15 * 60 * 1000
-          : getAbsoluteLifetimeMs(actor.user.primaryRole, false);
+          : getSessionCookieMaxAgeMs(actor.user.primaryRole, false);
       attachAuthCookies(
         res,
         session.rawSessionToken,
@@ -312,7 +312,7 @@ export const mfaVerifyEnrollmentController = asyncHandler(
       userAgent: req.get('user-agent'),
     });
 
-    const cookieMaxAgeMs = getAbsoluteLifetimeMs(actor.user.primaryRole, false);
+    const cookieMaxAgeMs = getSessionCookieMaxAgeMs(actor.user.primaryRole, false);
     attachAuthCookies(
       res,
       rotated.rawSessionToken,

@@ -95,13 +95,15 @@ function createAuthenticateMiddleware(allowEnrollmentOnly: boolean) {
         return;
       }
 
-      // Re-check role-specific idle timeout (e.g., tighter 30m timeout for SUPER_ADMIN)
-      const now = Date.now();
-      const idleLimitMs =
+      // Re-check role-specific idle timeout (e.g., tighter 30m timeout for SUPER_ADMIN).
+      // A configured value of 0 disables the idle timeout entirely.
+      const idleTimeoutMinutes =
         user.primaryRole === 'SUPER_ADMIN'
-          ? env.SESSION_ADMIN_IDLE_TIMEOUT_MINUTES * 60 * 1000
-          : env.SESSION_IDLE_TIMEOUT_MINUTES * 60 * 1000;
-      if (now - lookup.session.lastActivityAt.getTime() > idleLimitMs) {
+          ? env.SESSION_ADMIN_IDLE_TIMEOUT_MINUTES
+          : env.SESSION_IDLE_TIMEOUT_MINUTES;
+      const now = Date.now();
+      const idleLimitMs = idleTimeoutMinutes * 60 * 1000;
+      if (idleTimeoutMinutes > 0 && now - lookup.session.lastActivityAt.getTime() > idleLimitMs) {
         await revokeAllUserSessions(user._id, 'ADMIN_IDLE_TIMEOUT');
         clearAuthCookies(res);
         next(new AuthenticationRequiredError('Session timed out due to inactivity.'));

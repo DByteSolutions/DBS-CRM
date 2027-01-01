@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Clock, Briefcase, LogOut, ExternalLink, CheckCircle2, Calendar, ChevronRight, Wifi, Loader2, RefreshCw } from 'lucide-react';
+import { Clock, Briefcase, LogIn, LogOut, ExternalLink, CheckCircle2, Calendar, ChevronRight, Wifi, Loader2, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLiveAttendance, formatTime12, formatElapsed } from '@/hooks/useLiveAttendance';
 
@@ -12,6 +12,9 @@ export function DashboardAttendanceWidget() {
     fetchState,
     elapsedSeconds,
     refresh,
+    checkIn,
+    checkInBusy,
+    checkInError,
     checkout,
     checkoutBusy,
     checkoutError,
@@ -22,6 +25,17 @@ export function DashboardAttendanceWidget() {
 
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [checkInSuccessVisible, setCheckInSuccessVisible] = useState(false);
+
+  const handleCheckIn = async () => {
+    try {
+      await checkIn();
+      setCheckInSuccessVisible(true);
+      setTimeout(() => setCheckInSuccessVisible(false), 3000);
+    } catch {
+      // Error surfaced via checkInError
+    }
+  };
 
   const widgetState = data?.widgetState;
   const isCheckedIn =
@@ -171,7 +185,34 @@ export function DashboardAttendanceWidget() {
               <Clock className="w-6 h-6 text-[#E8A23D]" />
             </div>
             <p className="text-sm font-semibold text-[#202844] mb-1">Not Checked In</p>
-            <p className="text-xs text-[#7C879B]">Login to automatically check in</p>
+            <p className="text-xs text-[#7C879B] mb-4">Tap Check In to mark your attendance</p>
+            <button
+              type="button"
+              onClick={() => void handleCheckIn()}
+              disabled={checkInBusy}
+              className={cn(
+                'flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-green-600 to-emerald-500 hover:from-green-700 hover:to-emerald-600 text-white px-6 py-2.5 text-xs font-semibold transition-all active:scale-[0.98]',
+                checkInBusy && 'opacity-70 cursor-not-allowed'
+              )}
+            >
+              {checkInBusy ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Checking in...
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-3.5 h-3.5" />
+                  Check In
+                </>
+              )}
+            </button>
+            {checkInSuccessVisible && (
+              <p className="text-xs font-semibold text-[#0CA58A] mt-3">Checked in! Have a great day.</p>
+            )}
+            {checkInError && (
+              <p className="text-xs text-[#DC526A] mt-2 text-center">{checkInError}</p>
+            )}
           </div>
         )
       ) : (
